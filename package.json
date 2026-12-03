@@ -23,7 +23,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JohnWangggg/magpie-council.git"
+    "url": "git+https://github.com/JohnWangggg/magpie-council.git"
   },
   "homepage": "https://github.com/JohnWangggg/magpie-council#readme",
   "bugs": {
