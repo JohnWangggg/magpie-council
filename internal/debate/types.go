@@ -595,7 +595,7 @@ func localizeProgressMessage(msg string, en bool) string {
 		return fmt.Sprintf("第 %s/%s 轮：正在携追问继续向 %s 个席位发起交叉质询", m[1], m[2], m[3])
 	}
 	if m := reProgEarlyStop.FindStringSubmatch(trimmed); m != nil {
-		return fmt.Sprintf("第 %s/%s 轮：触发早停（%s：%s/%s 有效席位）", m[1], m[2], localizeStopReason(m[3], false), m[4], m[5])
+		return fmt.Sprintf("第 %s/%s 轮：%s（%s/%s 有效席位同意结束）", m[1], m[2], localizeStopReason(m[3], false), m[4], m[5])
 	}
 	if m := reProgInit.FindStringSubmatch(trimmed); m != nil {
 		return fmt.Sprintf("已初始化 %s 个席位（%s，最多 %s 轮）", m[1], localizeMode(m[2], false), m[3])
@@ -709,9 +709,9 @@ func localizeStopReason(reason string, en bool) string {
 		return "已达成共识"
 	case "early_stop_converged":
 		if en {
-			return "Early stop · Converged"
+			return "Converged · Ended Early"
 		}
-		return "共识早停"
+		return "已达成共识，提前结束"
 	case "deadlock":
 		if en {
 			return "Deadlock"
@@ -719,9 +719,9 @@ func localizeStopReason(reason string, en bool) string {
 		return "核心分歧待拍板"
 	case "early_stop_deadlock":
 		if en {
-			return "Early stop · Deadlock"
+			return "Deadlocked · Ended Early"
 		}
-		return "僵局早停"
+		return "分歧僵持，提前结束"
 	case "single_round_completed":
 		if en {
 			return "Single round completed"
@@ -729,14 +729,19 @@ func localizeStopReason(reason string, en bool) string {
 		return "单轮完成"
 	case "all_seats_absent":
 		if en {
-			return "All seats absent"
+			return "All Seats Absent · Aborted"
 		}
-		return "全员缺席中止"
+		return "全员缺席，中止"
+	case "max_rounds_reached":
+		if en {
+			return "Max Rounds · No Convergence"
+		}
+		return "已用满轮次，未收敛"
 	default:
 		if en {
-			return "Max rounds reached"
+			return "Max Rounds · No Convergence"
 		}
-		return "达最大轮次"
+		return "已用满轮次，未收敛"
 	}
 }
 

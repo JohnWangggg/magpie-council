@@ -20,8 +20,8 @@ Magpie's built-in MCP Market queries the official MCP Registry (`registry.modelc
 
 1. **Tag a GitHub Release** (`.github/workflows/release.yml` + `.goreleaser.yaml` automatically build multi-OS Go binaries and `checksums.txt`):
    ```bash
-   git tag v0.2.9
-   git push origin v0.2.9
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
    ```
 2. **Publish the zero-dependency npm binary launcher** (lets `npx -y magpie-council mcp` download, SHA-256 verify, cache, and run the Go binary with zero manual Go installation):
    ```bash

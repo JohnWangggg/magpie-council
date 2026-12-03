@@ -150,12 +150,12 @@ const SESSION_DATA = {{.SessionJSON}};
       preset: { architecture: "架构评审", code_review: "代码评审", security: "安全审计", product: "产品决策" },
       stop: {
         converged: "已达成共识",
-        early_stop_converged: "共识早停",
+        early_stop_converged: "已达成共识，提前结束",
         deadlock: "核心分歧待拍板",
-        early_stop_deadlock: "僵局早停",
-        max_rounds_reached: "达最大轮次",
+        early_stop_deadlock: "分歧僵持，提前结束",
+        max_rounds_reached: "已用满轮次，未收敛",
         single_round_completed: "单轮完成",
-        all_seats_absent: "全员缺席中止",
+        all_seats_absent: "全员缺席，中止",
       },
       vote: { REVISE: "继续交锋", CONVERGE: "达成共识", DEADLOCK: "僵局待定", ABSENT: "本轮缺席" },
       phase: { blind_opening: "独立盲评", cross_examination: "匿名交叉质询" },
@@ -168,7 +168,7 @@ const SESSION_DATA = {{.SessionJSON}};
       },
       seatPrefix: "席位 ",
       provider: "供应商",
-      rounds: (a, b) => `第 ${a}/${b} 轮`,
+      rounds: (a, b, stop) => `第 ${a}/${b} 轮${stop ? ` · ${I18N[lang].stop[stop] || stop}` : ""}`,
       roundTitle: (n, ph) => `第 ${n} 轮 · ${ph}`,
       duration: (s) => `耗时 ${s} 秒`,
       tokens: (i, o) => `输入 ${i} / 输出 ${o} 词元`,
@@ -227,12 +227,12 @@ const SESSION_DATA = {{.SessionJSON}};
       preset: { architecture: "Architecture", code_review: "Code Review", security: "Security Audit", product: "Product Decision" },
       stop: {
         converged: "Converged",
-        early_stop_converged: "Early Stop · Converged",
+        early_stop_converged: "Converged · Ended Early",
         deadlock: "Deadlock",
-        early_stop_deadlock: "Early Stop · Deadlock",
-        max_rounds_reached: "Max Rounds Reached",
+        early_stop_deadlock: "Deadlocked · Ended Early",
+        max_rounds_reached: "Max Rounds · No Convergence",
         single_round_completed: "Single Round",
-        all_seats_absent: "All Seats Absent",
+        all_seats_absent: "All Seats Absent · Aborted",
       },
       vote: { REVISE: "Revise", CONVERGE: "Converge", DEADLOCK: "Deadlock", ABSENT: "Absent" },
       phase: { blind_opening: "Blind Opening", cross_examination: "Anonymous Cross-Exam" },
@@ -245,7 +245,7 @@ const SESSION_DATA = {{.SessionJSON}};
       },
       seatPrefix: "Seat ",
       provider: "Provider",
-      rounds: (a, b) => `Rounds ${a}/${b}`,
+      rounds: (a, b, stop) => `${a}/${b} rounds${stop ? ` · ${I18N[lang].stop[stop] || stop}` : ""}`,
       roundTitle: (n, ph) => `Round ${n} · ${ph}`,
       duration: (s) => `${s}s`,
       tokens: (i, o) => `${i} in / ${o} out tokens`,
@@ -340,7 +340,7 @@ const SESSION_DATA = {{.SessionJSON}};
       `<span class="pill">${esc(t.provider)}: <code>${esc(s.provider)}</code></span>`,
       `<span class="pill">${esc(t.mode[s.mode] || s.mode)}</span>`,
       `<span class="pill">${esc(t.preset[s.preset || "architecture"] || s.preset)}</span>`,
-      `<span class="pill">${esc(t.rounds((s.rounds || []).length, s.max_rounds))}</span>`,
+      `<span class="pill">${esc(t.rounds((s.rounds || []).length, s.max_rounds, s.verdict && s.verdict.stop_reason))}</span>`,
     ];
     if (s.total_duration_ms > 0) pills.push(`<span class="pill">${esc(t.duration((s.total_duration_ms / 1000).toFixed(1)))}</span>`);
     if (s.total_prompt_tokens > 0 || s.total_completion_tokens > 0) pills.push(`<span class="pill">${esc(t.tokens(s.total_prompt_tokens || 0, s.total_completion_tokens || 0))}</span>`);
@@ -551,7 +551,7 @@ const SESSION_DATA = {{.SessionJSON}};
         { text: s.provider || "auto", color: P.muted, bg: P.pillBg },
         { text: t.mode[s.mode] || s.mode, color: P.muted, bg: P.pillBg },
         { text: t.preset[s.preset || "architecture"] || s.preset, color: P.muted, bg: P.pillBg },
-        { text: t.rounds((s.rounds || []).length, s.max_rounds), color: P.muted, bg: P.pillBg },
+        { text: t.rounds((s.rounds || []).length, s.max_rounds, s.verdict && s.verdict.stop_reason), color: P.muted, bg: P.pillBg },
       ];
       if (s.total_duration_ms > 0) pillItems.push({ text: t.duration((s.total_duration_ms / 1000).toFixed(1)), color: P.muted, bg: P.pillBg });
       if (s.estimated_cost_usd > 0) pillItems.push({ text: t.cost(s.estimated_cost_usd.toFixed(4)), color: P.muted, bg: P.pillBg });

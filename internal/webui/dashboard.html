@@ -475,12 +475,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       langOpt: { auto: "跟随系统", zh: "简体中文", en: "English" },
       stop: {
         converged: "已达成共识",
-        early_stop_converged: "共识早停",
+        early_stop_converged: "已达成共识，提前结束",
         deadlock: "核心分歧待拍板",
-        early_stop_deadlock: "僵局早停",
-        max_rounds_reached: "达最大轮次",
+        early_stop_deadlock: "分歧僵持，提前结束",
+        max_rounds_reached: "已用满轮次，未收敛",
         single_round_completed: "单轮完成",
-        all_seats_absent: "全员缺席中止",
+        all_seats_absent: "全员缺席，中止",
       },
       vote: { REVISE: "继续交锋", CONVERGE: "达成共识", DEADLOCK: "僵局待定", ABSENT: "本轮缺席" },
       phase: { blind_opening: "独立盲评", cross_examination: "匿名交叉质询" },
@@ -495,7 +495,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       providerAuto: "自动跨供应商异构",
       providerGroups: "Magpie 路由组",
       providerModels: (n) => `${n} 个模型`,
-      roundsShort: (a, b) => `${a}/${b} 轮`,
+      roundsShort: (a, b, stop) => `${a}/${b} 轮${stop ? ` · ${T().stop[stop] || stop}` : ""}`,
       roundTitle: (n, ph) => `第 ${n} 轮 · ${ph}`,
       tally: (a, c, d) => `有效 ${a} · 共识 ${c} · 僵局 ${d}`,
       duration: (s) => `耗时 ${s} 秒`,
@@ -625,12 +625,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       langOpt: { auto: "Follow System", zh: "简体中文", en: "English" },
       stop: {
         converged: "Converged",
-        early_stop_converged: "Early Stop · Converged",
+        early_stop_converged: "Converged · Ended Early",
         deadlock: "Deadlock",
-        early_stop_deadlock: "Early Stop · Deadlock",
-        max_rounds_reached: "Max Rounds Reached",
+        early_stop_deadlock: "Deadlocked · Ended Early",
+        max_rounds_reached: "Max Rounds · No Convergence",
         single_round_completed: "Single Round",
-        all_seats_absent: "All Seats Absent",
+        all_seats_absent: "All Seats Absent · Aborted",
       },
       vote: { REVISE: "Revise", CONVERGE: "Converge", DEADLOCK: "Deadlock", ABSENT: "Absent" },
       phase: { blind_opening: "Blind Opening", cross_examination: "Anonymous Cross-Exam" },
@@ -645,7 +645,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       providerAuto: "Auto (Cross-Provider)",
       providerGroups: "Magpie Routing Groups",
       providerModels: (n) => `${n} models`,
-      roundsShort: (a, b) => `R${a}/${b}`,
+      roundsShort: (a, b, stop) => `R${a}/${b}${stop ? ` · ${T().stop[stop] || stop}` : ""}`,
       roundTitle: (n, ph) => `Round ${n} · ${ph}`,
       tally: (a, c, d) => `Active ${a} · Converged ${c} · Deadlock ${d}`,
       duration: (s) => `${s}s`,
@@ -980,7 +980,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         { text: s.provider || "auto", color: P.muted, bg: P.pillBg },
         { text: t.mode[s.mode] || s.mode, color: P.muted, bg: P.pillBg },
         { text: t.preset[s.preset || "architecture"] || s.preset, color: P.muted, bg: P.pillBg },
-        { text: t.roundsShort((s.rounds || []).length, s.max_rounds), color: P.muted, bg: P.pillBg },
+        { text: t.roundsShort((s.rounds || []).length, s.max_rounds, (s.verdict && s.verdict.stop_reason) || s.stop_reason || ""), color: P.muted, bg: P.pillBg },
       ];
       if (s.total_duration_ms > 0) pillItems.push({ text: t.duration((s.total_duration_ms / 1000).toFixed(1)), color: P.muted, bg: P.pillBg });
       if (s.estimated_cost_usd > 0) pillItems.push({ text: t.costLabel(s.estimated_cost_usd.toFixed(4)), color: P.muted, bg: P.pillBg });
@@ -1427,7 +1427,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       return `第 ${m[1]}/${m[2]} 轮：正在携追问继续向 ${m[3]} 个席位发起交叉质询`;
     }
     if ((m = s.match(/^Round (\d+)\/(\d+): early stop triggered \(([^:]+): (\d+)\/(\d+) active seats\)$/))) {
-      return `第 ${m[1]}/${m[2]} 轮：触发早停（${T().stop[m[3]] || m[3]}：${m[4]}/${m[5]} 有效席位）`;
+      return `第 ${m[1]}/${m[2]} 轮：${T().stop[m[3]] || m[3]}（${m[4]}/${m[5]} 有效席位同意结束）`;
     }
     if ((m = s.match(/^Initialized (\d+) seats \((\w+) mode, up to (\d+) rounds\)$/))) {
       return `已初始化 ${m[1]} 个席位（${T().mode[m[2]] || m[2]}，最多 ${m[3]} 轮）`;
@@ -1657,7 +1657,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           <span>·</span>
           <span>${esc(t.mode[s.mode] || s.mode)}</span>
           <span>·</span>
-          <span>${esc(t.roundsShort(s.rounds_completed, s.max_rounds))}</span>
+          <span>${esc(t.roundsShort(s.rounds_completed, s.max_rounds, s.stop_reason || ""))}</span>
           <span>·</span>
           <span>${esc(relTime(s.updated_at || s.created_at))}</span>
         </div>
@@ -1727,7 +1727,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       `<span class="pill">${esc(s.provider)}</span>`,
       `<span class="pill">${esc(t.mode[s.mode] || s.mode)}</span>`,
       `<span class="pill">${esc(t.preset[s.preset || "architecture"] || s.preset)}</span>`,
-      `<span class="pill">${esc(t.roundsShort((s.rounds || []).length, s.max_rounds))}</span>`,
+      `<span class="pill">${esc(t.roundsShort((s.rounds || []).length, s.max_rounds, s.verdict && s.verdict.stop_reason))}</span>`,
     ];
     if (s.total_duration_ms > 0) pills.push(`<span class="pill">${esc(t.duration((s.total_duration_ms / 1000).toFixed(1)))}</span>`);
     if (s.total_prompt_tokens > 0 || s.total_completion_tokens > 0) pills.push(`<span class="pill">${esc(t.tokens(s.total_prompt_tokens || 0, s.total_completion_tokens || 0))}</span>`);
