@@ -82,6 +82,11 @@ Then just ask your agent naturally in any terminal:
 
 > *"Use all models under Magpie provider `my-relay` in deep mode to review this project for concurrency bugs, optimization opportunities, and roadmap priorities."*
 
+Most meetings start mid-session, not from the page: the agent already holds the context, so it writes
+the brief and calls `council_debate` in one step. The playbook for that (what context to hand over,
+which preset, when to go `async`, what to do with the verdict) is in
+[`docs/agent-usage.md`](docs/agent-usage.md).
+
 ### 3. Add the Native Magpie Sidebar Page (`Council / 议会`)
 
 ```sh
@@ -204,6 +209,7 @@ magpie-council/
 │   ├── store/                       # Atomic persistence, flock, stat cache, report.html
 │   └── webui/                       # Hardened HTTP/SSE server & embedded dashboard.html
 ├── magpie-plugin/                   # Native Magpie page plugin (index.mjs, page/, registry-entry.json)
+├── docs/agent-usage.md              # Mid-session playbook: brief, presets, async, verdict handoff
 ├── npm/                             # Zero-dependency npx Go binary launcher (SHA-256 verified)
 ├── skills/magpie-council/SKILL.md   # Canonical agent workflow skill
 ├── server.json                      # Official MCP Registry manifest

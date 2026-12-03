@@ -78,6 +78,10 @@ magpie library plugin import /path/to/magpie-council
 
 > 「调用 Magpie 供应商 `自建中转` 的所有模型，以 deep 模式针对当前项目的 Bug 隐患、优化点和演进方向开会评审。」
 
+多数会议是从会话中途发起的，而不是从页面：Agent 手上已有上下文，应由它写简报并一步调用
+`council_debate`。交接什么上下文、选哪个 preset、什么时候用 `async`、拿到裁决后怎么落地，见
+[`docs/agent-usage.zh-CN.md`](docs/agent-usage.zh-CN.md)。
+
 ### 3. 安装 Magpie 原生侧栏页面（「议会 / Council」）
 
 ```sh
