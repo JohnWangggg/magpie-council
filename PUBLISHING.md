@@ -81,6 +81,15 @@ If you want auto-updates and community-group listing under **Plugins › Discove
 - Place the page plugin under `packages/council/` in `magpie-community/plugins` with package name `@magpie-community/page-council` and `"community": true` in `registry.json`.
 - Validate with `bun scripts/check.mjs council` and `scripts/try.sh council`.
 
-### Note on GitHub `magpie-plugin` Topic Auto-Discovery
+### GitHub `magpie-plugin` Topic Auto-Discovery
 
-Per [official Magpie docs](https://usemagpie.ai/docs/zh/plugins), GitHub repos tagged with topic `magpie-plugin` are auto-listed under **Plugins › Discover › Unofficial · GitHub** only when `package.json` is at the **repository root** (and references committed entry files). Because this monorepo keeps Go sources at the root and separates the npm CLI launcher (`npm/`) from the Magpie Page plugin (`magpie-plugin/`), prefer **Option A** (publish `magpie-council-plugin` to npm) or mirror `magpie-plugin/` into a dedicated repo if you want GitHub-topic discovery.
+Per [official Magpie docs](https://usemagpie.ai/docs/zh/plugins), GitHub repos tagged with topic `magpie-plugin` are auto-listed under **Plugins › Discover › Unofficial · GitHub** only when `package.json` is at the **repository root** (and references committed entry files).
+
+This repository now ships a generated root [`package.json`](./package.json) that points at `magpie-plugin/index.mjs` and `magpie-plugin/page/index.html`, so the topic alone is enough for discovery. Never edit it by hand: change [`magpie-plugin/package.json`](./magpie-plugin/package.json) and run
+
+```bash
+node scripts/sync-root-manifest.mjs          # regenerate root package.json
+node scripts/sync-root-manifest.mjs --check  # CI guard against drift
+```
+
+The root manifest is `private` so it can never be published to npm; npm releases still come from `magpie-plugin/`. Repository topics: `magpie-plugin`, `magpie`, `mcp`, `mcp-server`, `model-context-protocol`, `debate`, `multi-model`, `cli`, `go`, `skills`.

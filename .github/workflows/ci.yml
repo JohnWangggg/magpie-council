@@ -48,9 +48,11 @@ jobs:
           node --check magpie-plugin/index.mjs
           node --check magpie-plugin/page/boot.js
           node --check npm/bin/magpie-council.js
+          node --check scripts/sync-root-manifest.mjs
+          node scripts/sync-root-manifest.mjs --check
           node -e '
             const fs = require("fs");
-            for (const f of ["magpie-plugin/package.json","magpie-plugin/registry-entry.json","npm/package.json","server.json",".claude-plugin/plugin.json",".mcp.json"]) {
+            for (const f of ["package.json","magpie-plugin/package.json","magpie-plugin/registry-entry.json","npm/package.json","server.json",".claude-plugin/plugin.json",".mcp.json"]) {
               JSON.parse(fs.readFileSync(f, "utf8"));
             }
             const iconA = fs.readFileSync("assets/icon.svg", "utf8");
