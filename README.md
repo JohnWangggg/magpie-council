@@ -147,13 +147,13 @@ magpie-council ui --addr 127.0.0.1:3497
 
 The native page plugin in [`magpie-plugin/`](magpie-plugin) follows Magpie's `kind: "page"` specification:
 
-- **Launcher (`magpie-plugin/page/index.html` + `boot.js`)**: Runs in Magpie's strict CSP sandbox (`connect-src 'none'`, zero inline scripts), negotiates theme/language/options/provider actions over `_magpie/bridge.js`, and navigates to `window.magpie.service` (proxied remote `magpie web`) or `http://127.0.0.1:3497/` (with SSH tunnel guidance on older remote setups).
+- **Launcher (`magpie-plugin/page/index.html` + `boot.js`)**: Runs in Magpie's strict CSP sandbox (`connect-src 'none'`, zero inline scripts), negotiates theme/language/options/provider actions over `_magpie/bridge.js`, and navigates to `window.magpie.service` (proxied remote `magpie web`) or `http://127.0.0.1:3493/` (with SSH tunnel guidance on older remote setups).
 - **Host part (`magpie-plugin/index.mjs`)**: OpenCode v1 `{ id, server }` export loaded by Magpie's Bun host. Adopts a running `magpie-council ui` or spawns and supervises one with `stderr` draining and bounded backoff restarts.
 - **Plugin options** (**Plugins › Installed › Magpie Council › Options** or `magpie plugin options`):
 
 ```json
 {
-  "port": 3497,
+  "port": 3493,
   "binary": "",
   "gatewayUrl": ""
 }
@@ -176,7 +176,7 @@ The native page plugin in [`magpie-plugin/`](magpie-plugin) follows Magpie's `ki
 
 - **Zero external telemetry or credential storage**: `magpie-council` registers no provider, stores no upstream API keys, and sends zero telemetry. All model inference goes exclusively through your configured Magpie gateway.
 - **Zero bridge reads**: `magpie-plugin/package.json` declares `"permissions": []` — the sandboxed page reads no private Magpie bridge data.
-- **Hardened loopback UI service (`127.0.0.1:3497`)**:
+- **Hardened loopback UI service (`127.0.0.1`, default `3493` in the plugin / `3497` standalone)**:
   - Validates loopback `Host` headers (`127.0.0.1`, `localhost`, `::1`, `*.localhost`) to block DNS rebinding.
   - Guards every JSON API, SSE stream, and HTML report route with a 256-bit `X-Council-Token` (created atomically with `0600` permissions) embedded only in `GET /` with `Cache-Control: no-store` and no permissive CORS.
   - Blocks unauthenticated cross-origin and `Sec-Fetch-Site: cross-site` requests while supporting same-origin `magpie web` reverse proxying.
@@ -186,7 +186,7 @@ The native page plugin in [`magpie-plugin/`](magpie-plugin) follows Magpie's `ki
 ## Scope & Known Limits
 
 - **Why stdio MCP instead of Magpie's `tool` hook**: Magpie's plugin `tool` hook enforces a hard 55-second timeout and has no MCP `notifications/progress` channel. Running the 3 tools through stdio MCP (`magpie-council mcp`) supports multi-minute `deep` debates, 12s progress heartbeats, and `async: true` background sessions without duplicating tools in Magpie Library.
-- **Default port**: Uses `3497` by default to avoid colliding with official community pages (`page-window-warmup` uses `3492`, `page-usage-tree` `3494`, `page-harnessweight` `3496`). Change `"port"` in Plugin Options if needed.
+- **Default ports**: The page plugin's service defaults to `3493` (`3497` is `@magpie-community/page-amp-usage`, `page-window-warmup` uses `3492`, `page-usage-tree` `3494`, `page-harnessweight` `3496`). The standalone `magpie-council ui` CLI defaults to `3497`; pass `--addr` or change `"port"` in Plugin Options if needed.
 - **Quota usage**: Every debate sends live chat completion requests through your Magpie gateway and consumes the selected provider/account quota.
 
 ## Project Structure

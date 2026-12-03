@@ -1,6 +1,6 @@
 {
   "name": "magpie-council-plugin",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "Native Magpie desktop & web sidebar page for Magpie Council: live SSE debate spectator, Borda peer rankings, Magpie routing traces, provider right-click quick launch, and 2x PNG share cards.",
   "type": "module",
   "main": "./index.mjs",
@@ -50,7 +50,7 @@
       "file": "page/index.html",
       "icon": "page/icon.svg",
       "service": {
-        "port": 3497,
+        "port": 3493,
         "option": "port"
       }
     },
@@ -67,7 +67,7 @@
     ],
     "permissions": [],
     "options": {
-      "port": 3497,
+      "port": 3493,
       "binary": "",
       "gatewayUrl": ""
     }

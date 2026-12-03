@@ -56,7 +56,7 @@ npx skills add JohnWangggg/magpie-council --skill magpie-council
 
 ## Channel 3: Magpie Native Page Plugin (`Plugins › Discover` & `magpie://plugin`)
 
-The native sidebar page (**Council / 议会**) and provider right-click action (**Convene Council / 召开多模型议会**) live in [`magpie-plugin/`](./magpie-plugin) (`kind: "page"`, default port `3497`, avoiding conflict with `@magpie-community/page-window-warmup` on `3492`).
+The native sidebar page (**Council / 议会**) and provider right-click action (**Convene Council / 召开多模型议会**) live in [`magpie-plugin/`](./magpie-plugin) (`kind: "page"`, default port `3493`; `3497` is `@magpie-community/page-amp-usage`, `3492` is `page-window-warmup`).
 
 ### Option A: Publish Standalone `magpie-council-plugin` to npm + PR to `registry.json`
 

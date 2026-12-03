@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const DEFAULT_PORT = 3497;
+const DEFAULT_PORT = 3493;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let starting = null;

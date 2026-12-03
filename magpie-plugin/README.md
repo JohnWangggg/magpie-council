@@ -26,7 +26,7 @@ After enabling, **Council** (`议会` / `議會`) appears under **Plugins** in M
 ## How It Works & Security
 
 - **Launcher (`page/index.html` + `page/boot.js`)**: Runs in Magpie's strict CSP sandbox (`connect-src 'none'`, no inline scripts), declares `"permissions": []` (reads no private Magpie bridge data), and navigates to the local or proxied service URL.
-- **Host part (`index.mjs`)**: Adopts a running `magpie-council ui` daemon or spawns one on `127.0.0.1:<port>` (default `3497`, avoiding conflict with `@magpie-community/page-window-warmup` on `3492`).
+- **Host part (`index.mjs`)**: Adopts a running `magpie-council ui` daemon or spawns one on `127.0.0.1:<port>` (default `3493`; `3497` is `@magpie-community/page-amp-usage`, `3492` is `page-window-warmup`).
 - **Service isolation**: Binds strictly to `127.0.0.1`, checks loopback `Host` headers (anti-DNS-rebinding), guards every API/SSE/report endpoint with a 256-bit `X-Council-Token`, and sends requests exclusively to your configured local Magpie gateway. No credentials are stored and no telemetry is sent.
 
 ## Requirements & Options
@@ -37,7 +37,7 @@ Configure in **Plugins › Installed › Magpie Council › Options** or via `ma
 
 ```json
 {
-  "port": 3497,
+  "port": 3493,
   "binary": "",
   "gatewayUrl": ""
 }
@@ -49,4 +49,4 @@ MIT © 2026 magpie-council contributors. See [`LICENSE`](LICENSE).
 
 ---
 
-中文：Magpie 原生 **议会（Council）** 侧栏页面插件。支持自动发现并经 SSE 实时直播终端/Agent 发起的多模型匿名辩论、查看 Borda 同行打分与 Magpie 路由故障转移记录、在供应商列表右键「召开多模型议会」快捷开会、沿用原班席位追问续辩，以及本地零外链导出 2x 高清分享长图。声明 `"permissions": []` 不读取隐私桥接数据，仅在本机 `127.0.0.1:3497` 启动带 `Host` 校验与 256-bit 令牌保护的本地服务（依赖 `magpie-council` 可执行文件），所有模型调用均走本地 Magpie 网关。
+中文：Magpie 原生 **议会（Council）** 侧栏页面插件。支持自动发现并经 SSE 实时直播终端/Agent 发起的多模型匿名辩论、查看 Borda 同行打分与 Magpie 路由故障转移记录、在供应商列表右键「召开多模型议会」快捷开会、沿用原班席位追问续辩，以及本地零外链导出 2x 高清分享长图。声明 `"permissions": []` 不读取隐私桥接数据，仅在本机 `127.0.0.1:3493` 启动带 `Host` 校验与 256-bit 令牌保护的本地服务（依赖 `magpie-council` 可执行文件），所有模型调用均走本地 Magpie 网关。

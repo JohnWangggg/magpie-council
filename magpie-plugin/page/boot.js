@@ -2,7 +2,7 @@
 // by negotiating theme, language, options, service URL, and provider actions via _magpie/bridge.js,
 // then navigating to the local (or magpie web proxied) Council UI service.
 (() => {
-  const DEFAULT_PORT = 3497;
+  const DEFAULT_PORT = 3493;
   const MESSAGES = {
     en: {
       title: "Magpie Council",
