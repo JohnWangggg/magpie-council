@@ -40,7 +40,7 @@
     padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--rail);
   }
   .brand-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .rail-toggle { display: none; padding: 5px 8px; }
+  .rail-toggle { padding: 5px 8px; }
   .brand { font-weight: 700; font-size: 14px; letter-spacing: -.015em; display: inline-flex; align-items: center; gap: 8px; }
   .brand-mark {
     width: 22px; height: 22px; border-radius: 6px; flex: none; display: block;
@@ -70,7 +70,11 @@
   .btn.ghost:hover { color: var(--fg); background: var(--subtle); }
   .btn:disabled { opacity: .5; cursor: default; }
 
-  .workspace { display: grid; grid-template-columns: 282px 1fr; min-height: 0; position: relative; }
+  .workspace { display: grid; grid-template-columns: 282px 1fr; min-height: 0; position: relative; transition: grid-template-columns .18s ease; }
+  @media (min-width: 821px) {
+    body.rail-collapsed .workspace { grid-template-columns: 0 1fr; }
+    body.rail-collapsed aside.rail { border-right-color: transparent; }
+  }
   .drawer-backdrop { display: none; }
   @media (max-width: 820px) {
     .workspace { grid-template-columns: 1fr; }
@@ -88,7 +92,7 @@
 
   aside.rail {
     border-right: 1px solid var(--line); background: var(--rail);
-    display: flex; flex-direction: column; min-height: 0;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   }
   .rail-head { padding: 10px 10px 8px; border-bottom: 1px solid var(--line); }
   .search-input {
@@ -439,6 +443,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       settings: "默认配置",
       newDebate: "临时发起",
       searchPlaceholder: "搜索历史议题…",
+      railToggle: "收起或展开议题列表",
+      railCollapse: "收起议题列表",
+      railExpand: "展开议题列表",
+      copyIdTitle: "复制会话 ID",
       noMatch: "没有匹配的会议记录。",
       emptyRail: "暂无会议记录",
       emptyTitle: "静谧的多模型议会观战与回看台",
@@ -589,6 +597,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       settings: "Defaults",
       newDebate: "Quick Run",
       searchPlaceholder: "Filter sessions…",
+      railToggle: "Collapse or expand the sessions panel",
+      railCollapse: "Collapse sessions",
+      railExpand: "Expand sessions",
+      copyIdTitle: "Copy session_id",
       noMatch: "No matching sessions.",
       emptyRail: "No sessions yet",
       emptyTitle: "Quiet Multi-Model Spectator & Archive",
@@ -1575,6 +1587,31 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     return data;
   }
 
+  const RAIL_COLLAPSED_KEY = "magpie-council.rail-collapsed";
+  const railWideMq = window.matchMedia("(min-width: 821px)");
+  try {
+    if (localStorage.getItem(RAIL_COLLAPSED_KEY) === "1") document.body.classList.add("rail-collapsed");
+  } catch (e) {}
+  function railIsOpen() {
+    return railWideMq.matches
+      ? !document.body.classList.contains("rail-collapsed")
+      : document.body.classList.contains("rail-open");
+  }
+  function syncRailToggle() {
+    const btn = document.getElementById("railToggleBtn");
+    if (!btn) return;
+    const open = railIsOpen();
+    const label = open ? T().railCollapse : T().railExpand;
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("aria-expanded", String(open));
+  }
+  function setRailCollapsed(collapsed) {
+    document.body.classList.toggle("rail-collapsed", collapsed);
+    try { localStorage.setItem(RAIL_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch (e) {}
+    syncRailToggle();
+  }
+
   function applyStaticChrome() {
     const t = T();
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
@@ -1584,6 +1621,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     document.getElementById("cfgBtn").textContent = t.settings;
     document.getElementById("newBtn").textContent = t.newDebate;
     document.getElementById("searchInput").placeholder = t.searchPlaceholder;
+    syncRailToggle();
   }
 
   function renderProviderSelect(el, selected) {
@@ -1732,7 +1770,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (s.total_duration_ms > 0) pills.push(`<span class="pill">${esc(t.duration((s.total_duration_ms / 1000).toFixed(1)))}</span>`);
     if (s.total_prompt_tokens > 0 || s.total_completion_tokens > 0) pills.push(`<span class="pill">${esc(t.tokens(s.total_prompt_tokens || 0, s.total_completion_tokens || 0))}</span>`);
     if (s.estimated_cost_usd > 0) pills.push(`<span class="pill">${esc(t.costLabel(s.estimated_cost_usd.toFixed(4)))}</span>`);
-    pills.push(`<button class="pill id-pill" id="copySessionIdBtn" type="button" title="Copy session_id"><code>${esc(s.id)}</code></button>`);
+    pills.push(`<button class="pill id-pill" id="copySessionIdBtn" type="button" title="${esc(t.copyIdTitle)}"><code>${esc(s.id)}</code></button>`);
 
     let html = `
       <div class="hero-header">
@@ -2025,6 +2063,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
 
   async function selectSession(id) {
     document.body.classList.remove("rail-open");
+    syncRailToggle();
     if (activeID !== id) closeEventStream();
     activeID = id;
     showFollowUp = false;
@@ -2286,10 +2325,17 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   });
 
   document.getElementById("railToggleBtn").onclick = () => {
-    document.body.classList.toggle("rail-open");
+    if (railWideMq.matches) {
+      setRailCollapsed(!document.body.classList.contains("rail-collapsed"));
+    } else {
+      document.body.classList.toggle("rail-open");
+      syncRailToggle();
+    }
   };
+  railWideMq.addEventListener("change", syncRailToggle);
   document.getElementById("drawerBackdrop").onclick = () => {
     document.body.classList.remove("rail-open");
+    syncRailToggle();
   };
 
   document.addEventListener("keydown", (e) => {
@@ -2298,13 +2344,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       document.getElementById("runModal").hidden = true;
       closeShareModal();
       document.body.classList.remove("rail-open");
+      syncRailToggle();
       return;
     }
     const tag = (e.target && e.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select") return;
     if (e.key === "/") {
       e.preventDefault();
-      document.body.classList.add("rail-open");
+      if (railWideMq.matches) setRailCollapsed(false);
+      else { document.body.classList.add("rail-open"); syncRailToggle(); }
       document.getElementById("searchInput").focus();
       return;
     }
