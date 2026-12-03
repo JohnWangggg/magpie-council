@@ -5,7 +5,7 @@
   "mcpName": "io.github.JohnWangggg/magpie-council",
   "license": "MIT",
   "bin": {
-    "magpie-council": "./bin/magpie-council.js"
+    "magpie-council": "bin/magpie-council.js"
   },
   "files": [
     "bin/magpie-council.js",
@@ -23,7 +23,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/JohnWangggg/magpie-council.git"
+    "url": "git+https://github.com/JohnWangggg/magpie-council.git"
   },
   "engines": {
     "node": ">=18"
