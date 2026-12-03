@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Go formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Run Go vet and race tests
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Cross-compile smoke check
+        run: |
+          CGO_ENABLED=0 go build -o /tmp/magpie-council-linux ./cmd/magpie-council
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/magpie-council-win-amd64.exe ./cmd/magpie-council
+          CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -o /tmp/magpie-council-win-arm64.exe ./cmd/magpie-council
+
+      - name: Check JS syntax, manifests, and icon sync
+        run: |
+          node --check magpie-plugin/index.mjs
+          node --check magpie-plugin/page/boot.js
+          node --check npm/bin/magpie-council.js
+          node -e '
+            const fs = require("fs");
+            for (const f of ["magpie-plugin/package.json","magpie-plugin/registry-entry.json","npm/package.json","server.json",".claude-plugin/plugin.json",".mcp.json"]) {
+              JSON.parse(fs.readFileSync(f, "utf8"));
+            }
+            const iconA = fs.readFileSync("assets/icon.svg", "utf8");
+            const iconB = fs.readFileSync("magpie-plugin/page/icon.svg", "utf8");
+            if (iconA !== iconB) throw new Error("assets/icon.svg != magpie-plugin/page/icon.svg");
+            const wantURI = "data:image/svg+xml;base64," + Buffer.from(iconA, "utf8").toString("base64");
+            const pkg = JSON.parse(fs.readFileSync("magpie-plugin/package.json", "utf8"));
+            const reg = JSON.parse(fs.readFileSync("magpie-plugin/registry-entry.json", "utf8"));
+            if (pkg.magpie.icon !== wantURI) throw new Error("package.json magpie.icon mismatch");
+            if (reg.icon !== wantURI) throw new Error("registry-entry.json icon mismatch");
+            for (const f of ["internal/webui/dashboard.html","internal/store/report.html"]) {
+              const html = fs.readFileSync(f, "utf8");
+              if (!html.includes(wantURI)) throw new Error(f + " icon mismatch");
+              for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+                new Function(m[1].replace(/__COUNCIL_CONFIG_PLACEHOLDER__/g, "{}").replace(/\{\{\.SessionJSON\}\}/g, "{}"));
+              }
+            }
+          '

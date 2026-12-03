@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "council": {
+      "command": "npx",
+      "args": ["-y", "magpie-council", "mcp"],
+      "env": {
+        "MAGPIE_BASE_URL": "http://127.0.0.1:3425"
+      }
+    }
+  }
+}

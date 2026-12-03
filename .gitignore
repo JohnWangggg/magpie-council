@@ -1,0 +1,10 @@
+/bin/
+/dist/
+/magpie-council
+*.test
+*.out
+*.tgz
+coverage.out
+node_modules/
+.env
+.DS_Store

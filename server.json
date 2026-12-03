@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.JohnWangggg/magpie-council",
+  "title": "Magpie Council",
+  "description": "Multi-model anonymous adversarial debate MCP server and CLI powered by your local Magpie gateway, with quota-aware dynamic model selection and progress heartbeats.",
+  "version": "0.2.9",
+  "repository": {
+    "url": "https://github.com/JohnWangggg/magpie-council",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "magpie-council",
+      "version": "0.2.9",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Run the stdio MCP server"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "MAGPIE_BASE_URL",
+          "description": "Local or LAN Magpie gateway base URL (defaults to http://127.0.0.1:3425)",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "http://127.0.0.1:3425"
+        },
+        {
+          "name": "MAGPIE_API_KEY",
+          "description": "Optional Magpie gateway API key (required for LAN/remote access)",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

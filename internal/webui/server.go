@@ -1,0 +1,664 @@
+package webui
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"magpie-council/internal/config"
+	"magpie-council/internal/debate"
+	"magpie-council/internal/magpie"
+	"magpie-council/internal/selector"
+	"magpie-council/internal/store"
+)
+
+//go:embed dashboard.html
+var dashboardHTML string
+
+// Server serves the quiet spectator & archive Council UI and local JSON API.
+// Designed for both Magpie's sandboxed desktop iframe (Origin: null + token auth)
+// and direct local browser access (`magpie-council ui`).
+type Server struct {
+	version    string
+	magpieURL  string
+	configPath string
+	apiToken   string
+	gateway    magpie.Gateway
+	store      *store.FSStore
+	engine     *debate.Engine
+
+	bgCtx    context.Context
+	bgCancel context.CancelFunc
+	wg       sync.WaitGroup
+}
+
+// New creates a new Web UI & API server.
+func New(version, magpieURL string, gw magpie.Gateway, st *store.FSStore, engine *debate.Engine) *Server {
+	return NewWithConfig(version, magpieURL, "", gw, st, engine)
+}
+
+// NewWithConfig creates a new Web UI & API server with an explicit config file path (useful for tests).
+func NewWithConfig(version, magpieURL, configPath string, gw magpie.Gateway, st *store.FSStore, engine *debate.Engine) *Server {
+	if engine == nil {
+		engine = debate.NewEngine(gw, st)
+	}
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	return &Server{
+		version:    version,
+		magpieURL:  magpieURL,
+		configPath: configPath,
+		apiToken:   loadOrCreateUIToken(),
+		gateway:    gw,
+		store:      st,
+		engine:     engine,
+		bgCtx:      bgCtx,
+		bgCancel:   bgCancel,
+	}
+}
+
+// APIToken returns the opaque-origin token expected in X-Council-Token when Origin is "null".
+func (s *Server) APIToken() string {
+	return s.apiToken
+}
+
+// Close cancels running background debates and waits for completion.
+func (s *Server) Close() {
+	s.bgCancel()
+	s.wg.Wait()
+}
+
+// Handler returns the HTTP handler with loopback Host protection (anti-DNS-rebinding)
+// and Magpie sandbox-safe CORS & token authentication.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", s.handleIndex)
+	mux.HandleFunc("/api/health", s.handleHealth)
+	mux.HandleFunc("/api/config", s.withAPIAuth(s.handleConfig))
+	mux.HandleFunc("/api/providers", s.withAPIAuth(s.handleProviders))
+	mux.HandleFunc("/api/sessions", s.withAPIAuth(s.handleSessions))
+	mux.HandleFunc("/api/sessions/", s.handleSessionByID)
+	mux.HandleFunc("/api/debates", s.withAPIAuth(s.handleDebates))
+	return withLoopbackHost(mux)
+}
+
+// withLoopbackHost blocks DNS rebinding attacks by allowing only loopback Host headers.
+func withLoopbackHost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackHost(r.Host) {
+			http.Error(w, "invalid host header", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isLoopbackHost(rawHost string) bool {
+	h := strings.TrimSpace(rawHost)
+	if h == "" {
+		return true
+	}
+	host := h
+	if parsed, _, err := net.SplitHostPort(h); err == nil {
+		host = parsed
+	} else {
+		host = strings.Trim(h, "[]")
+	}
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	return host == "127.0.0.1" || host == "localhost" || host == "::1" || strings.HasSuffix(host, ".localhost")
+}
+
+func (s *Server) withAPIAuth(next http.HandlerFunc) http.HandlerFunc {
+	return s.withAuth(false, "GET, POST, PUT, OPTIONS", true, next)
+}
+
+func (s *Server) withReportAuth(next http.HandlerFunc) http.HandlerFunc {
+	return s.withAuth(true, "GET, OPTIONS", false, next)
+}
+
+// withAuth is the single shared authorization core for JSON APIs, HTML reports, and SSE streams.
+func (s *Server) withAuth(allowQueryToken bool, allowMethods string, jsonErrors bool, next http.HandlerFunc) http.HandlerFunc {
+	deny := func(w http.ResponseWriter, msg string) {
+		if jsonErrors {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": msg})
+			return
+		}
+		http.Error(w, msg, http.StatusForbidden)
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		gotToken := r.Header.Get("X-Council-Token")
+		if gotToken == "" && allowQueryToken {
+			gotToken = r.URL.Query().Get("token")
+		}
+		validToken := tokenEquals(gotToken, s.apiToken)
+
+		if origin == "null" {
+			w.Header().Set("Access-Control-Allow-Origin", "null")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Council-Token")
+			w.Header().Set("Access-Control-Allow-Methods", allowMethods)
+			w.Header().Set("Access-Control-Max-Age", "600")
+			w.Header().Set("Vary", "Origin")
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			if !validToken {
+				deny(w, "forbidden")
+				return
+			}
+		} else if origin != "" && !isLoopbackOrigin(origin) {
+			// Allow same-origin requests forwarded through remote `magpie web` reverse proxy
+			// only when carrying a valid X-Council-Token and not marked cross-site.
+			if !validToken || strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+				deny(w, "cross-origin access denied")
+				return
+			}
+		} else if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		} else if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") && !validToken {
+			deny(w, "cross-site access denied")
+			return
+		}
+		next(w, r)
+	}
+}
+
+func isLoopbackOrigin(origin string) bool {
+	u, err := url.Parse(strings.TrimSpace(origin))
+	if err != nil || u == nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	if u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "127.0.0.1" || host == "localhost" || host == "::1" || strings.HasSuffix(host, ".localhost")
+}
+
+func tokenEquals(a, b string) bool {
+	if len(a) == 0 || len(a) != len(b) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+func loadOrCreateUIToken() string {
+	if env := strings.TrimSpace(os.Getenv("MAGPIE_COUNCIL_UI_TOKEN")); env != "" {
+		return env
+	}
+	var tokenPath string
+	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
+		tokenPath = filepath.Join(xdg, "magpie-council", "ui-token")
+	} else if home, err := os.UserHomeDir(); err == nil && home != "" {
+		tokenPath = filepath.Join(home, ".config", "magpie-council", "ui-token")
+	}
+	if tokenPath != "" {
+		if raw, err := os.ReadFile(tokenPath); err == nil {
+			if tok := strings.TrimSpace(string(raw)); len(tok) == 64 {
+				return tok
+			}
+		}
+		tok := randomHex(32)
+		if err := os.MkdirAll(filepath.Dir(tokenPath), 0o755); err == nil {
+			// Use O_CREATE|O_EXCL so concurrent first-run processes never overwrite each other's token.
+			f, err := os.OpenFile(tokenPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+			if err == nil {
+				_, _ = f.WriteString(tok + "\n")
+				_ = f.Close()
+				return tok
+			}
+			if os.IsExist(err) {
+				if raw, rErr := os.ReadFile(tokenPath); rErr == nil {
+					if existing := strings.TrimSpace(string(raw)); len(existing) == 64 {
+						return existing
+					}
+				}
+			}
+		}
+		return tok
+	}
+	return randomHex(32)
+}
+
+func randomHex(nBytes int) string {
+	b := make([]byte, nBytes)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	cfg, _ := config.Load(s.configPath)
+	cfgJSON, _ := json.Marshal(cfg)
+	safeCfg := strings.ReplaceAll(string(cfgJSON), "</", `<\/`)
+	html := strings.Replace(dashboardHTML, "__COUNCIL_TOKEN_PLACEHOLDER__", s.apiToken, 1)
+	html = strings.Replace(html, "__COUNCIL_CONFIG_PLACEHOLDER__", safeCfg, 1)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write([]byte(html))
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Origin") == "null" {
+		w.Header().Set("Access-Control-Allow-Origin", "null")
+		w.Header().Set("Vary", "Origin")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"service":    "magpie-council",
+		"version":    s.version,
+		"magpie_url": s.magpieURL,
+	})
+}
+
+func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		cfg, err := config.Load(s.configPath)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, cfg)
+	case http.MethodPut, http.MethodPost:
+		var incoming config.Config
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&incoming); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid config JSON"})
+			return
+		}
+		saved, err := config.Save(s.configPath, incoming)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, saved)
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "GET or PUT required"})
+	}
+}
+
+func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
+	filter := r.URL.Query().Get("provider")
+	models, err := s.gateway.ListModels(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		return
+	}
+	quotas, _ := s.gateway.ListQuotas(r.Context(), true)
+	summaries := selector.SummarizeProviders(models, quotas, filter, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{
+		"providers": summaries,
+	})
+}
+
+func (s *Server) handleSessions(w http.ResponseWriter, _ *http.Request) {
+	sessions, err := s.store.List(60)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	type item struct {
+		ID               string    `json:"id"`
+		Status           string    `json:"status"`
+		RunnerActive     bool      `json:"runner_active,omitempty"`
+		Orphaned         bool      `json:"orphaned,omitempty"`
+		StopReason       string    `json:"stop_reason,omitempty"`
+		Topic            string    `json:"topic"`
+		Provider         string    `json:"provider"`
+		Mode             string    `json:"mode"`
+		Preset           string    `json:"preset"`
+		CurrentRound     int       `json:"current_round"`
+		RoundsCompleted  int       `json:"rounds_completed"`
+		MaxRounds        int       `json:"max_rounds"`
+		ProgressMessage  string    `json:"progress_message"`
+		EstimatedCostUSD float64   `json:"estimated_cost_usd"`
+		CreatedAt        time.Time `json:"created_at"`
+		UpdatedAt        time.Time `json:"updated_at"`
+	}
+	out := make([]item, 0, len(sessions))
+	for _, sess := range sessions {
+		stopReason := ""
+		if sess.Verdict != nil {
+			stopReason = sess.Verdict.StopReason
+		}
+		runnerActive, orphaned := s.sessionLiveness(sess)
+		out = append(out, item{
+			ID:               sess.ID,
+			Status:           sess.Status,
+			RunnerActive:     runnerActive,
+			Orphaned:         orphaned,
+			StopReason:       stopReason,
+			Topic:            sess.Topic,
+			Provider:         sess.Provider,
+			Mode:             sess.Mode,
+			Preset:           sess.Preset,
+			CurrentRound:     sess.CurrentRound,
+			RoundsCompleted:  len(sess.Rounds),
+			MaxRounds:        sess.MaxRounds,
+			ProgressMessage:  sess.ProgressMessage,
+			EstimatedCostUSD: sess.EstimatedCostUSD,
+			CreatedAt:        sess.CreatedAt,
+			UpdatedAt:        sess.UpdatedAt,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": out})
+}
+
+const orphanGracePeriod = 15 * time.Second
+
+type sessionDetailResponse struct {
+	*debate.Session
+	RunnerActive bool `json:"runner_active,omitempty"`
+	Orphaned     bool `json:"orphaned,omitempty"`
+}
+
+func (s *Server) sessionLiveness(sess *debate.Session) (runnerActive bool, orphaned bool) {
+	if sess == nil || sess.Status != debate.SessionRunning {
+		return false, false
+	}
+	locked := s.store.IsSessionLocked(sess.ID)
+	if locked {
+		return true, false
+	}
+	if !sess.UpdatedAt.IsZero() && time.Since(sess.UpdatedAt) > orphanGracePeriod {
+		return false, true
+	}
+	return false, false
+}
+
+func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/api/sessions/")
+	parts := strings.Split(strings.Trim(rest, "/"), "/")
+	if len(parts) == 0 || parts[0] == "" {
+		http.NotFound(w, r)
+		return
+	}
+	id := parts[0]
+	if len(parts) == 2 && parts[1] == "report" {
+		s.withReportAuth(func(w http.ResponseWriter, _ *http.Request) {
+			html, err := s.store.ReadReportHTML(id)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			_, _ = w.Write([]byte(html))
+		})(w, r)
+		return
+	}
+	if len(parts) == 2 && parts[1] == "events" {
+		s.withReportAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.streamSessionEvents(w, r, id)
+		})(w, r)
+		return
+	}
+	s.withAPIAuth(func(w http.ResponseWriter, _ *http.Request) {
+		sess, err := s.store.Load(id)
+		if err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+		runnerActive, orphaned := s.sessionLiveness(sess)
+		writeJSON(w, http.StatusOK, sessionDetailResponse{
+			Session:      sess,
+			RunnerActive: runnerActive,
+			Orphaned:     orphaned,
+		})
+	})(w, r)
+}
+
+func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, id string) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	sess, err := s.store.Load(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache, no-store")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	sendSnapshot := func(cur *debate.Session, eventID string) bool {
+		runnerActive, orphaned := s.sessionLiveness(cur)
+		payload, mErr := json.Marshal(sessionDetailResponse{
+			Session:      cur,
+			RunnerActive: runnerActive,
+			Orphaned:     orphaned,
+		})
+		if mErr != nil {
+			return false
+		}
+		if eventID != "" {
+			if _, wErr := fmt.Fprintf(w, "id: %s\n", eventID); wErr != nil {
+				return false
+			}
+		}
+		if _, wErr := fmt.Fprintf(w, "event: session\ndata: %s\n\n", payload); wErr != nil {
+			return false
+		}
+		flusher.Flush()
+		return true
+	}
+
+	lastSig := s.store.SessionModSig(id)
+	_, lastOrphaned := s.sessionLiveness(sess)
+	if lastEventID := strings.TrimSpace(r.Header.Get("Last-Event-ID")); lastEventID == "" || lastEventID != lastSig || sess.Status != debate.SessionRunning {
+		if !sendSnapshot(sess, lastSig) {
+			return
+		}
+	}
+	if sess.Status != debate.SessionRunning {
+		_, _ = fmt.Fprint(w, "event: done\ndata: {}\n\n")
+		flusher.Flush()
+		return
+	}
+
+	pollTicker := time.NewTicker(350 * time.Millisecond)
+	defer pollTicker.Stop()
+	pingTicker := time.NewTicker(15 * time.Second)
+	defer pingTicker.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-s.bgCtx.Done():
+			return
+		case <-pingTicker.C:
+			if _, wErr := fmt.Fprint(w, ": ping\n\n"); wErr != nil {
+				return
+			}
+			flusher.Flush()
+		case <-pollTicker.C:
+			sig := s.store.SessionModSig(id)
+			locked := s.store.IsSessionLocked(id)
+			if sig == lastSig && !(!locked && !lastOrphaned) {
+				continue
+			}
+			updated, loadErr := s.store.Load(id)
+			if loadErr != nil {
+				continue
+			}
+			_, nowOrphaned := s.sessionLiveness(updated)
+			if sig == lastSig && nowOrphaned == lastOrphaned {
+				continue
+			}
+			lastSig = sig
+			lastOrphaned = nowOrphaned
+			if !sendSnapshot(updated, sig) {
+				return
+			}
+			if updated.Status != debate.SessionRunning {
+				_, _ = fmt.Fprint(w, "event: done\ndata: {}\n\n")
+				flusher.Flush()
+				return
+			}
+		}
+	}
+}
+
+type startDebateRequest struct {
+	SessionID      string   `json:"session_id"`
+	FollowUp       string   `json:"follow_up"`
+	Topic          string   `json:"topic"`
+	Provider       string   `json:"provider"`
+	AllModels      bool     `json:"all_models"`
+	Seats          int      `json:"seats"`
+	Context        string   `json:"context"`
+	Models         []string `json:"models"`
+	Mode           string   `json:"mode"`
+	Preset         string   `json:"preset"`
+	CostPreference string   `json:"cost_preference"`
+	MaxRounds      int      `json:"max_rounds"`
+	JudgeModel     string   `json:"judge_model"`
+}
+
+func (s *Server) handleDebates(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
+		return
+	}
+	var req startDebateRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
+		return
+	}
+
+	cfg, _ := config.Load(s.configPath)
+
+	var sess *debate.Session
+	var err error
+
+	if sid := strings.TrimSpace(req.SessionID); sid != "" {
+		sess, err = s.store.Load(sid)
+		if err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+		if err := s.engine.PrepareContinuation(sess, req.FollowUp, req.MaxRounds); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+	} else {
+		if strings.TrimSpace(req.Topic) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "topic is required"})
+			return
+		}
+		if strings.TrimSpace(req.Provider) == "" && len(req.Models) == 0 {
+			req.Provider = cfg.Provider
+		}
+		if strings.TrimSpace(req.Mode) == "" {
+			req.Mode = cfg.Mode
+		}
+		if strings.TrimSpace(req.Preset) == "" {
+			req.Preset = cfg.Preset
+		}
+		if strings.TrimSpace(req.CostPreference) == "" {
+			req.CostPreference = cfg.CostPreference
+		}
+		if req.MaxRounds <= 0 {
+			req.MaxRounds = cfg.DefaultMaxRoundsFor(req.Mode)
+		}
+
+		models, mErr := s.gateway.ListModels(r.Context())
+		if mErr != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"error": mErr.Error()})
+			return
+		}
+		quotas, _ := s.gateway.ListQuotas(r.Context(), true)
+		sel, sErr := selector.Select(models, quotas, selector.Options{
+			Provider:       req.Provider,
+			Models:         req.Models,
+			Mode:           req.Mode,
+			Preset:         req.Preset,
+			CostPreference: req.CostPreference,
+			Seats:          req.Seats,
+			AllModels:      req.AllModels,
+			JudgeModel:     req.JudgeModel,
+			Now:            time.Now(),
+		})
+		if sErr != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": sErr.Error()})
+			return
+		}
+		sess, err = s.engine.NewInitialSession(debate.RunRequest{
+			Topic:     req.Topic,
+			Context:   req.Context,
+			Selection: sel,
+			MaxRounds: req.MaxRounds,
+		})
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+	}
+
+	unlock, lockErr := s.store.TryLockSession(sess.ID)
+	if lockErr != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(lockErr, store.ErrSessionLocked) {
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]any{"error": lockErr.Error()})
+		return
+	}
+	if _, saveErr := s.store.Save(sess); saveErr != nil {
+		unlock()
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": fmt.Sprintf("save session: %v", saveErr)})
+		return
+	}
+
+	sessionID := sess.ID
+	timeout := s.engine.AsyncRunTimeout(sess)
+	s.wg.Add(1)
+	go func(active *debate.Session, release func(), runTimeout time.Duration) {
+		defer s.wg.Done()
+		defer release()
+		runCtx, cancel := context.WithTimeout(s.bgCtx, runTimeout)
+		defer cancel()
+		_, _ = s.engine.RunSessionLocked(runCtx, active, nil)
+	}(sess, unlock, timeout)
+
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"session_id": sessionID,
+		"status":     debate.SessionRunning,
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

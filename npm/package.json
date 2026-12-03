@@ -1,0 +1,34 @@
+{
+  "name": "magpie-council",
+  "version": "0.2.9",
+  "description": "Multi-model anonymous adversarial debate MCP server and CLI for Magpie (Go binary launcher)",
+  "mcpName": "io.github.JohnWangggg/magpie-council",
+  "license": "MIT",
+  "bin": {
+    "magpie-council": "./bin/magpie-council.js"
+  },
+  "files": [
+    "bin/magpie-council.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "magpie",
+    "council",
+    "debate",
+    "multi-model",
+    "consensus"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JohnWangggg/magpie-council.git"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "magpieCouncil": {
+    "githubRepo": "JohnWangggg/magpie-council"
+  }
+}

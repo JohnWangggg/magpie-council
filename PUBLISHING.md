@@ -1,0 +1,84 @@
+# Publishing `magpie-council` for Magpie Search & 1-Click Install
+
+This repository includes ready-to-use manifests aligned with the [official Magpie Plugin Docs](https://usemagpie.ai/docs/zh/plugins), [magpie-community/plugins](https://github.com/magpie-community/plugins), and the Official MCP Registry.
+
+Before publishing, replace `JohnWangggg` in:
+- [`server.json`](./server.json)
+- [`npm/package.json`](./npm/package.json)
+- [`npm/bin/magpie-council.js`](./npm/bin/magpie-council.js)
+- [`npm/README.md`](./npm/README.md)
+- [`magpie-plugin/package.json`](./magpie-plugin/package.json)
+- [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json)
+
+---
+
+## Channel 1: Magpie `Library › MCP › Market` (Official MCP Registry — Recommended for Agent Tools)
+
+Magpie's built-in MCP Market queries the official MCP Registry (`registry.modelcontextprotocol.io/v0/servers`). Using stdio MCP gives `council_debate` unlimited execution time and 12s `notifications/progress` heartbeats (unlike Magpie's `tool` hook, which has a hard 55s timeout).
+
+1. **Tag a GitHub Release** (`.github/workflows/release.yml` + `.goreleaser.yaml` automatically build multi-OS Go binaries and `checksums.txt`):
+   ```bash
+   git tag v0.2.9
+   git push origin v0.2.9
+   ```
+2. **Publish the zero-dependency npm binary launcher** (lets `npx -y magpie-council mcp` download, SHA-256 verify, cache, and run the Go binary with zero manual Go installation):
+   ```bash
+   cd npm
+   npm publish --access public
+   ```
+3. **Publish `server.json` to the Official MCP Registry**:
+   ```bash
+   # Install mcp-publisher from https://github.com/modelcontextprotocol/registry
+   mcp-publisher login github
+   mcp-publisher publish
+   ```
+   Once published, any Magpie user can search **`magpie-council`** directly inside **Library › MCP › Market** and install it with one click.
+
+---
+
+## Channel 2: One-Command MCP + Skill Bundle (`magpie library plugin import` & `npx skills`)
+
+Because this repo includes [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json), [`.mcp.json`](./.mcp.json), and [`skills/magpie-council/SKILL.md`](./skills/magpie-council/SKILL.md), users can install **both** the MCP server and the Skill together:
+
+```bash
+magpie library plugin import JohnWangggg/magpie-council
+```
+
+Or install just the Skill (matching `magpie-community/plugins` `skills/<name>/SKILL.md` layout):
+
+```bash
+npx skills add JohnWangggg/magpie-council --skill magpie-council
+```
+
+---
+
+## Channel 3: Magpie Native Page Plugin (`Plugins › Discover` & `magpie://plugin`)
+
+The native sidebar page (**Council / 议会**) and provider right-click action (**Convene Council / 召开多模型议会**) live in [`magpie-plugin/`](./magpie-plugin) (`kind: "page"`, default port `3497`, avoiding conflict with `@magpie-community/page-window-warmup` on `3492`).
+
+### Option A: Publish Standalone `magpie-council-plugin` to npm + PR to `registry.json`
+
+1. Publish [`magpie-plugin/`](./magpie-plugin) to npm first (required by `magpie-community/plugins`'s `on-npm` check for external packages):
+   ```bash
+   cd magpie-plugin
+   npm publish --access public
+   ```
+   Users can immediately open its detail sheet via `magpie://plugin?name=magpie-council-plugin` or run `magpie plugin add magpie-council-plugin`.
+2. Open a PR to [`magpie-community/plugins`](https://github.com/magpie-community/plugins) adding [`magpie-plugin/registry-entry.json`](./magpie-plugin/registry-entry.json) into `registry.json` (do **not** set `"community": true` for externally maintained packages, per official guidelines).
+3. Test locally in a sandbox `HOME` before submitting:
+   ```bash
+   sb=$(mktemp -d)
+   env HOME=$sb XDG_CONFIG_HOME=$sb/.config XDG_CACHE_HOME=$sb/.cache \
+     MAGPIE_ADDR=127.0.0.1:3499 magpie plugin add ./magpie-plugin
+   ```
+   You can also preview a custom market list with `MAGPIE_PLUGIN_MARKET=<url>`.
+
+### Option B: Contribute Directly as `@magpie-community/page-council`
+
+If you want auto-updates and community-group listing under **Plugins › Discover › Pages**:
+- Place the page plugin under `packages/council/` in `magpie-community/plugins` with package name `@magpie-community/page-council` and `"community": true` in `registry.json`.
+- Validate with `bun scripts/check.mjs council` and `scripts/try.sh council`.
+
+### Note on GitHub `magpie-plugin` Topic Auto-Discovery
+
+Per [official Magpie docs](https://usemagpie.ai/docs/zh/plugins), GitHub repos tagged with topic `magpie-plugin` are auto-listed under **Plugins › Discover › Unofficial · GitHub** only when `package.json` is at the **repository root** (and references committed entry files). Because this monorepo keeps Go sources at the root and separates the npm CLI launcher (`npm/`) from the Magpie Page plugin (`magpie-plugin/`), prefer **Option A** (publish `magpie-council-plugin` to npm) or mirror `magpie-plugin/` into a dedicated repo if you want GitHub-topic discovery.

@@ -1,0 +1,201 @@
+<div align="center">
+  <img src="assets/icon.svg" width="88" height="88" alt="Magpie Council">
+  <h1>Magpie Council · 多模型议会</h1>
+  <p><strong>基于 <a href="https://usemagpie.ai">Magpie</a> 网关的多模型匿名对抗论证引擎、MCP 服务、终端 CLI 与原生侧栏观战页。</strong></p>
+  <p>
+    <a href="README.md">English</a> ·
+    <a href="#快速开始">快速开始</a> ·
+    <a href="#工作原理">工作原理</a> ·
+    <a href="#mcp-工具与评审场景">MCP 工具</a> ·
+    <a href="#magpie-原生侧栏插件">原生插件</a> ·
+    <a href="#数据隐私与安全边界">安全边界</a> ·
+    <a href="PUBLISHING.md">发布指南</a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/version-0.2.9-3b5fe0?style=flat-square" alt="Version 0.2.9">
+    <img src="https://img.shields.io/badge/Go-1.26%2B%20·%20零%20CGO-00ADD8?style=flat-square" alt="Go Zero CGO">
+    <img src="https://img.shields.io/badge/Magpie-%3E%3D0.1.1340-6366f1?style=flat-square" alt="Magpie >=0.1.1340">
+    <img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License">
+  </p>
+</div>
+
+---
+
+一键召集你本地 **Magpie** 网关里已配置的 3～12 个模型，围绕疑难 Bug 排查、架构选型、安全审计或演进路线图展开**多轮匿名交叉论证**，通过同行 Borda 评分与裁判综合，沉淀出高信号、可直接落地的终局裁决。
+
+所有模型请求完全经由你本地的 Magpie 网关发出（自动发现 `MAGPIE_BASE_URL` / `MAGPIE_ADDR` / `~/.config/magpie/gateway.json`），零额外密钥配置，原生复用 Magpie 的多账号轮换、额度节流、故障转移与用量账单。
+
+## 核心亮点
+
+- **防阿谀三阶段辩论引擎**：第 1 轮全员并行独立盲评（杜绝从众锚定）→ 第 2～N 轮以匿名代号（`席位 A / B / C…`）互相质询、吸收强证据、给出 `1–10` 置信度与同行 Borda 排序 → 达标早停并由裁判综合裁决。
+- **释放每个模型的最强实力**：会话级上下文按**参会最大窗口模型**放开（`deep` 模式最高支持 16 万字符），仅对小窗口席位在单席调用时做 70%/30% 首尾智能裁剪，绝不因木桶效应拖累 1M 大上下文模型。
+- **深度原生融入 Magpie**：支持供应商 ID（如 `my-relay`、`workbuddy`、`group`）与**自定义中文显示名**（如 `自建中转`、`商汤小浣熊`）精准匹配；支持 `all_models` 一键拉齐该供应商全部健康模型（最多 12 席）；按席位隔离 `X-Magpie-Session` 并记录 `/v1/magpie/route` 实际路由与故障转移；内置 `400/422` 参数兼容与 `502` 思考预算耗尽自动降档重试。
+- **SSE 实时观战台 + 2x 高清长图导出**：在终端或任意 Agent（OMP / Claude Code / Codex / Devin 等）发起的会议，自动出现在 Magpie 侧栏 **议会 / Council** 页面中实时直播每轮进展；支持在 Magpie 供应商列表**右键直接召开多模型议会**，并内置零外链 Canvas 2D **2x Retina PNG 分享长图**生成器（精简裁决卡 / 完整战报长图，深色 / 浅色海报）。
+- **零 CGO 单文件与崩溃安全落盘**：OS 级 `flock` 跨进程防并发写锁、原子 `fsync + rename` 持久化（`session.json` + `transcript.md` + 独立离线 `report.html`）、孤儿进程检测与一键断点续辩。
+
+## 工作原理
+
+```mermaid
+flowchart LR
+  U["终端 / Agent (MCP) / Magpie 侧栏"] --> S["Magpie 网关发现与额度选模"]
+  S --> R1["阶段 1：独立盲评\n（并行隔离，无相互干扰）"]
+  R1 --> R2["阶段 2：匿名交叉质询\n（针对论点互评 + Borda 打分）"]
+  R2 -->|达成超多数共识或满轮次| J["阶段 3：裁判终局裁决\n（核心共识 · 未解决分歧 · 行动项）"]
+  J --> A["原子落盘 + SSE 实时观战\n（session.json · transcript.md · report.html · 2x 长图）"]
+```
+
+## 快速开始
+
+### 1. 编译与安装单文件
+
+```bash
+# Apple Silicon macOS（先删除旧文件以保持全新 AMFI inode）
+rm -f /opt/homebrew/bin/magpie-council && \
+  go build -o /opt/homebrew/bin/magpie-council ./cmd/magpie-council
+
+# Intel macOS / Linux
+go build -o /usr/local/bin/magpie-council ./cmd/magpie-council
+```
+
+### 2. 接入 Magpie MCP 路由与 Skill（推荐：供所有 Agent 调用）
+
+只需在 Magpie 资源库添加一次，所有接入 Magpie 的 Agent（**OMP、Claude Code、Codex、Devin、Cursor、Antigravity…**）都能直接开会：
+
+```sh
+magpie library mcp add council \
+  /opt/homebrew/bin/magpie-council mcp \
+  env=MAGPIE_BASE_URL=http://127.0.0.1:3425 \
+  call-timeout=300 idle=never
+```
+
+配合导入工作流技能（[`skills/magpie-council/SKILL.md`](skills/magpie-council/SKILL.md)），或直接一键导入 MCP + Skill 套装：
+
+```sh
+magpie library plugin import /path/to/magpie-council
+```
+
+随后在终端直接用自然语言指挥 Agent 即可：
+
+> 「调用 Magpie 供应商 `自建中转` 的所有模型，以 deep 模式针对当前项目的 Bug 隐患、优化点和演进方向开会评审。」
+
+### 3. 安装 Magpie 原生侧栏页面（「议会 / Council」）
+
+```sh
+magpie plugin add /path/to/magpie-council/magpie-plugin
+```
+
+- 在 Magpie 桌面端与 `magpie web` 左侧栏的「插件」分组中出现 **议会 / Council** 页面。
+- 在 Magpie「供应商」列表右键任意供应商，直接点击 **「召开多模型议会」** 即可自动预选该供应商并开启全部健康模型。
+
+### 4. 终端直跑示例（CLI）
+
+```bash
+# 查看可用供应商（含自定义中文显示名）、模型、上下文窗口与额度状态
+magpie-council providers
+magpie-council providers -p "自建中转"
+
+# 跨供应商快速碰撞（订阅额度优先）
+magpie-council run -p auto -m fast --cost subscription_first "评估当前存储方案选型"
+
+# 指定供应商全部模型 deep 模式代码评审，并按行号精准传入源码上下文
+magpie-council run -p "自建中转" --all-models -m deep --preset code_review \
+  --context-file "/abs/path/server.go:1-240,/abs/path/engine.go" \
+  "排查并发竞态隐患与高性价比优化点"
+
+# 基于已有会议原班席位追问续辩（或恢复中断会话）
+magpie-council run --session <session_id> --follow-up "新增约束：必须零 CGO，重点再辩分歧点 1"
+
+# 查看历史会议、指定轮次原文或离线 HTML 战报路径
+magpie-council session --list
+magpie-council session <session_id> --transcript --round 2
+magpie-council session <session_id> --report
+
+# 查看或修改默认偏好（~/.config/magpie-council/config.json）
+magpie-council config show
+magpie-council config set mode=deep language=zh
+
+# 独立启动本地观战与归档面板（默认 127.0.0.1:3497）
+magpie-council ui --addr 127.0.0.1:3497
+```
+
+## MCP 工具与评审场景
+
+### MCP 工具一览（`magpie-council mcp`）
+
+| 工具名 | 作用 | 常用参数 |
+| --- | --- | --- |
+| `council_providers` | 列出当前可用供应商、自定义显示名、路由组、模型与额度健康度 | `provider`（供应商 ID、显示名或子串） |
+| `council_debate` | 发起新会议或基于 `session_id` 追问续辩（支持 12s 进度心跳与 `async: true` 后台执行） | `topic`、`provider`、`all_models`、`seats`、`models`、`mode`、`preset`、`cost_preference`、`context`、`context_files`（支持 `:start-end` 行号区间）、`max_context_runes`、`session_id`、`follow_up`、`async` |
+| `council_session` | 查询运行进度（含活跃锁状态与孤儿恢复指引）或读取终局裁决、`report.html` 路径与完整实录 | `session_id`、`include_transcript`、`round` |
+
+### 深度模式与评审预设
+
+| 模式 / 预设 | 说明 |
+| --- | --- |
+| `fast`（默认） | 最多 3 轮，精炼结构化输出，自动携带 `X-Magpie-Fallback: 1`，单次调用 60s 超时 |
+| `deep` | 最多 5 轮，充分释放推理深度（推理模型 `max_tokens` 最高 16,384，上下文最高 16 万字符），单次调用 150s 超时 |
+| `architecture`（默认） | 架构视角 · 红队挑刺 · 工程落地（超过 3 席自动扩展演进、安全、性能、体验、质量等视角） |
+| `code_review` | 缺陷与边界 · 可维护性 · 性能与并发 |
+| `security` | 红队攻击面 · 权限与隔离 · 容灾与审计 |
+| `product` | 用户价值 · 商业与反例 · MVP 与 ROI |
+
+## Magpie 原生侧栏插件
+
+原生插件位于 [`magpie-plugin/`](magpie-plugin)，完整遵循 Magpie 官方 `kind: "page"` 规范：
+
+- **沙箱引导页（`page/index.html` + `page/boot.js`）**：运行在 `connect-src 'none'` 严格沙箱中，无任何内联脚本；通过 `_magpie/bridge.js` 读取主题、语言、插件选项与右键菜单动作，再跳转到 `window.magpie.service`（远程 `magpie web` 反代）或本机 `http://127.0.0.1:3497/`；旧版远程打开时自动展示 SSH 端口转发指引。
+- **宿主守护（`index.mjs`）**：OpenCode v1 `export default { id, server }` 规范，自动复用或拉起 `magpie-council ui`，实时排空 `stderr` 防止管道阻塞，并带指数退避自动拉活与端口冲突明确提示。
+- **插件选项**（Magpie **插件 › 已安装 › Magpie Council › 选项** 或 `magpie plugin options`）：
+
+```json
+{
+  "port": 3497,
+  "binary": "",
+  "gatewayUrl": ""
+}
+```
+
+## 常用环境变量
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `MAGPIE_BASE_URL` | 自动发现 | 显式指定 Magpie 网关地址（优先级高于 `MAGPIE_ADDR` 与 `gateway.json`） |
+| `MAGPIE_ADDR` | 由 Magpie 宿主注入 | 网关 `host:port`（在 Magpie 插件宿主及沙箱中自动继承） |
+| `MAGPIE_API_KEY` | *(空)* | 可选 Magpie 网关密钥（局域网/远端或受限密钥场景） |
+| `MAGPIE_COUNCIL_DATA_DIR` | `~/.local/share/magpie-council/sessions` | 会议持久化目录（`session.json`、`transcript.md`、`report.html`） |
+| `MAGPIE_COUNCIL_CONFIG` | `~/.config/magpie-council/config.json` | 终端、MCP 与面板共享的默认配置文件 |
+| `MAGPIE_COUNCIL_LANG` | `auto` | 输出语言强制覆盖（`zh` / `en`），优先于 `config.json` |
+| `MAGPIE_COUNCIL_ALLOWED_ROOTS` | *(不限)* | 可选冒号分隔允许根目录列表，用于限制 `context_files` 可读取范围 |
+| `MAGPIE_COUNCIL_BIN` | 自动探测 | 显式指定供 `magpie-plugin/index.mjs` 启动的可执行文件路径 |
+
+## 数据隐私与安全边界
+
+- **零远端上报、零私有凭证存储**：不注册任何供应商、不保存上游 API Key、无任何遥测；所有推理请求仅发往你配置的本地 Magpie 网关。
+- **零桥接读取权限**：`magpie-plugin/package.json` 明确声明 `"permissions": []`，插件页面不读取任何敏感 Magpie 桥接数据。
+- **本地服务纵深加固（`127.0.0.1:3497`）**：
+  - 校验回环 `Host` 头（`127.0.0.1`、`localhost`、`::1`、`*.localhost`），抵御 DNS 重绑定攻击；
+  - 所有 JSON API、SSE 实时流与 HTML 战报均由 256-bit `X-Council-Token`（`0600` 原子生成）鉴权，且 `GET /` 响应带 `Cache-Control: no-store`、无宽松 CORS；
+  - 拒绝未鉴权的跨域与 `Sec-Fetch-Site: cross-site` 请求，同时兼容 `magpie web` 同源反向代理；
+  - 统一设置 `Referrer-Policy: no-referrer` 与 `X-Content-Type-Options: nosniff`。
+- **服务端文件读取安全**：`context_files` 在 Unix 下以 `O_NONBLOCK` + `fstat` 常规文件校验打开（防止 FIFO/设备阻塞），截断前检测 NUL 二进制文件，严格按 UTF-8 字符边界切分，并配合 `MAGPIE_COUNCIL_ALLOWED_ROOTS` 防止软链接逃逸。
+
+## 适用范围与说明
+
+- **为何工具走 stdio MCP 而非插件 `tool` 钩子**：Magpie 插件 `tool` 钩子存在 **55 秒硬超时**且无进度心跳；采用 stdio MCP 可稳定支撑多分钟的 `deep` 深度多轮辩论与 12s 心跳保活，同时避免在 Magpie 资源库里产生重复工具服务。
+- **默认端口选择**：默认使用 `3497`，避开官方社区页面已占用的端口（如 `page-window-warmup` 的 `3492`、`page-usage-tree` 的 `3494`、`page-harnessweight` 的 `3496`）；如有冲突可在插件选项中随时修改 `port`。
+- **额度消耗**：每次开会都会通过你的 Magpie 网关向所选模型发送真实的对话补全请求并消耗对应额度。
+
+## 本地开发与验证
+
+```bash
+go vet ./...
+go test -race -count=3 ./...
+go build -o ./bin/magpie-council ./cmd/magpie-council
+node --check magpie-plugin/index.mjs magpie-plugin/page/boot.js npm/bin/magpie-council.js
+```
+
+发布到 MCP Registry、npm、`magpie library plugin import` 或提交至 `magpie-community/plugins` 的完整步骤，请参阅 [`PUBLISHING.md`](PUBLISHING.md)。
+
+## 许可证
+
+MIT © 2026 magpie-council contributors，详见 [`LICENSE`](LICENSE)。

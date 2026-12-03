@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{{.Session.Topic}} — Magpie Council</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9Ik1hZ3BpZSBDb3VuY2lsIj4KICA8dGl0bGU+TWFncGllIENvdW5jaWw8L3RpdGxlPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjEwIiB5MT0iNiIgeDI9IjExOCIgeTI9IjEyNCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMWEyNzRkIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iNDglIiBzdG9wLWNvbG9yPSIjMTAxODMxIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzA4MGQxYiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0iYmxvb20iIGN4PSI2NCIgY3k9IjY2IiByPSI0NiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjNjM2NmYxIiBzdG9wLW9wYWNpdHk9IjAuNDgiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSI0MiUiIHN0b3AtY29sb3I9IiMzOGJkZjgiIHN0b3Atb3BhY2l0eT0iMC4xOCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMwODBkMWIiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0ic3Rhckdsb3ciIGN4PSI2NCIgY3k9IjY2LjUiIHI9IjIyIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNjN2QyZmUiIHN0b3Atb3BhY2l0eT0iMC40MiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjU1JSIgc3RvcC1jb2xvcj0iIzgxOGNmOCIgc3RvcC1vcGFjaXR5PSIwLjE0Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzgxOGNmOCIgc3RvcC1vcGFjaXR5PSIwIi8+CiAgICA8L3JhZGlhbEdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJyaW0iIHgxPSIxNCIgeTE9IjgiIHgyPSIxMTQiIHkyPSIxMjAiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIgc3RvcC1vcGFjaXR5PSIwLjI4Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iNTAlIiBzdG9wLWNvbG9yPSIjYTViNGZjIiBzdG9wLW9wYWNpdHk9IjAuMTAiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjZmZmZmZmIiBzdG9wLW9wYWNpdHk9IjAuMDYiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImFyYzEiIHgxPSI3OCIgeTE9IjM0IiB4Mj0iMTAwIiB5Mj0iNzIiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzM4YmRmOCIgc3RvcC1vcGFjaXR5PSIwLjk0Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzM0ZDM5OSIgc3RvcC1vcGFjaXR5PSIwLjk0Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJhcmMyIiB4MT0iODQiIHkxPSI5OCIgeDI9IjQ0IiB5Mj0iOTgiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzM0ZDM5OSIgc3RvcC1vcGFjaXR5PSIwLjk0Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iNTIlIiBzdG9wLWNvbG9yPSIjODE4Y2Y4IiBzdG9wLW9wYWNpdHk9IjAuODgiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjZmJiZjI0IiBzdG9wLW9wYWNpdHk9IjAuOTQiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImFyYzMiIHgxPSIyOCIgeTE9IjcyIiB4Mj0iNTAiIHkyPSIzNCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjZmJiZjI0IiBzdG9wLW9wYWNpdHk9IjAuOTQiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSI1MiUiIHN0b3AtY29sb3I9IiNhNzhiZmEiIHN0b3Atb3BhY2l0eT0iMC45Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzM4YmRmOCIgc3RvcC1vcGFjaXR5PSIwLjk0Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJzZWF0QSIgeDE9IjU2IiB5MT0iMjIiIHgyPSI3MiIgeTI9IjQ0IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM3ZGQzZmMiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMDI4NGM3Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJzZWF0QiIgeDE9IjI1IiB5MT0iNzUiIHgyPSI0MiIgeTI9Ijk2IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNmZGU2OGEiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjZWE1ODBjIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJzZWF0QyIgeDE9Ijg2IiB5MT0iNzUiIHgyPSIxMDMiIHkyPSI5NiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjNmVlN2I3Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzA1OTY2OSIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ic3RhciIgeDE9IjUyIiB5MT0iNTEiIHgyPSI3NiIgeTI9IjgyIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNmZmZmZmYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjZTBlN2ZmIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KCiAgPCEtLSBTcXVpcmNsZSBjb250YWluZXIgd2l0aCBzdWJ0bGUgZ2xhc3MgcmltIChzaGFycCBvbiBib3RoIGRhcmsgJiBsaWdodCB0aGVtZXMpIC0tPgogIDxyZWN0IHg9IjIiIHk9IjIiIHdpZHRoPSIxMjQiIGhlaWdodD0iMTI0IiByeD0iMjgiIGZpbGw9InVybCgjYmcpIi8+CiAgPHJlY3QgeD0iMiIgeT0iMiIgd2lkdGg9IjEyNCIgaGVpZ2h0PSIxMjQiIHJ4PSIyOCIgZmlsbD0idXJsKCNibG9vbSkiLz4KICA8cmVjdCB4PSIzIiB5PSIzIiB3aWR0aD0iMTIyIiBoZWlnaHQ9IjEyMiIgcng9IjI3IiBmaWxsPSJub25lIiBzdHJva2U9InVybCgjcmltKSIgc3Ryb2tlLXdpZHRoPSIxLjYiLz4KCiAgPCEtLSBTdWJ0bGUgY3Jvc3MtZXhhbWluYXRpb24gdHJpYW5nbGUgbGlua2luZyBhbGwgc2VhdHMgLS0+CiAgPHBhdGggZD0iTTY0IDMzIEwzMy43IDg1LjUgTDk0LjMgODUuNSBaIiBmaWxsPSJub25lIiBzdHJva2U9IiNjN2QyZmUiIHN0cm9rZS1vcGFjaXR5PSIwLjE2IiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgoKICA8IS0tIFNjdWxwdGVkIHJvdW5kdGFibGUgY29uc2Vuc3VzIGFyY3Mgd2l0aCBjcmlzcCBuZWdhdGl2ZS1zcGFjZSBnYXBzIGFyb3VuZCBzZWF0cyAtLT4KICA8ZyBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjUuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj4KICAgIDxwYXRoIGQ9Ik03OS45IDM2LjggQTM1IDM1IDAgMCAxIDk5LjAgNjkuOCIgc3Ryb2tlPSJ1cmwoI2FyYzEpIi8+CiAgICA8cGF0aCBkPSJNODMuMSA5Ny40IEEzNSAzNSAwIDAgMSA0NC45IDk3LjQiIHN0cm9rZT0idXJsKCNhcmMyKSIvPgogICAgPHBhdGggZD0iTTI5LjAgNjkuOCBBMzUgMzUgMCAwIDEgNDguMSAzNi44IiBzdHJva2U9InVybCgjYXJjMykiLz4KICA8L2c+CgogIDwhLS0gVGhyZWUgZGlzdGluY3QgY291bmNpbCBzZWF0IGRpc2NzIC0tPgogIDxjaXJjbGUgY3g9IjY0IiBjeT0iMzMiIHI9IjEwLjYiIGZpbGw9InVybCgjc2VhdEEpIi8+CiAgPGNpcmNsZSBjeD0iNjQiIGN5PSIzMyIgcj0iMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZmZmZiIgc3Ryb2tlLW9wYWNpdHk9IjAuMzQiIHN0cm9rZS13aWR0aD0iMS4yIi8+CgogIDxjaXJjbGUgY3g9IjMzLjciIGN5PSI4NS41IiByPSIxMC42IiBmaWxsPSJ1cmwoI3NlYXRCKSIvPgogIDxjaXJjbGUgY3g9IjMzLjciIGN5PSI4NS41IiByPSIxMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utb3BhY2l0eT0iMC4zNCIgc3Ryb2tlLXdpZHRoPSIxLjIiLz4KCiAgPGNpcmNsZSBjeD0iOTQuMyIgY3k9Ijg1LjUiIHI9IjEwLjYiIGZpbGw9InVybCgjc2VhdEMpIi8+CiAgPGNpcmNsZSBjeD0iOTQuMyIgY3k9Ijg1LjUiIHI9IjEwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1vcGFjaXR5PSIwLjM0IiBzdHJva2Utd2lkdGg9IjEuMiIvPgoKICA8IS0tIFNvZnQgcmFkaWFsIGdsb3cgKyBjZW50cmFsIHZlcmRpY3Qgc3BhcmsgLS0+CiAgPGNpcmNsZSBjeD0iNjQiIGN5PSI2Ni41IiByPSIyMiIgZmlsbD0idXJsKCNzdGFyR2xvdykiLz4KICA8cGF0aCBkPSJNNjQgNTEgQzY2LjEgNjAuNCA3MC4xIDY0LjQgNzkuNSA2Ni41IEM3MC4xIDY4LjYgNjYuMSA3Mi42IDY0IDgyIEM2MS45IDcyLjYgNTcuOSA2OC42IDQ4LjUgNjYuNSBDNTcuOSA2NC40IDYxLjkgNjAuNCA2NCA1MSBaIiBmaWxsPSJ1cmwoI3N0YXIpIi8+Cjwvc3ZnPgo=">
+<style>
+  :root {
+    --bg: #0a0c12; --surface: #121623; --card: #151a28; --subtle: #0d1019;
+    --line: rgba(255,255,255,0.075); --line-strong: rgba(255,255,255,0.14);
+    --fg: #eef2fb; --muted: #8b95af; --accent: #6f8fff;
+    --ok: #34d399; --warn: #fbbf24; --danger: #f87171;
+    --card-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 4px 18px rgba(0,0,0,0.22);
+  }
+  :root[data-theme="light"] {
+    --bg: #f6f7fb; --surface: #fafbfe; --card: #ffffff; --subtle: #f2f4fa;
+    --line: rgba(15,23,42,0.08); --line-strong: rgba(15,23,42,0.15);
+    --fg: #111827; --muted: #5c667d; --accent: #3b5fe0;
+    --ok: #059669; --warn: #d97706; --danger: #dc2626;
+    --card-shadow: 0 1px 2px rgba(15,23,42,0.04), 0 6px 20px rgba(15,23,42,0.03);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.68 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 28px 22px 64px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .brand { font-weight: 700; font-size: 14px; letter-spacing: -.01em; color: var(--fg); display: inline-flex; align-items: center; gap: 8px; }
+  .brand-mark { width: 20px; height: 20px; border-radius: 6px; display: inline-grid; place-items: center; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--ok) 65%, var(--accent))); color: #fff; font-size: 11px; font-weight: 700; }
+  .actions { display: flex; gap: 8px; }
+  .chip-btn { background: var(--card); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 11px; font: 12px/1.2 inherit; cursor: pointer; }
+  .chip-btn:hover { border-color: var(--accent); }
+  h1 { margin: 0 0 12px; font-size: 22px; line-height: 1.35; letter-spacing: -.015em; }
+  h2 { margin: 28px 0 12px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+  h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+  .meta { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 20px; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); background: color-mix(in srgb, var(--ok) 7%, var(--card)); }
+  .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--card)); }
+  .pill.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); background: color-mix(in srgb, var(--danger) 7%, var(--card)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; box-shadow: var(--card-shadow); }
+  .hero { border-top: 2px solid var(--accent); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--card)) 0%, var(--card) 120px); }
+  .summary-text { font-size: 15px; line-height: 1.78; margin: 8px 0 18px; }
+  .check-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 7px; }
+  .check-list li { display: flex; align-items: flex-start; gap: 9px; margin: 0; }
+  .check-mark { width: 18px; height: 18px; border-radius: 999px; flex: none; margin-top: 2px; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .rec-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+  .rec-list li { display: flex; align-items: flex-start; gap: 10px; margin: 0; }
+  .rec-num { min-width: 22px; height: 20px; border-radius: 6px; flex: none; margin-top: 2px; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); }
+  .seat-badge { width: 22px; height: 22px; border-radius: 7px; flex: none; display: inline-grid; place-items: center; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--seat-color, var(--accent)) 16%, transparent); color: var(--seat-color, var(--accent)); border: 1px solid color-mix(in srgb, var(--seat-color, var(--accent)) 32%, transparent); }
+  .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .three-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(275px, 1fr)); gap: 12px; }
+  .procon { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  @media (max-width: 680px) { .procon { grid-template-columns: 1fr; } }
+  .side { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--subtle); }
+  .side.pro { border-left: 3px solid color-mix(in srgb, var(--ok) 72%, transparent); }
+  .side.con { border-left: 3px solid color-mix(in srgb, var(--danger) 72%, transparent); }
+  .side-label { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
+  .bar-row { display: grid; grid-template-columns: 132px 1fr 56px; align-items: center; gap: 10px; margin: 9px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .bar-name { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+  .bar-track { height: 8px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--line); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--seat-color, var(--accent)), color-mix(in srgb, var(--ok) 45%, var(--seat-color, var(--accent)))); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--subtle); color: var(--fg); }
+  ul, ol { margin: 6px 0 0; padding-left: 20px; }
+  li { margin: 5px 0; }
+  .muted { color: var(--muted); font-size: 12px; }
+  details { margin-bottom: 12px; }
+  summary { cursor: pointer; font-weight: 600; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  details[open] summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .round-body { border: 1px solid var(--line); border-top: none; border-radius: 0 0 12px 12px; padding: 14px; background: var(--surface); }
+  .roster-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .roster-row:last-child { border-bottom: none; }
+  .roster-left { display: inline-flex; align-items: center; gap: 8px; }
+  .seat-card { background: var(--subtle); border: 1px solid var(--line); border-top: 2px solid color-mix(in srgb, var(--seat-color, var(--accent)) 55%, var(--line)); border-radius: 12px; padding: 14px 15px; }
+  .seat-foot { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-variant-numeric: tabular-nums; }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.52); backdrop-filter: blur(3px); display: grid; place-items: center; z-index: 40; padding: 16px; }
+  .modal-backdrop[hidden] { display: none; }
+  .modal { width: 100%; max-width: 720px; max-height: 90vh; overflow-y: auto; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; padding: 20px 22px; box-shadow: 0 18px 42px rgba(0,0,0,0.45); }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .share-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .seg-group { display: inline-flex; background: var(--subtle); border: 1px solid var(--line); border-radius: 9px; padding: 2px; gap: 2px; }
+  .seg-btn { padding: 4px 10px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted); font: 12px/1.3 inherit; cursor: pointer; }
+  .seg-btn.active { background: var(--card); color: var(--fg); border-color: var(--line-strong); }
+  .share-preview-box { max-height: 54vh; overflow-y: auto; border-radius: 12px; padding: 14px; background: var(--subtle); border: 1px solid var(--line); text-align: center; }
+  .share-preview-box img { max-width: 100%; height: auto; border-radius: 10px; display: block; margin: 0 auto; }
+  .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .chip-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media print {
+    body { background: #fff !important; color: #111 !important; }
+    .actions, .modal-backdrop { display: none !important; }
+    .card, .seat-card { box-shadow: none !important; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <span class="brand"><span class="brand-mark">M</span><span id="brandLabel">Magpie 议会 · 辩论战报</span></span>
+    <div class="actions">
+      <button class="chip-btn primary" id="shareBtn" type="button">导出图片</button>
+      <button class="chip-btn" id="langBtn" type="button">EN</button>
+      <button class="chip-btn" id="themeBtn" type="button">浅色</button>
+    </div>
+  </div>
+  <div id="app">
+    <h1>{{.Session.Topic}}</h1>
+    {{if .VerdictText}}<p class="summary-text">{{.VerdictText}}</p>{{end}}
+  </div>
+</div>
+<div class="modal-backdrop" id="shareModal" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="shareModalTitle" style="margin:0"></h3>
+      <button class="chip-btn" id="shareClose" type="button">✕</button>
+    </div>
+    <div class="share-controls">
+      <div class="seg-group">
+        <button class="seg-btn active" id="shareScopeVerdict" type="button"></button>
+        <button class="seg-btn" id="shareScopeFull" type="button"></button>
+      </div>
+      <div class="seg-group">
+        <button class="seg-btn active" id="shareThemeDark" type="button"></button>
+        <button class="seg-btn" id="shareThemeLight" type="button"></button>
+      </div>
+      <span class="muted" id="shareMeta" style="font-variant-numeric:tabular-nums"></span>
+    </div>
+    <div class="share-preview-box"><img id="sharePreviewImg" alt="Share preview"></div>
+    <div class="modal-foot">
+      <span class="muted" id="shareStatus"></span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="chip-btn" id="shareCopyBtn" type="button"></button>
+        <button class="chip-btn primary" id="shareDownloadBtn" type="button"></button>
+      </div>
+    </div>
+    <div class="muted" id="shareHint" style="margin-top:8px"></div>
+  </div>
+</div>
+<script>
+const SESSION_DATA = {{.SessionJSON}};
+(() => {
+  const I18N = {
+    zh: {
+      brand: "Magpie 议会 · 辩论战报",
+      toggleLang: "EN",
+      themeDark: "深色",
+      themeLight: "浅色",
+      status: { completed: "已完成", running: "进行中", failed: "已失败" },
+      mode: { fast: "快速模式", deep: "深度模式" },
+      preset: { architecture: "架构评审", code_review: "代码评审", security: "安全审计", product: "产品决策" },
+      stop: {
+        converged: "已达成共识",
+        early_stop_converged: "共识早停",
+        deadlock: "核心分歧待拍板",
+        early_stop_deadlock: "僵局早停",
+        max_rounds_reached: "达最大轮次",
+        single_round_completed: "单轮完成",
+        all_seats_absent: "全员缺席中止",
+      },
+      vote: { REVISE: "继续交锋", CONVERGE: "达成共识", DEADLOCK: "僵局待定", ABSENT: "本轮缺席" },
+      phase: { blind_opening: "独立盲评", cross_examination: "匿名交叉质询" },
+      persona: {
+        Architect: "架构视角", RedTeam: "红队挑刺", Pragmatist: "工程落地",
+        BugHunter: "缺陷与边界", Maintainability: "可维护性", Performance: "性能与并发",
+        Attacker: "红队攻击面", Defender: "权限与隔离", Compliance: "容灾与审计",
+        UserAdvocate: "用户价值", Skeptic: "商业与反例", Delivery: "MVP 与 ROI",
+        Security: "安全与边界", Systems: "性能与运维", Evolution: "演进与扩展", DX: "体验与易用", Testing: "质量与可测性",
+      },
+      seatPrefix: "席位 ",
+      provider: "供应商",
+      rounds: (a, b) => `第 ${a}/${b} 轮`,
+      roundTitle: (n, ph) => `第 ${n} 轮 · ${ph}`,
+      duration: (s) => `耗时 ${s} 秒`,
+      tokens: (i, o) => `输入 ${i} / 输出 ${o} 词元`,
+      cost: (c) => `估算费用约 $${c}`,
+      verdict: "终局裁决",
+      judge: "裁判模型",
+      routed: "实际路由",
+      consensus: "核心共识",
+      disagreements: "未解决分歧",
+      pro: "正方论据",
+      con: "反方论据",
+      recommendations: "推荐行动项",
+      borda: "匿名同行评分",
+      roster: "参会席位",
+      timeline: "逐轮交锋记录",
+      pts: (n) => `${n} 分`,
+      followUp: "本轮追问焦点",
+      corePos: "核心结论",
+      risks: "关键风险",
+      assumptions: "前置假设",
+      target: "质询对象",
+      critique: "核心质疑",
+      revision: "立场修正",
+      confidence: (n) => `置信度 ${n}/10`,
+      ranking: "同行排序",
+      absent: "本轮缺席",
+      failover: (n) => `故障转移 ${n} 次`,
+      tally: (a, c, d) => `有效 ${a} · 共识 ${c} · 僵局 ${d}`,
+      reusedNote: "该供应商可用模型不足 3 个，已启用同模型多角色差异化视角。",
+      contextTruncNote: (files) => files ? `超大附件已智能保留头尾关键片段（${files}）。` : "传入背景超过窗口上限，已智能裁剪。",
+      fallbackBadge: "本地降级汇总",
+      omittedTag: "已省略",
+      shareBtn: "导出图片",
+      shareTitle: "导出高清分享长图",
+      shareScopeVerdict: "精简裁决卡",
+      shareScopeFull: "完整战报长图",
+      shareThemeDark: "深色海报",
+      shareThemeLight: "浅色海报",
+      shareCopy: "复制图片",
+      shareCopied: "已复制图片，可直接粘贴分享",
+      shareCopyFail: "当前环境限制剪贴板写入，请右键预览图「拷贝图像」",
+      shareDownload: "下载 PNG",
+      shareDownloaded: "已触发 PNG 下载",
+      shareHint: "零外链本地 2x 高清渲染；如下载受限，可直接右键上方图片「拷贝图像」或「存储图像」。",
+      shareLatestRound: "终轮核心交锋摘录",
+      shareFooterLeft: "Magpie Council · 多模型匿名对抗议会",
+      colon: "：",
+    },
+    en: {
+      brand: "Magpie Council · Debate Report",
+      toggleLang: "中文",
+      themeDark: "Dark",
+      themeLight: "Light",
+      status: { completed: "Completed", running: "Running", failed: "Failed" },
+      mode: { fast: "Fast Mode", deep: "Deep Mode" },
+      preset: { architecture: "Architecture", code_review: "Code Review", security: "Security Audit", product: "Product Decision" },
+      stop: {
+        converged: "Converged",
+        early_stop_converged: "Early Stop · Converged",
+        deadlock: "Deadlock",
+        early_stop_deadlock: "Early Stop · Deadlock",
+        max_rounds_reached: "Max Rounds Reached",
+        single_round_completed: "Single Round",
+        all_seats_absent: "All Seats Absent",
+      },
+      vote: { REVISE: "Revise", CONVERGE: "Converge", DEADLOCK: "Deadlock", ABSENT: "Absent" },
+      phase: { blind_opening: "Blind Opening", cross_examination: "Anonymous Cross-Exam" },
+      persona: {
+        Architect: "Architect", RedTeam: "Red Team", Pragmatist: "Pragmatist",
+        BugHunter: "Bug Hunter", Maintainability: "Maintainability", Performance: "Performance",
+        Attacker: "Red Team Attacker", Defender: "Defense & Isolation", Compliance: "Resilience & Audit",
+        UserAdvocate: "User Value", Skeptic: "Business Skeptic", Delivery: "MVP & ROI",
+        Security: "Security", Systems: "Systems", Evolution: "Evolution & Scale", DX: "Developer Experience", Testing: "Quality & Testing",
+      },
+      seatPrefix: "Seat ",
+      provider: "Provider",
+      rounds: (a, b) => `Rounds ${a}/${b}`,
+      roundTitle: (n, ph) => `Round ${n} · ${ph}`,
+      duration: (s) => `${s}s`,
+      tokens: (i, o) => `${i} in / ${o} out tokens`,
+      cost: (c) => `Est. $${c}`,
+      verdict: "Final Verdict",
+      judge: "Judge",
+      routed: "routed to",
+      consensus: "Core Consensus",
+      disagreements: "Unresolved Disagreements",
+      pro: "Arguments For",
+      con: "Arguments Against",
+      recommendations: "Actionable Recommendations",
+      borda: "Anonymous Peer Ranking (Borda)",
+      roster: "Council Roster",
+      timeline: "Round-by-Round Timeline",
+      pts: (n) => `${n} pts`,
+      followUp: "Follow-up Focus",
+      corePos: "Core Position",
+      risks: "Key Risks",
+      assumptions: "Assumptions",
+      target: "Target",
+      critique: "Critique",
+      revision: "Revised Stance",
+      confidence: (n) => `Confidence ${n}/10`,
+      ranking: "Peer Ranking",
+      absent: "Absent",
+      failover: (n) => `${n} failover`,
+      tally: (a, c, d) => `Active ${a} · Converged ${c} · Deadlock ${d}`,
+      reusedNote: "Fewer than 3 distinct models available; differentiated personas and temperatures were applied.",
+      contextTruncNote: (files) => files ? `Large attachments head/tail trimmed to fit model window (${files}).` : "Context trimmed to fit model window.",
+      fallbackBadge: "Local Fallback",
+      omittedTag: "omitted",
+      shareBtn: "Export Image",
+      shareTitle: "Export Retina Share Image",
+      shareScopeVerdict: "Verdict Card",
+      shareScopeFull: "Full Long Card",
+      shareThemeDark: "Dark Poster",
+      shareThemeLight: "Light Poster",
+      shareCopy: "Copy Image",
+      shareCopied: "Image copied to clipboard",
+      shareCopyFail: "Clipboard restricted — right-click the preview to Copy Image",
+      shareDownload: "Download PNG",
+      shareDownloaded: "PNG download started",
+      shareHint: "Rendered locally at 2x Retina (zero external services). Right-click the preview to Copy or Save if needed.",
+      shareLatestRound: "Final Round Highlights",
+      shareFooterLeft: "Magpie Council · Multi-Model Adversarial Debate",
+      colon: ": ",
+    },
+  };
+
+  let lang = (navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en";
+  let theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+  const SEAT_PALETTE = ["#6f8fff", "#34d399", "#f59e0b", "#a78bfa", "#22d3ee", "#fb7185", "#38bdf8", "#fb923c", "#4ade80", "#e879f9", "#facc15", "#818cf8"];
+  function seatKey(lbl) {
+    const m = String(lbl || "").trim().match(/([A-Za-z0-9]+)$/);
+    return m ? m[1].toUpperCase().slice(0, 2) : "?";
+  }
+  function seatColor(lbl) {
+    const k = seatKey(lbl);
+    let idx = 0;
+    if (/^[A-Z]$/.test(k)) idx = k.charCodeAt(0) - 65;
+    else if (/^\d+$/.test(k)) idx = Math.max(0, Number(k) - 1);
+    else idx = k.charCodeAt(0) || 0;
+    return SEAT_PALETTE[Math.abs(idx) % SEAT_PALETTE.length];
+  }
+  function seatAvatar(lbl) {
+    return `<span class="seat-badge" style="--seat-color:${seatColor(lbl)}">${esc(seatKey(lbl))}</span>`;
+  }
+  const statusTone = (st) => {
+    const u = String(st || "").toUpperCase();
+    if (u === "COMPLETED" || u === "CONVERGE") return "ok";
+    if (u === "FAILED" || u === "DEADLOCK" || u === "ABSENT") return "danger";
+    return "warn";
+  };
+
+  function render() {
+    const t = I18N[lang];
+    const s = SESSION_DATA;
+    const seatName = (lbl) => String(lbl || "").replace(/^Participant\s+/i, t.seatPrefix);
+    const personaName = (p, fb) => t.persona[p] || (lang === "zh" ? (fb || p) : p);
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.getElementById("brandLabel").textContent = t.brand;
+    document.getElementById("shareBtn").textContent = t.shareBtn;
+    document.getElementById("langBtn").textContent = t.toggleLang;
+    document.getElementById("themeBtn").textContent = theme === "dark" ? t.themeLight : t.themeDark;
+
+    const pills = [
+      `<span class="pill ${statusTone(s.status)}">${esc(t.status[s.status] || s.status)}</span>`,
+      `<span class="pill">${esc(t.provider)}: <code>${esc(s.provider)}</code></span>`,
+      `<span class="pill">${esc(t.mode[s.mode] || s.mode)}</span>`,
+      `<span class="pill">${esc(t.preset[s.preset || "architecture"] || s.preset)}</span>`,
+      `<span class="pill">${esc(t.rounds((s.rounds || []).length, s.max_rounds))}</span>`,
+    ];
+    if (s.total_duration_ms > 0) pills.push(`<span class="pill">${esc(t.duration((s.total_duration_ms / 1000).toFixed(1)))}</span>`);
+    if (s.total_prompt_tokens > 0 || s.total_completion_tokens > 0) pills.push(`<span class="pill">${esc(t.tokens(s.total_prompt_tokens || 0, s.total_completion_tokens || 0))}</span>`);
+    if (s.estimated_cost_usd > 0) pills.push(`<span class="pill">${esc(t.cost(s.estimated_cost_usd.toFixed(4)))}</span>`);
+
+    let html = `<h1>${esc(s.topic)}</h1><div class="meta">${pills.join("")}</div>`;
+    if (s.reused_fallback) html += `<div class="muted" style="margin-bottom:10px">${esc(t.reusedNote)}</div>`;
+    if (s.context_truncated) {
+      const truncFiles = (s.context_file_details || []).filter(f => f.truncated || f.dropped).map(f => {
+        const base = (f.path || "").split(/[\\/]/).pop();
+        return f.dropped ? `${base} (${t.omittedTag})` : `${base} (${f.kept_bytes}/${f.original_bytes}B)`;
+      }).join(lang === "zh" ? "、" : ", ");
+      html += `<div class="muted" style="margin-bottom:12px">${esc(t.contextTruncNote(truncFiles))}</div>`;
+    }
+    if (s.error) {
+      html += `<div class="card" style="color:var(--danger);border-color:color-mix(in srgb, var(--danger) 35%, var(--line))">${esc(s.error)}</div>`;
+    }
+
+    if (s.verdict) {
+      const v = s.verdict;
+      const served = v.judge_served_model && v.judge_served_model.toLowerCase() !== (v.judge_model || "").toLowerCase()
+        ? ` · ${esc(t.routed)} <code>${esc(v.judge_served_model)}</code>` : "";
+      const stop = v.stop_reason ? ` · ${esc(t.stop[v.stop_reason] || v.stop_reason)}` : "";
+      const fbBadge = v.fallback_used ? ` <span class="pill warn">${esc(t.fallbackBadge)}</span>` : "";
+      html += `<section class="card hero">
+        <h3>${esc(t.verdict)}${fbBadge} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop})</span></h3>
+        <p class="summary-text">${esc(v.summary)}</p>`;
+      if (v.consensus && v.consensus.length) {
+        html += `<h3>${esc(t.consensus)}</h3><ul class="check-list">${v.consensus.map(c => `<li><span class="check-mark">✓</span><span>${esc(c)}</span></li>`).join("")}</ul>`;
+      }
+      if (v.recommendations && v.recommendations.length) {
+        html += `<h3 style="margin-top:16px">${esc(t.recommendations)}</h3><ol class="rec-list">${v.recommendations.map((r, i) => `<li><span class="rec-num">${String(i + 1).padStart(2, "0")}</span><span>${esc(r)}</span></li>`).join("")}</ol>`;
+      }
+      html += `</section>`;
+
+      if (v.disagreements && v.disagreements.length) {
+        html += `<h2>${esc(t.disagreements)}</h2>` + v.disagreements.map(d => `
+          <div class="card">
+            <h3>${esc(d.issue)}</h3>
+            <div class="procon">
+              <div class="side pro"><div class="side-label">${esc(t.pro)}</div>${esc(d.pro)}</div>
+              <div class="side con"><div class="side-label">${esc(t.con)}</div>${esc(d.con)}</div>
+            </div>
+          </div>`).join("");
+      }
+    }
+
+    const borda = (s.verdict && s.verdict.borda_scores) || {};
+    const bordaRows = Object.entries(borda).sort((a, b) => b[1] - a[1]);
+    const maxBorda = bordaRows.length ? Math.max(1, bordaRows[0][1]) : 1;
+
+    html += `<div class="two-col" style="margin-top:18px">`;
+    if (bordaRows.length) {
+      html += `<div class="card"><h3>${esc(t.borda)}</h3>${bordaRows.map(([lbl, sc]) =>
+        `<div class="bar-row"><span class="bar-name">${seatAvatar(lbl)}<span>${esc(seatName(lbl))}</span></span><div class="bar-track"><div class="bar-fill" style="--seat-color:${seatColor(lbl)};width:${Math.max(10, Math.round(sc * 100 / maxBorda))}%"></div></div><span class="muted" style="text-align:right">${esc(t.pts(sc))}</span></div>`
+      ).join("")}</div>`;
+    }
+    html += `<div class="card"><h3>${esc(t.roster)}</h3>${(s.seats || []).map(st =>
+      `<div class="roster-row"><span class="roster-left">${seatAvatar(st.label)}<span><strong>${esc(seatName(st.label))}</strong> · ${esc(personaName(st.persona, st.persona_title))}</span></span><code>${esc(st.model_id)}</code></div>`
+    ).join("")}</div></div>`;
+
+    html += `<h2>${esc(t.timeline)}</h2>`;
+    html += (s.rounds || []).map((r) => {
+      const ph = t.phase[r.phase] || r.phase;
+      const cards = (r.statements || []).map((st) => {
+        const served = st.served_model && st.served_model.toLowerCase() !== (st.model_id || "").toLowerCase()
+          ? ` → <code>${esc(st.served_model)}</code>` : "";
+        const fail = st.failover_tries ? ` · ${esc(t.failover(st.failover_tries))}` : "";
+        const voteBadge = st.status ? ` <span class="pill ${statusTone(st.status)}">${esc(t.vote[st.status] || st.status)}</span>` : "";
+        const conf = st.confidence ? ` · ${esc(t.confidence(st.confidence))}` : "";
+        let body = "";
+        if (st.absent) {
+          body = `<p style="color:var(--danger)"><strong>${esc(t.absent)}${esc(t.colon)}</strong>${esc(st.error)}</p>`;
+        } else if (r.phase === "blind_opening") {
+          body = `<p><strong>${esc(t.corePos)}${esc(t.colon)}</strong>${esc(st.core_position)}</p>`;
+          if (st.key_risks && st.key_risks.length) body += `<p><strong>${esc(t.risks)}</strong></p><ul>${st.key_risks.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+          if (st.assumptions && st.assumptions.length) body += `<p><strong>${esc(t.assumptions)}</strong></p><ul>${st.assumptions.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+        } else {
+          body = `<p><strong>${esc(t.target)}${esc(t.colon)}</strong>${esc(seatName(st.target))}</p>` +
+                 `<p><strong>${esc(t.critique)}${esc(t.colon)}</strong>${esc(st.critique)}</p>` +
+                 `<p><strong>${esc(t.revision)}${esc(t.colon)}</strong>${esc(st.revision)}</p>`;
+          if (st.peer_ranking && st.peer_ranking.length) {
+            body += `<p class="muted">${esc(t.ranking)}${esc(t.colon)}${st.peer_ranking.map(x => esc(seatName(x))).join(" > ")}</p>`;
+          }
+        }
+        return `<div class="seat-card" style="--seat-color:${seatColor(st.seat_label)}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
+            <span style="display:inline-flex;align-items:center;gap:7px">${seatAvatar(st.seat_label)}<strong>${esc(seatName(st.seat_label))} · ${esc(personaName(st.persona, st.persona_title))}</strong></span>${voteBadge}
+          </div>
+          <div class="muted" style="margin-bottom:10px"><code>${esc(st.model_id)}</code>${served}${fail}${conf}</div>
+          ${body}
+          ${st.duration_ms ? `<div class="muted seat-foot">${esc(t.duration((st.duration_ms / 1000).toFixed(1)))} · ${esc(t.tokens(st.prompt_tokens || 0, st.completion_tokens || 0))}</div>` : ""}
+        </div>`;
+      }).join("");
+      return `<details open>
+        <summary><span>${esc(t.roundTitle(r.number, ph))}</span><span class="muted">${esc(t.tally(r.active_count || 0, r.converged_count || 0, r.deadlock_count || 0))}</span></summary>
+        <div class="round-body">
+          ${r.follow_up ? `<p class="muted" style="margin-top:0"><strong>${esc(t.followUp)}${esc(t.colon)}</strong>${esc(r.follow_up)}</p>` : ""}
+          <div class="three-col">${cards}</div>
+        </div>
+      </details>`;
+    }).join("");
+
+    document.getElementById("app").innerHTML = html;
+  }
+
+  let shareScope = SESSION_DATA.verdict ? "verdict" : "full";
+  let shareTheme = theme;
+  let shareBlob = null;
+  let shareObjectURL = "";
+
+  function rrPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  function wrapLines(ctx, text, maxW) {
+    const out = [];
+    for (const para of String(text || "").split(/\r?\n/)) {
+      if (!para) { out.push(""); continue; }
+      const tokens = para.match(/[A-Za-z0-9_./:@#+-]+|\s+|./g) || [];
+      let cur = "";
+      for (const tok of tokens) {
+        const test = cur + tok;
+        if (ctx.measureText(test).width <= maxW) {
+          cur = test;
+        } else {
+          if (cur.trim()) out.push(cur.trimEnd());
+          const trimmed = tok.trimStart();
+          if (ctx.measureText(trimmed).width > maxW) {
+            let chunk = "";
+            for (const ch of trimmed) {
+              if (ctx.measureText(chunk + ch).width > maxW && chunk) { out.push(chunk); chunk = ch; }
+              else chunk += ch;
+            }
+            cur = chunk;
+          } else cur = trimmed;
+        }
+      }
+      if (cur.trim()) out.push(cur.trimEnd());
+    }
+    return out.length ? out : [""];
+  }
+
+  function renderShareCanvas(s, opts) {
+    const t = I18N[lang];
+    const seatName = (lbl) => String(lbl || "").replace(/^Participant\s+/i, t.seatPrefix);
+    const personaName = (p, fb) => t.persona[p] || (lang === "zh" ? (fb || p) : p);
+    const isDark = opts.theme === "dark";
+    const includeFull = opts.scope === "full";
+    const P = isDark ? {
+      bg: "#0a0d14", card: "#141926", subtle: "#0e121d", line: "rgba(255,255,255,0.09)",
+      fg: "#eef2fb", muted: "#8c96b0", accent: "#6f8fff", ok: "#34d399", warn: "#fbbf24", danger: "#f87171",
+      heroGlow: "rgba(111,143,255,0.14)", cardTop: "rgba(111,143,255,0.12)",
+      okBg: "rgba(52,211,153,0.14)", accentBg: "rgba(111,143,255,0.16)", dangerBg: "rgba(248,113,113,0.14)", pillBg: "#121725",
+    } : {
+      bg: "#f4f6fb", card: "#ffffff", subtle: "#f1f4fa", line: "rgba(15,23,42,0.10)",
+      fg: "#111827", muted: "#5a657d", accent: "#3b5fe0", ok: "#059669", warn: "#d97706", danger: "#dc2626",
+      heroGlow: "rgba(59,95,224,0.09)", cardTop: "rgba(59,95,224,0.07)",
+      okBg: "rgba(5,150,105,0.12)", accentBg: "rgba(59,95,224,0.12)", dangerBg: "rgba(220,38,38,0.10)", pillBg: "#ffffff",
+    };
+    const SANS = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif';
+    const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+    const W = 920, PAD = 44, CW = W - PAD * 2, DPR = 2;
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+
+    const drawPass = (dry) => {
+      let y = PAD;
+      if (!dry) {
+        ctx.fillStyle = P.bg;
+        ctx.fillRect(0, 0, W, canvas.height / DPR);
+        const rad = ctx.createRadialGradient(W * 0.5, 0, 20, W * 0.5, 0, 520);
+        rad.addColorStop(0, P.heroGlow); rad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = rad; ctx.fillRect(0, 0, W, 520);
+
+        const g = ctx.createLinearGradient(PAD, y, PAD + 26, y + 26);
+        g.addColorStop(0, P.accent); g.addColorStop(1, P.ok);
+        rrPath(ctx, PAD, y, 26, 26, 7); ctx.fillStyle = g; ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.font = `700 14px ${SANS}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("M", PAD + 13, y + 13.5);
+        ctx.textAlign = "left"; ctx.fillStyle = P.fg; ctx.font = `700 15px ${SANS}`;
+        ctx.fillText(t.brand, PAD + 36, y + 13.5);
+        const ds = s.created_at ? new Date(s.created_at).toLocaleString(lang === "zh" ? "zh-CN" : "en-US", { hour12: false }) : "";
+        ctx.textAlign = "right"; ctx.fillStyle = P.muted; ctx.font = `500 12px ${MONO}`;
+        ctx.fillText(ds, W - PAD, y + 13.5);
+        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      }
+      y += 44;
+
+      ctx.font = `700 25px ${SANS}`;
+      const topicLines = wrapLines(ctx, s.topic || "", CW);
+      if (!dry) { ctx.fillStyle = P.fg; topicLines.forEach((ln, i) => ctx.fillText(ln, PAD, y + 24 + i * 34)); }
+      y += topicLines.length * 34 + 14;
+
+      const pillItems = [
+        { text: t.status[s.status] || s.status, color: s.status === "completed" ? P.ok : (s.status === "failed" ? P.danger : P.warn), bg: s.status === "completed" ? P.okBg : (s.status === "failed" ? P.dangerBg : P.pillBg) },
+        { text: s.provider || "auto", color: P.muted, bg: P.pillBg },
+        { text: t.mode[s.mode] || s.mode, color: P.muted, bg: P.pillBg },
+        { text: t.preset[s.preset || "architecture"] || s.preset, color: P.muted, bg: P.pillBg },
+        { text: t.rounds((s.rounds || []).length, s.max_rounds), color: P.muted, bg: P.pillBg },
+      ];
+      if (s.total_duration_ms > 0) pillItems.push({ text: t.duration((s.total_duration_ms / 1000).toFixed(1)), color: P.muted, bg: P.pillBg });
+      if (s.estimated_cost_usd > 0) pillItems.push({ text: t.cost(s.estimated_cost_usd.toFixed(4)), color: P.muted, bg: P.pillBg });
+      ctx.font = `500 12px ${SANS}`;
+      let px = PAD, py = y;
+      for (const p of pillItems) {
+        const pw = Math.ceil(ctx.measureText(p.text).width) + 20;
+        if (px + pw > W - PAD && px > PAD) { px = PAD; py += 30; }
+        if (!dry) {
+          rrPath(ctx, px, py, pw, 24, 12); ctx.fillStyle = p.bg; ctx.fill();
+          ctx.strokeStyle = P.line; ctx.stroke(); ctx.fillStyle = p.color; ctx.fillText(p.text, px + 10, py + 16);
+        }
+        px += pw + 8;
+      }
+      y = py + 42;
+
+      const v = s.verdict;
+      if (v) {
+        const ip = 24, iw = CW - ip * 2;
+        ctx.font = `500 15.5px ${SANS}`;
+        const sumLines = wrapLines(ctx, v.summary || "", iw);
+        ctx.font = `400 13.5px ${SANS}`;
+        const consL = (v.consensus || []).map(c => wrapLines(ctx, c, iw - 28));
+        const recL = (v.recommendations || []).map(r => wrapLines(ctx, r, iw - 34));
+        let ch = ip + 28 + sumLines.length * 25 + 10;
+        if (consL.length) { ch += 26; consL.forEach(ls => { ch += Math.max(22, ls.length * 21) + 7; }); }
+        if (recL.length) { ch += 28; recL.forEach(ls => { ch += Math.max(22, ls.length * 21) + 8; }); }
+        ch += ip - 4;
+        if (!dry) {
+          rrPath(ctx, PAD, y, CW, ch, 16);
+          const cg = ctx.createLinearGradient(PAD, y, PAD, y + 120);
+          cg.addColorStop(0, P.cardTop); cg.addColorStop(1, P.card);
+          ctx.fillStyle = cg; ctx.fill(); ctx.strokeStyle = P.line; ctx.stroke();
+          ctx.save(); rrPath(ctx, PAD, y, CW, ch, 16); ctx.clip(); ctx.fillStyle = P.accent; ctx.fillRect(PAD, y, CW, 3); ctx.restore();
+          let cy = y + ip + 14;
+          ctx.fillStyle = P.fg; ctx.font = `700 15px ${SANS}`; ctx.fillText(t.verdict, PAD + ip, cy);
+          const tw = ctx.measureText(t.verdict).width;
+          ctx.fillStyle = P.muted; ctx.font = `500 12px ${MONO}`;
+          ctx.fillText(`${t.judge}${t.colon}${v.judge_model || ""}${v.stop_reason ? " · " + (t.stop[v.stop_reason] || v.stop_reason) : ""}`, PAD + ip + tw + 12, cy, Math.max(80, iw - tw - 14));
+          cy += 24;
+          ctx.fillStyle = P.fg; ctx.font = `500 15.5px ${SANS}`;
+          sumLines.forEach((ln, i) => ctx.fillText(ln, PAD + ip, cy + i * 25));
+          cy += sumLines.length * 25 + 12;
+          if (consL.length) {
+            ctx.fillStyle = P.muted; ctx.font = `700 12.5px ${SANS}`; ctx.fillText(t.consensus, PAD + ip, cy + 4); cy += 22;
+            for (const ls of consL) {
+              rrPath(ctx, PAD + ip, cy - 11, 18, 18, 9); ctx.fillStyle = P.okBg; ctx.fill();
+              ctx.fillStyle = P.ok; ctx.font = `700 11px ${SANS}`; ctx.textAlign = "center"; ctx.fillText("✓", PAD + ip + 9, cy + 2);
+              ctx.textAlign = "left"; ctx.fillStyle = P.fg; ctx.font = `400 13.5px ${SANS}`;
+              ls.forEach((ln, i) => ctx.fillText(ln, PAD + ip + 28, cy + 2 + i * 21));
+              cy += Math.max(22, ls.length * 21) + 7;
+            }
+            cy += 6;
+          }
+          if (recL.length) {
+            ctx.fillStyle = P.muted; ctx.font = `700 12.5px ${SANS}`; ctx.fillText(t.recommendations, PAD + ip, cy + 4); cy += 22;
+            recL.forEach((ls, idx) => {
+              rrPath(ctx, PAD + ip, cy - 12, 24, 19, 6); ctx.fillStyle = P.accentBg; ctx.fill();
+              ctx.fillStyle = P.accent; ctx.font = `700 11px ${MONO}`; ctx.textAlign = "center"; ctx.fillText(String(idx + 1).padStart(2, "0"), PAD + ip + 12, cy + 1);
+              ctx.textAlign = "left"; ctx.fillStyle = P.fg; ctx.font = `400 13.5px ${SANS}`;
+              ls.forEach((ln, i) => ctx.fillText(ln, PAD + ip + 34, cy + 2 + i * 21));
+              cy += Math.max(22, ls.length * 21) + 8;
+            });
+          }
+        }
+        y += ch + 18;
+
+        if (v.disagreements && v.disagreements.length) {
+          if (!dry) { ctx.fillStyle = P.muted; ctx.font = `700 12px ${SANS}`; ctx.fillText(t.disagreements.toUpperCase(), PAD + 2, y + 12); }
+          y += 24;
+          const hw = (CW - 48) / 2;
+          for (const d of v.disagreements) {
+            ctx.font = `700 14px ${SANS}`; const iL = wrapLines(ctx, d.issue || "", CW - 40);
+            ctx.font = `400 13px ${SANS}`; const pL = wrapLines(ctx, d.pro || "", hw - 26); const cL = wrapLines(ctx, d.con || "", hw - 26);
+            const bh = Math.max(pL.length, cL.length) * 20 + 38;
+            const dh = 20 + iL.length * 22 + 12 + bh + 18;
+            if (!dry) {
+              rrPath(ctx, PAD, y, CW, dh, 14); ctx.fillStyle = P.card; ctx.fill(); ctx.strokeStyle = P.line; ctx.stroke();
+              ctx.fillStyle = P.fg; ctx.font = `700 14px ${SANS}`; iL.forEach((ln, i) => ctx.fillText(ln, PAD + 20, y + 26 + i * 22));
+              const by = y + 20 + iL.length * 22 + 10;
+              rrPath(ctx, PAD + 18, by, hw, bh, 10); ctx.fillStyle = P.subtle; ctx.fill(); ctx.strokeStyle = P.line; ctx.stroke();
+              ctx.fillStyle = P.ok; ctx.fillRect(PAD + 18, by + 6, 3, bh - 12); ctx.font = `700 11px ${SANS}`; ctx.fillText(t.pro, PAD + 31, by + 20);
+              ctx.fillStyle = P.fg; ctx.font = `400 13px ${SANS}`; pL.forEach((ln, i) => ctx.fillText(ln, PAD + 31, by + 40 + i * 20));
+              const rx = PAD + 18 + hw + 12;
+              rrPath(ctx, rx, by, hw, bh, 10); ctx.fillStyle = P.subtle; ctx.fill(); ctx.strokeStyle = P.line; ctx.stroke();
+              ctx.fillStyle = P.danger; ctx.fillRect(rx, by + 6, 3, bh - 12); ctx.font = `700 11px ${SANS}`; ctx.fillText(t.con, rx + 13, by + 20);
+              ctx.fillStyle = P.fg; ctx.font = `400 13px ${SANS}`; cL.forEach((ln, i) => ctx.fillText(ln, rx + 13, by + 40 + i * 20));
+            }
+            y += dh + 14;
+          }
+        }
+      }
+
+      const bordaRows = Object.entries((s.verdict && s.verdict.borda_scores) || {}).sort((a, b) => b[1] - a[1]);
+      const seats = s.seats || [];
+      if (bordaRows.length || seats.length) {
+        const colW = (bordaRows.length && seats.length) ? (CW - 14) / 2 : CW;
+        const rowH = 30, boxH = Math.max(bordaRows.length, seats.length) * rowH + 56;
+        const maxSc = bordaRows.length ? Math.max(1, bordaRows[0][1]) : 1;
+        if (!dry) {
+          let bx = PAD;
+          if (bordaRows.length) {
+            rrPath(ctx, bx, y, colW, boxH, 14); ctx.fillStyle = P.card; ctx.fill(); ctx.strokeStyle = P.line; ctx.stroke();
+            ctx.fillStyle = P.fg; ctx.font = `700 14px ${SANS}`; ctx.fillText(t.borda, bx + 18, y + 28);
+            bordaRows.forEach(([lbl, sc], idx) => {
+              const ry = y + 48 + idx * rowH, col = seatColor(lbl);
+              rrPath(ctx, bx + 18, ry - 6, 20, 20, 6); ctx.fillStyle = col + "28"; ctx.fill();
+              ctx.fillStyle = col; ctx.font = `700 11px ${SANS}`; ctx.textAlign = "center"; ctx.fillText(seatKey(lbl), bx + 28, ry + 8);
+              ctx.textAlign = "left"; ctx.fillStyle = P.fg; ctx.font = `500 12.5px ${SANS}`; ctx.fillText(seatName(lbl), bx + 46, ry + 8);
+              const tx = bx + 116, tw = Math.max(60, colW - 186);
+              rrPath(ctx, tx, ry + 1, tw, 7, 4); ctx.fillStyle = P.subtle; ctx.fill();
+              rrPath(ctx, tx, ry + 1, Math.max(10, Math.round((sc / maxSc) * tw)), 7, 4); ctx.fillStyle = col; ctx.fill();
+              ctx.textAlign = "right"; ctx.fillStyle = P.muted; ctx.font = `600 12px ${MONO}`; ctx.fillText(t.pts(sc), bx + colW - 18, ry + 8);
+              ctx.textAlign = "left";
+            });
+            bx += colW + 14;
+          }
+          if (seats.length) {
+            rrPath(ctx, bx, y, colW, boxH, 14); ctx.fillStyle = P.card; ctx.fill(); ctx.strokeStyle = P.line; ctx.stroke();
+            ctx.fillStyle = P.fg; ctx.font = `700 14px ${SANS}`; ctx.fillText(t.roster, bx + 18, y + 28);
+            seats.forEach((st, idx) => {
+              const ry = y + 48 + idx * rowH, col = seatColor(st.label);
+              rrPath(ctx, bx + 18, ry - 6, 20, 20, 6); ctx.fillStyle = col + "28"; ctx.fill();
+              ctx.fillStyle = col; ctx.font = `700 11px ${SANS}`; ctx.textAlign = "center"; ctx.fillText(seatKey(st.label), bx + 28, ry + 8);
+              ctx.textAlign = "left"; ctx.fillStyle = P.fg; ctx.font = `500 12.5px ${SANS}`;
+              ctx.fillText(`${seatName(st.label)} · ${personaName(st.persona, st.persona_title)}`, bx + 46, ry + 8, Math.max(80, colW * 0.48));
+              ctx.textAlign = "right"; ctx.fillStyle = P.muted; ctx.font = `500 11px ${MONO}`;
+              const sm = String(st.model_id || "").length > 26 ? "…" + String(st.model_id).slice(-25) : String(st.model_id || "");
+              ctx.fillText(sm, bx + colW - 18, ry + 8, Math.max(80, colW * 0.42));
+              ctx.textAlign = "left";
+            });
+          }
+        }
+        y += boxH + 18;
+      }
+
+      if (includeFull && s.rounds && s.rounds.length) {
+        const lr = s.rounds[s.rounds.length - 1];
+        const activeStmts = (lr.statements || []).filter(st => !st.absent && (st.revision || st.core_position || st.critique));
+        if (activeStmts.length) {
+          if (!dry) { ctx.fillStyle = P.muted; ctx.font = `700 12px ${SANS}`; ctx.fillText(`${t.shareLatestRound} (${t.roundTitle(lr.number, t.phase[lr.phase] || lr.phase)})`, PAD + 2, y + 12); }
+          y += 24;
+          for (const st of activeStmts) {
+            const snip = (st.revision || st.core_position || st.critique || "");
+            const tr = snip.length > 260 ? snip.slice(0, 260) + "…" : snip;
+            ctx.font = `400 13px ${SANS}`;
+            const sL = wrapLines(ctx, tr, CW - 44);
+            const sh = 46 + sL.length * 20 + 14;
+            if (!dry) {
+              const col = seatColor(st.seat_label);
+              rrPath(ctx, PAD, y, CW, sh, 12); ctx.fillStyle = P.card; ctx.fill(); ctx.strokeStyle = P.line; ctx.stroke();
+              ctx.fillStyle = col; ctx.fillRect(PAD, y + 10, 3, sh - 20);
+              rrPath(ctx, PAD + 16, y + 12, 20, 20, 6); ctx.fillStyle = col + "28"; ctx.fill();
+              ctx.fillStyle = col; ctx.font = `700 11px ${SANS}`; ctx.textAlign = "center"; ctx.fillText(seatKey(st.seat_label), PAD + 26, y + 26);
+              ctx.textAlign = "left"; ctx.fillStyle = P.fg; ctx.font = `600 13px ${SANS}`;
+              ctx.fillText(`${seatName(st.seat_label)} · ${personaName(st.persona, st.persona_title)}`, PAD + 44, y + 26);
+              ctx.textAlign = "right"; ctx.fillStyle = P.muted; ctx.font = `500 11.5px ${MONO}`;
+              ctx.fillText(`${st.model_id || ""}${st.status ? " · " + (t.vote[st.status] || st.status) : ""}`, W - PAD - 18, y + 26);
+              ctx.textAlign = "left"; ctx.fillStyle = P.fg; ctx.font = `400 13px ${SANS}`;
+              sL.forEach((ln, i) => ctx.fillText(ln, PAD + 20, y + 52 + i * 20));
+            }
+            y += sh + 10;
+          }
+          y += 8;
+        }
+      }
+
+      if (!dry) {
+        ctx.strokeStyle = P.line; ctx.beginPath(); ctx.moveTo(PAD, y + 4); ctx.lineTo(W - PAD, y + 4); ctx.stroke();
+        ctx.fillStyle = P.muted; ctx.font = `500 11.5px ${SANS}`; ctx.fillText(t.shareFooterLeft, PAD, y + 26);
+        ctx.textAlign = "right"; ctx.font = `500 11.5px ${MONO}`; ctx.fillText(s.id || "", W - PAD, y + 26);
+        ctx.textAlign = "left";
+      }
+      return y + 46;
+    };
+
+    const mh = Math.min(5600, Math.max(360, Math.ceil(drawPass(true))));
+    canvas.width = W * DPR; canvas.height = mh * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    drawPass(false);
+    return canvas;
+  }
+
+  async function refreshSharePreview() {
+    const t = I18N[lang];
+    document.getElementById("shareModalTitle").textContent = t.shareTitle;
+    document.getElementById("shareScopeVerdict").textContent = t.shareScopeVerdict;
+    document.getElementById("shareScopeFull").textContent = t.shareScopeFull;
+    document.getElementById("shareThemeDark").textContent = t.shareThemeDark;
+    document.getElementById("shareThemeLight").textContent = t.shareThemeLight;
+    document.getElementById("shareCopyBtn").textContent = t.shareCopy;
+    document.getElementById("shareDownloadBtn").textContent = t.shareDownload;
+    document.getElementById("shareHint").textContent = t.shareHint;
+    document.getElementById("shareStatus").textContent = "";
+    document.getElementById("shareScopeVerdict").classList.toggle("active", shareScope === "verdict");
+    document.getElementById("shareScopeFull").classList.toggle("active", shareScope === "full");
+    document.getElementById("shareThemeDark").classList.toggle("active", shareTheme === "dark");
+    document.getElementById("shareThemeLight").classList.toggle("active", shareTheme === "light");
+
+    const canvas = renderShareCanvas(SESSION_DATA, { scope: shareScope, theme: shareTheme });
+    const imgEl = document.getElementById("sharePreviewImg");
+    const metaEl = document.getElementById("shareMeta");
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    if (shareObjectURL) { try { URL.revokeObjectURL(shareObjectURL); } catch {} shareObjectURL = ""; }
+    shareBlob = blob;
+    if (blob) {
+      shareObjectURL = URL.createObjectURL(blob);
+      imgEl.src = shareObjectURL;
+      metaEl.textContent = `${canvas.width} × ${canvas.height} px · 2x PNG · ${Math.max(1, Math.round(blob.size / 1024))} KB`;
+    } else {
+      imgEl.src = canvas.toDataURL("image/png");
+      metaEl.textContent = `${canvas.width} × ${canvas.height} px · 2x PNG`;
+    }
+  }
+
+  document.getElementById("shareBtn").onclick = () => {
+    shareTheme = theme;
+    document.getElementById("shareModal").hidden = false;
+    refreshSharePreview();
+  };
+  document.getElementById("shareClose").onclick = () => { document.getElementById("shareModal").hidden = true; };
+  document.getElementById("shareModal").onclick = (e) => { if (e.target.id === "shareModal") e.target.hidden = true; };
+  document.getElementById("shareScopeVerdict").onclick = () => { shareScope = "verdict"; refreshSharePreview(); };
+  document.getElementById("shareScopeFull").onclick = () => { shareScope = "full"; refreshSharePreview(); };
+  document.getElementById("shareThemeDark").onclick = () => { shareTheme = "dark"; refreshSharePreview(); };
+  document.getElementById("shareThemeLight").onclick = () => { shareTheme = "light"; refreshSharePreview(); };
+  document.getElementById("shareCopyBtn").onclick = async () => {
+    const st = document.getElementById("shareStatus");
+    try {
+      if (shareBlob && navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem !== "undefined") {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": shareBlob })]);
+        st.textContent = I18N[lang].shareCopied;
+        return;
+      }
+    } catch {}
+    st.textContent = I18N[lang].shareCopyFail;
+  };
+  document.getElementById("shareDownloadBtn").onclick = () => {
+    const a = document.createElement("a");
+    a.href = shareObjectURL || document.getElementById("sharePreviewImg").src;
+    a.download = `magpie-council-${SESSION_DATA.id || "report"}.png`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    document.getElementById("shareStatus").textContent = I18N[lang].shareDownloaded;
+  };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.getElementById("shareModal").hidden = true; });
+
+  document.getElementById("langBtn").onclick = () => {
+    lang = lang === "zh" ? "en" : "zh";
+    render();
+    if (!document.getElementById("shareModal").hidden) refreshSharePreview();
+  };
+  document.getElementById("themeBtn").onclick = () => {
+    theme = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    render();
+  };
+  render();
+})();
+</script>
+</body>
+</html>
