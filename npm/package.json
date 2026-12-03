@@ -30,5 +30,8 @@
   },
   "magpieCouncil": {
     "githubRepo": "JohnWangggg/magpie-council"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
   }
 }
