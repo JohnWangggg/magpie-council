@@ -2,13 +2,15 @@
 
 This repository includes ready-to-use manifests aligned with the [official Magpie Plugin Docs](https://usemagpie.ai/docs/zh/plugins), [magpie-community/plugins](https://github.com/magpie-community/plugins), and the Official MCP Registry.
 
-Before publishing, replace `JohnWangggg` in:
+The GitHub owner is already configured as `JohnWangggg` in:
 - [`server.json`](./server.json)
 - [`npm/package.json`](./npm/package.json)
 - [`npm/bin/magpie-council.js`](./npm/bin/magpie-council.js)
 - [`npm/README.md`](./npm/README.md)
 - [`magpie-plugin/package.json`](./magpie-plugin/package.json)
 - [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json)
+
+If you fork or rename the repository, replace `JohnWangggg` in those files before publishing.
 
 ---
 

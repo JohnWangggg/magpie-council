@@ -147,7 +147,7 @@ async function ensureBinary() {
     return binPath;
   }
 
-  if (REPO.includes("JohnWangggg")) {
+  if (REPO.includes("YOUR_GITHUB_USERNAME")) {
     throw new Error(
       "magpie-council npm launcher is not configured with a GitHub repo yet. Set magpieCouncil.githubRepo in npm/package.json or install the Go binary locally."
     );
