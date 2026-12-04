@@ -65,6 +65,11 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 		}
 		return r
 	}
+	authed := func(method, path string, body *bytes.Buffer) *http.Request {
+		r := localReq(method, path, body)
+		r.Header.Set("X-Council-Token", srv.APIToken())
+		return r
+	}
 
 	// 0. DNS rebinding protection: only exact loopback Host names are accepted.
 	rec := httptest.NewRecorder()
@@ -86,7 +91,7 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 		"localhost:9999",
 		"[::1]:3497",
 	} {
-		goodReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:3497/api/health", nil)
+		goodReq := authed(http.MethodGet, "/api/health", nil)
 		goodReq.Host = goodHost
 		rec = httptest.NewRecorder()
 		h.ServeHTTP(rec, goodReq)
@@ -145,7 +150,7 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 	}
 
 	// 3. PUT /api/config persists defaults cleanly.
-	putReq := localReq(http.MethodPut, "/api/config", bytes.NewBufferString(`{"provider":"workbuddy","mode":"deep","preset":"security","cost_preference":"subscription_first","fast_max_rounds":2,"deep_max_rounds":4,"heartbeat_seconds":10,"language":"en"}`))
+	putReq := authed(http.MethodPut, "/api/config", bytes.NewBufferString(`{"provider":"workbuddy","mode":"deep","preset":"security","cost_preference":"subscription_first","fast_max_rounds":2,"deep_max_rounds":4,"heartbeat_seconds":10,"language":"en"}`))
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, putReq)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"workbuddy"`) {
@@ -155,7 +160,7 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 	// 4. Start debate via POST /api/debates.
 	body := bytes.NewBufferString(`{"topic":"Web UI test","provider":"auto","mode":"fast","max_rounds":2}`)
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, localReq(http.MethodPost, "/api/debates", body))
+	h.ServeHTTP(rec, authed(http.MethodPost, "/api/debates", body))
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("POST /api/debates failed: %d %s", rec.Code, rec.Body.String())
 	}
@@ -169,7 +174,7 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 	srv.wg.Wait()
 
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, localReq(http.MethodGet, "/api/sessions/"+started.SessionID+"/report", nil))
+	h.ServeHTTP(rec, authed(http.MethodGet, "/api/sessions/"+started.SessionID+"/report", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "verdict ok") {
 		t.Fatalf("GET /api/sessions/{id}/report failed: %d", rec.Code)
 	}
@@ -192,12 +197,27 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 			t.Errorf("Origin %q got %d, want 403", badOrigin, rec.Code)
 		}
 	}
+	// A page on another loopback port is a different origin: no token, no API.
+	siblingNoTok := localReq(http.MethodPost, "/api/debates", nil)
+	siblingNoTok.Header.Set("Origin", "http://127.0.0.1:3499")
+	siblingNoTok.Header.Set("Content-Type", "text/plain")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, siblingNoTok)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("loopback port 3499 without token got %d, want 403", rec.Code)
+	}
+	samePortNoTok := localReq(http.MethodGet, "/api/config", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, samePortNoTok)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("no Origin and no token got %d, want 403", rec.Code)
+	}
 	for _, goodOrigin := range []string{
 		"http://127.0.0.1:3497",
 		"http://localhost:3000",
 		"http://[::1]:3497",
 	} {
-		req := localReq(http.MethodGet, "/api/sessions", nil)
+		req := authed(http.MethodGet, "/api/sessions", nil)
 		req.Header.Set("Origin", goodOrigin)
 		rec = httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -288,7 +308,7 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, localReq(http.MethodGet, "/api/sessions/"+orphanSess.ID, nil))
+	h.ServeHTTP(rec, authed(http.MethodGet, "/api/sessions/"+orphanSess.ID, nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"orphaned":true`) {
 		t.Errorf("expected orphaned:true for unlocked stale running session, got code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -301,7 +321,7 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 	defer unlock()
 	dupBody := bytes.NewBufferString(`{"session_id":"` + started.SessionID + `","follow_up":"dup"}`)
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, localReq(http.MethodPost, "/api/debates", dupBody))
+	h.ServeHTTP(rec, authed(http.MethodPost, "/api/debates", dupBody))
 	if rec.Code != http.StatusBadRequest && rec.Code != http.StatusConflict {
 		t.Errorf("expected 400/409 for locked concurrent continuation, got %d %s", rec.Code, rec.Body.String())
 	}
@@ -331,8 +351,11 @@ func TestWebUILiveSSEStreamsRunningDebateEndToEnd(t *testing.T) {
 	defer ts.Close()
 
 	// Start a debate with all_models=true.
-	resp, err := http.Post(ts.URL+"/api/debates", "application/json",
+	startReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/debates",
 		bytes.NewBufferString(`{"topic":"Live SSE spectator test","provider":"auto","all_models":true,"mode":"fast","max_rounds":2}`))
+	startReq.Header.Set("Content-Type", "application/json")
+	startReq.Header.Set("X-Council-Token", srv.APIToken())
+	resp, err := http.DefaultClient.Do(startReq)
 	if err != nil {
 		t.Fatalf("POST /api/debates: %v", err)
 	}

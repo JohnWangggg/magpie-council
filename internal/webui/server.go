@@ -153,26 +153,29 @@ func (s *Server) withAuth(allowQueryToken bool, allowMethods string, jsonErrors 
 			w.Header().Set("Access-Control-Allow-Methods", allowMethods)
 			w.Header().Set("Access-Control-Max-Age", "600")
 			w.Header().Set("Vary", "Origin")
-			if r.Method == http.MethodOptions {
+		}
+
+		if r.Method == http.MethodOptions {
+			// A preflight cannot carry a custom header. Only the sandbox and
+			// loopback origins may preflight; a remote proxy page is same-origin.
+			if origin == "" || origin == "null" || isLoopbackOrigin(origin) {
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
-			if !validToken {
-				deny(w, "forbidden")
-				return
-			}
-		} else if origin != "" && !isLoopbackOrigin(origin) {
-			// Allow same-origin requests forwarded through remote `magpie web` reverse proxy
-			// only when carrying a valid X-Council-Token and not marked cross-site.
-			if !validToken || strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
-				deny(w, "cross-origin access denied")
-				return
-			}
-		} else if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
+			deny(w, "cross-origin access denied")
 			return
-		} else if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") && !validToken {
-			deny(w, "cross-site access denied")
+		}
+
+		// Every route but `/`, `/api/health` and the reports that opt into a
+		// query token needs the token: a page on another 127.0.0.1 port is a
+		// different origin and must not start debates just by being local.
+		if !validToken {
+			deny(w, "forbidden")
+			return
+		}
+		if origin != "" && origin != "null" && !isLoopbackOrigin(origin) &&
+			strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+			deny(w, "cross-origin access denied")
 			return
 		}
 		next(w, r)

@@ -1,6 +1,6 @@
 {
   "name": "magpie-council-plugin",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "description": "Native Magpie desktop & web sidebar page for Magpie Council: live SSE debate spectator, Borda peer rankings, Magpie routing traces, provider right-click quick launch, and 2x PNG share cards.",
   "type": "module",
   "main": "./index.mjs",
