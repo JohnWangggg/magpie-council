@@ -3,7 +3,7 @@
   "name": "io.github.JohnWangggg/magpie-council",
   "title": "Magpie Council",
   "description": "Anonymous multi-model adversarial debate MCP server and CLI for your local Magpie gateway.",
-  "version": "0.2.12",
+  "version": "0.2.13",
   "repository": {
     "url": "https://github.com/JohnWangggg/magpie-council",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "npm",
       "identifier": "magpie-council",
-      "version": "0.2.12",
+      "version": "0.2.13",
       "transport": {
         "type": "stdio"
       },

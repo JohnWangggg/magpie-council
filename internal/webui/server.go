@@ -108,7 +108,7 @@ func withLoopbackHost(next http.Handler) http.Handler {
 func isLoopbackHost(rawHost string) bool {
 	h := strings.TrimSpace(rawHost)
 	if h == "" {
-		return true
+		return false
 	}
 	host := h
 	if parsed, _, err := net.SplitHostPort(h); err == nil {
@@ -117,7 +117,9 @@ func isLoopbackHost(rawHost string) bool {
 		host = strings.Trim(h, "[]")
 	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	return host == "127.0.0.1" || host == "localhost" || host == "::1" || strings.HasSuffix(host, ".localhost")
+	// Exact names only: `*.localhost` can be resolved through the system DNS
+	// by WebKit before macOS 26, so a hostile network can own x.localhost.
+	return host == "127.0.0.1" || host == "localhost" || host == "::1"
 }
 
 func (s *Server) withAPIAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -189,7 +191,8 @@ func isLoopbackOrigin(origin string) bool {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
-	return host == "127.0.0.1" || host == "localhost" || host == "::1" || strings.HasSuffix(host, ".localhost")
+	// Same exact-name rule as the Host check: x.localhost is not trusted.
+	return host == "127.0.0.1" || host == "localhost" || host == "::1"
 }
 
 func tokenEquals(a, b string) bool {

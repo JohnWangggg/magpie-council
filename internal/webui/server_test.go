@@ -66,12 +66,33 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 		return r
 	}
 
-	// 0. DNS rebinding protection: non-loopback Host header must get 403 Forbidden.
-	rebindReq := httptest.NewRequest(http.MethodGet, "http://evil.example:3497/", nil)
+	// 0. DNS rebinding protection: only exact loopback Host names are accepted.
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, rebindReq)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("non-loopback Host got %d, want 403", rec.Code)
+	for _, badHost := range []string{
+		"evil.example:3497",
+		"x.localhost:3497",
+		"wails.localhost:3497",
+	} {
+		badReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:3497/", nil)
+		badReq.Host = badHost
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, badReq)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("Host %q got %d, want 403", badHost, rec.Code)
+		}
+	}
+	for _, goodHost := range []string{
+		"127.0.0.1:3497",
+		"localhost:9999",
+		"[::1]:3497",
+	} {
+		goodReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:3497/api/health", nil)
+		goodReq.Host = goodHost
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, goodReq)
+		if rec.Code != http.StatusOK {
+			t.Errorf("Host %q got %d, want 200", goodHost, rec.Code)
+		}
 	}
 
 	// 1. Index HTML injects token, sets Referrer-Policy: no-referrer, and renders cleanly.
@@ -159,6 +180,8 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 		"http://127.0.0.1:80@evil.com",
 		"http://localhost:80.evil.com",
 		"http://localhost:3497/extra",
+		"http://wails.localhost",
+		"http://x.localhost:3497",
 		"javascript://127.0.0.1",
 	} {
 		req := localReq(http.MethodGet, "/api/sessions", nil)
@@ -172,7 +195,6 @@ func TestWebUIEndpointsSandboxCORSAndConfig(t *testing.T) {
 	for _, goodOrigin := range []string{
 		"http://127.0.0.1:3497",
 		"http://localhost:3000",
-		"http://wails.localhost",
 		"http://[::1]:3497",
 	} {
 		req := localReq(http.MethodGet, "/api/sessions", nil)
