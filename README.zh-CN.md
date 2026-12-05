@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon.svg" width="88" height="88" alt="Magpie Council">
   <h1>Magpie Council · 多模型议会</h1>
-  <p><strong>基于 <a href="https://usemagpie.ai">Magpie</a> 网关的多模型匿名对抗论证引擎、MCP 服务、终端 CLI 与原生侧栏观战页。</strong></p>
+  <p><strong>给 Agent 的可审计多模型决策层 —— MCP 服务、终端 CLI 与 <a href="https://usemagpie.ai">Magpie</a> 原生侧栏页。</strong></p>
   <p>
     <a href="README.md">English</a> ·
     <a href="#快速开始">快速开始</a> ·
@@ -21,17 +21,33 @@
 
 ---
 
-一键召集你本地 **Magpie** 网关里已配置的 3～12 个模型，围绕疑难 Bug 排查、架构选型、安全审计或演进路线图展开**多轮匿名交叉论证**，通过同行 Borda 评分与裁判综合，沉淀出高信号、可直接落地的终局裁决。
+一键召集你本地 **Magpie** 网关里已配置的 3～12 个模型，围绕疑难 Bug 排查、架构选型、安全审计或演进路线图展开**多轮匿名交叉论证**，通过同行 Borda 评分与裁判综合，沉淀出高信号、可直接落地的终局裁决。每条主张都带逐字证据与轮次溯源，人工可逐条采纳 / 改写 / 待定，决定会写进纪要、离线战报与 CLI 台账。
 
 所有模型请求完全经由你本地的 Magpie 网关发出（自动发现 `MAGPIE_BASE_URL` / `MAGPIE_ADDR` / `~/.config/magpie/gateway.json`），零额外密钥配置，原生复用 Magpie 的多账号轮换、额度节流、故障转移与用量账单。
 
 ## 核心亮点
 
 - **防阿谀三阶段辩论引擎**：第 1 轮全员并行独立盲评（杜绝从众锚定）→ 第 2～N 轮以匿名代号（`席位 A / B / C…`）互相质询、吸收强证据、给出 `1–10` 置信度与同行 Borda 排序 → 达标早停并由裁判综合裁决。
+- **可审计裁决台账**：每条主张都带逐字引用，回查指定席位原话并标注最早支撑轮次；裁判给出采纳 / 改写 / 待定，人工可逐条覆盖，台账同步写入 `transcript.md`、`report.html` 与 `claims` CLI。
 - **释放每个模型的最强实力**：会话级上下文按**参会最大窗口模型**放开（`deep` 模式最高支持 16 万字符），仅对小窗口席位在单席调用时做 70%/30% 首尾智能裁剪，绝不因木桶效应拖累 1M 大上下文模型。
 - **深度原生融入 Magpie**：支持供应商 ID（如 `my-relay`、`workbuddy`、`group`）与**自定义中文显示名**（如 `自建中转`、`商汤小浣熊`）精准匹配；支持 `all_models` 一键拉齐该供应商全部健康模型（最多 12 席）；按席位隔离 `X-Magpie-Session` 并记录 `/v1/magpie/route` 实际路由与故障转移；内置 `400/422` 参数兼容与 `502` 思考预算耗尽自动降档重试。
 - **SSE 实时观战台 + 2x 高清长图导出**：在终端或任意 Agent（OMP / Claude Code / Codex / Devin 等）发起的会议，自动出现在 Magpie 侧栏 **议会 / Council** 页面中实时直播每轮进展；支持在 Magpie 供应商列表**右键直接召开多模型议会**，并内置零外链 Canvas 2D **2x Retina PNG 分享长图**生成器（精简裁决卡 / 完整战报长图，深色 / 浅色海报）。
 - **零 CGO 单文件与崩溃安全落盘**：OS 级 `flock` 跨进程防并发写锁、原子 `fsync + rename` 持久化（`session.json` + `transcript.md` + 独立离线 `report.html`）、孤儿进程检测与一键断点续辩。
+
+## 为什么需要「可审计」的议会？
+
+多数 council 产品只负责给出更好的答案，但真实决策的难点不是答案本身，而是：这个结论从哪来、谁签核过、和上一次相比变了什么。
+
+| | Perplexity Model Council | Copilot Researcher | Karpathy 的 llm-council | **Magpie Council** |
+| --- | --- | --- | --- | --- |
+| 运行位置 | 托管，Max 订阅 | Microsoft 365，Frontier | 本地 Web 应用 | 本地单二进制、MCP、原生侧栏 |
+| 模型 | 固定 3 个 | GPT + Claude | 通过 OpenRouter 自配 | Magpie 网关内 3～12 个 |
+| 密钥 / 账号 | Perplexity 订阅 | M365 许可 | `OPENROUTER_API_KEY` | 零额外密钥，复用 Magpie 账号 |
+| 证据 | 一致 / 分歧摘要 | 各模型报告 + 汇总 | 主席综合 | **逐条主张的逐字引用，回查原文并带轮次溯源** |
+| 人工签核 | — | — | — | **逐条采纳 / 改写 / 待定，与裁判原判并存持久化** |
+| 审计产物 | — | — | 纪要 | `session.json`、`transcript.md`、`report.html`、`claims` CLI |
+| 维护状态 | 商业产品 | 商业产品 | 作者明确不维护 | 持续维护 |
+
 
 ## 工作原理
 
@@ -59,7 +75,16 @@ go build -o /usr/local/bin/magpie-council ./cmd/magpie-council
 
 ### 2. 接入 Magpie MCP 路由与 Skill（推荐：供所有 Agent 调用）
 
-只需在 Magpie 资源库添加一次，所有接入 Magpie 的 Agent（**OMP、Claude Code、Codex、Devin、Cursor、Antigravity…**）都能直接开会：
+**最快路径（任意 MCP 客户端，无需 Magpie 资源库）：**
+
+```sh
+npx skills add JohnWangggg/magpie-council --skill magpie-council   # 安装工作流 Skill
+magpie-council mcp-config                                         # 生成 MCP 配置，粘贴到客户端
+```
+
+二进制不在 PATH 时用 `magpie-council mcp-config --npx`。
+
+在 Magpie 内，只需在资源库添加一次，所有接入 Magpie 的 Agent（**OMP、Claude Code、Codex、Devin、Cursor、Antigravity…**）都能直接开会：
 
 ```sh
 magpie library mcp add council \
@@ -123,6 +148,14 @@ magpie-council claims <session_id> --decide C2=          # 清除某条人工裁
 
 magpie-council claims <session_id> --json
 
+# 生成可直接粘贴的 MCP 客户端配置（本地二进制或 npx）
+magpie-council mcp-config
+magpie-council mcp-config --npx
+
+# 把一次裁决导出为 ADR（默认 stdout，--out 写文件）
+magpie-council export <session_id>
+magpie-council export <session_id> --out docs/adr/0001-storage.md
+
 # 查看或修改默认偏好（~/.config/magpie-council/config.json）
 magpie-council config show
 magpie-council config set mode=deep language=zh
@@ -164,7 +197,7 @@ magpie-council run -m deep --deep-timeout 300 --fast-timeout 120 "审计调度�
 - **单席重试**：会议结束后只重试某个缺席或失败的席位（`POST /api/sessions/{id}/retry`），无需整场重跑。
 - **取消运行**：面板或 `POST /api/sessions/{id}/cancel` 可中止进行中的会议；会话以失败状态保留取消原因。
 - **降级可见**：裁决记录缺席席位、裁判回退、本地降级汇总，以及裁判是否本身是参会席位（`self_judged`），并单独记录裁判费用。
-- **裁决证据台账**：裁判为每条结论给出采纳 / 改写 / 待人工裁决、建议措辞与逐字引用；面板标记引用是否能在原席位发言中核对，点击可跳回原文；待人工裁决项必须给出具体问题；待定项优先排列，可按决策或未命中引用筛选，宽屏下引用双栏排列。结论锚点带与发言卡上的 ↳ 徽章把结论与支撑它的轮次双向连接。人工可直接在面板上采纳 / 改写 / 待定，或用 `claims --decide` 记录裁决；人工决定与裁判建议并存持久化，可附备注，台账按最终决策重新排序与计数。同一份台账也会写入 `transcript.md` 与离线 `report.html`，保留人工备注以及裁判与人工的差异。
+- **裁决证据台账**：裁判为每条结论给出采纳 / 改写 / 待人工裁决、建议措辞与逐字引用；面板标记引用是否能在原席位发言中核对，点击可跳回原文；待人工裁决项必须给出具体问题；待定项优先排列，可按决策或未命中引用筛选，宽屏下引用双栏排列。结论锚点带与发言卡上的 ↳ 徽章把结论与支撑它的轮次双向连接。人工可直接在面板上采纳 / 改写 / 待定，或用 `claims --decide` 记录裁决；人工决定与裁判建议并存持久化，可附备注，台账按最终决策重新排序与计数。同一份台账也会写入 `transcript.md` 与离线 `report.html`，保留人工备注以及裁判与人工的差异；裁判引用具体文件/行或 URL 时，证据还可带 `source` 来源标注。
 - **会议时间线**：轮次纵向展开，每个席位节点显示状态、耗时、重试与关联结论 ID，最后是裁判节点；`magpie-council claims [id] [--json]` 可把同一份台账交给人工处理。
 - **偏见控制**：不同读取者看到的发言顺序不同且确定；优先使用独立裁判，席位模型只作兜底；裁判提示词要求按证据质量而非篇幅评分。
 - **缓存感知成本**：供应商返回缓存命中时，按缓存价格折算费用。

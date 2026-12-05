@@ -15,6 +15,7 @@ const (
 	maxQuestionRunes  = 300
 	maxProposedRunes  = 600
 	maxSeatLabelRunes = 80
+	maxSourceRunes    = 300
 )
 
 // cleanClaims normalizes a judge-provided ledger and drops unusable entries.
@@ -40,6 +41,7 @@ func cleanClaims(in []ClaimVerdict) []ClaimVerdict {
 		for _, e := range c.Evidence {
 			e.SeatLabel = truncateRunes(strings.TrimSpace(e.SeatLabel), maxSeatLabelRunes)
 			e.Quote = truncateRunes(strings.TrimSpace(e.Quote), maxEvidenceRunes)
+			e.Source = truncateRunes(strings.TrimSpace(e.Source), maxSourceRunes)
 			if e.SeatLabel == "" || e.Quote == "" {
 				continue
 			}
@@ -332,7 +334,11 @@ func formatClaimsLedgerMarkdown(claims []ClaimVerdict, lang string) string {
 				if e.Round > 0 {
 					round = strconv.Itoa(e.Round)
 				}
-				fmt.Fprintf(&b, "    - [%s] %s r%s: %s\n", status, strings.TrimSpace(e.SeatLabel), round, strings.TrimSpace(e.Quote))
+				line := fmt.Sprintf("[%s] %s r%s: %s", status, strings.TrimSpace(e.SeatLabel), round, strings.TrimSpace(e.Quote))
+				if source := strings.TrimSpace(e.Source); source != "" {
+					line += " · " + source
+				}
+				fmt.Fprintf(&b, "    - %s\n", line)
 			}
 		}
 	}

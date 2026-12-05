@@ -55,6 +55,10 @@ func run(args []string) error {
 		return runSessionCLI(args[1:])
 	case "claims":
 		return runClaimsCLI(args[1:])
+	case "mcp-config":
+		return runMCPConfigCLI(args[1:])
+	case "export":
+		return runExportCLI(args[1:])
 	case "config":
 		return runConfigCLI(args[1:])
 	case "ui":
@@ -80,6 +84,8 @@ Usage:
   magpie-council run [flags] "<topic>"       Run or continue a multi-model debate from terminal
   magpie-council session [flags] <id>        Inspect or recover a persisted debate session
   magpie-council claims [flags] [id]         Print or resolve a claim ledger (hold → revise → approve)
+  magpie-council mcp-config [flags]          Print a ready-to-paste MCP client config
+  magpie-council export [flags] <id>         Export a session as an ADR Markdown document
   magpie-council config [show|set|reset]     View or update default preferences (~/.config/magpie-council/config.json)
   magpie-council ui [flags]                  Serve local spectator & archive panel (used by Magpie page plugin)
   magpie-council version                     Print version

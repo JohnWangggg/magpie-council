@@ -162,7 +162,11 @@ func claimEvidenceLine(e debate.ClaimEvidence) string {
 	if e.Round > 0 {
 		round = strconv.Itoa(e.Round)
 	}
-	return fmt.Sprintf("[%s] %s r%s: %s", status, e.SeatLabel, round, e.Quote)
+	line := fmt.Sprintf("[%s] %s r%s: %s", status, e.SeatLabel, round, e.Quote)
+	if source := strings.TrimSpace(e.Source); source != "" {
+		line += " · " + source
+	}
+	return line
 }
 
 func claimsOf(sess *debate.Session) []debate.ClaimVerdict {

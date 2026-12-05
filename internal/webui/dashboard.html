@@ -382,6 +382,7 @@
   .ev-jump { margin-left:4px; color:var(--focus-ring); }
   .ev-seat { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; color:var(--muted); font-size:11px; }
   .ev-quote { border-left:2px solid var(--seat-color, var(--line-strong)); padding-left:7px; line-height:1.5; }
+  .ev-source { display:block; margin-top:3px; font-size:10.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
   .ev-status { font-size:10px; white-space:nowrap; }
   .ev-status.ok { color:var(--ok-fg); }
   .ev-status.miss { color:var(--warn-fg); }
@@ -2297,7 +2298,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         if (!e.verified) return `
           <div class="evidence-item" style="--seat-color:${seatColor(e.seat_label)}" data-cite-verified="false">
             <span class="ev-seat">${seatAvatar(e.seat_label)}${esc(seat)}</span>
-            <span class="ev-quote">${esc(e.quote)}</span>
+            <span class="ev-quote">${esc(e.quote)}${e.source ? `<span class="ev-source">${esc(e.source)}</span>` : ""}</span>
             <span class="ev-status miss"><span aria-hidden="true">? </span>${esc(t.claimUnverified)}</span>
           </div>`;
         return `
@@ -2305,7 +2306,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
             data-cite-claim="${ci}" data-cite-evidence="${ei}" title="${esc(t.claimJump)}"
             aria-label="${esc(seat + " · " + t.claimJump)}">
             <span class="ev-seat">${seatAvatar(e.seat_label)}${esc(seat)}</span>
-            <span class="ev-quote">${esc(e.quote)}</span>
+            <span class="ev-quote">${esc(e.quote)}${e.source ? `<span class="ev-source">${esc(e.source)}</span>` : ""}</span>
             <span class="ev-status ok"><span aria-hidden="true">✓ </span>${esc(t.claimVerified)}<span class="ev-jump" aria-hidden="true">↗</span></span>
           </button>`;
       }).join("");

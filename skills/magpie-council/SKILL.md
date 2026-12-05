@@ -1,9 +1,13 @@
 ---
 name: magpie-council
-description: 当用户需要针对项目 Bug 排查、优化点、架构设计、技术选型、代码评审、安全审计或后续发展方向，调用 Magpie 上指定供应商（支持供应商 ID 或自定义中文显示名）的多个或全部大模型进行多轮匿名对抗论证时使用。
+description: Run an auditable multi-model council for decisions that are expensive to get wrong — architecture trade-offs, hard bugs, security audits, product direction. Use when the user says "council this", "second opinion", "开个议会", "多模型评审", or when a single model's answer is not trustworthy enough. Requires the magpie-council MCP server and a local Magpie gateway.
 ---
 
-# 多模型会议论证规范
+# Magpie Council · 多模型论证规范
+
+> 安装 Skill：`npx skills add JohnWangggg/magpie-council --skill magpie-council`
+> 接入 MCP：`magpie-council mcp-config` 生成客户端配置；或直接用 `npx -y magpie-council mcp`。
+> 触发词：`council this` / `second opinion` / `开个议会` / `多模型评审`。
 
 0. **默认在会话中途开会，不要让用户去插件里手动发起**：
    - 当对话已经推进到「需要拍板」的点（方案取舍、病因不明、安全/性能取舍、路线图），直接由你组织会议：把本次会话**已核实**的现状写成 `topic` + `context`，用 `context_files` 指向承载该决策的 1–3 个文件（绝对路径 + `:start-end` 行号），一次调用 `council_debate` 完成发起。
@@ -26,3 +30,4 @@ description: 当用户需要针对项目 Bug 排查、优化点、架构设计�
    - 若用户对终局裁决有新约束或想针对某个分歧点继续深挖，调用 `council_debate(session_id, follow_up)` 原班席位追问续辩。
 5. **输出落地**：
    - 会议完成后，向用户简明汇报：参会模型阵容、核心共识、未解决分歧与可执行行动项，并附上持久化战报 `report.html` 路径；如用户要求直接修复，再基于裁决逐项评估并动手验证。
+   - 涉及关键主张时，用 `magpie-council claims <session_id>` 复核证据台账：逐字引用是否命中、哪些主张待人工确认；必要时用 `--decide C1=approve --note "..."` 记录人工裁决。

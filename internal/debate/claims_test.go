@@ -212,7 +212,7 @@ func TestVerdictSummaryIncludesClaimsLedger(t *testing.T) {
 				Decision:         ClaimApprove,
 				OperatorDecision: ClaimRevise,
 				OperatorNote:     "需补回滚方案",
-				Evidence:         []ClaimEvidence{{SeatLabel: "Participant A", Quote: "先 SQLite，预留迁移接口。", Verified: true, Round: 2}},
+				Evidence:         []ClaimEvidence{{SeatLabel: "Participant A", Quote: "先 SQLite，预留迁移接口。", Source: "internal/store/fs.go:120", Verified: true, Round: 2}},
 				OperatorQuestion: "ignored once decided",
 			},
 		},
@@ -224,7 +224,7 @@ func TestVerdictSummaryIncludesClaimsLedger(t *testing.T) {
 		"- **C2 · 改写（人工）** — 预留迁移接口",
 		"裁判建议：采纳",
 		"人工备注：需补回滚方案",
-		"[ok] Participant A r2: 先 SQLite，预留迁移接口。",
+		"[ok] Participant A r2: 先 SQLite，预留迁移接口。 · internal/store/fs.go:120",
 	}
 	for _, want := range zhChecks {
 		if !strings.Contains(zh, want) {

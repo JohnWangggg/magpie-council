@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon.svg" width="88" height="88" alt="Magpie Council">
   <h1>Magpie Council</h1>
-  <p><strong>Multi-model anonymous debate engine, MCP server, CLI, and native sidebar page for <a href="https://usemagpie.ai">Magpie</a>.</strong></p>
+  <p><strong>Auditable multi-model decisions for agents — MCP server, CLI, and native <a href="https://usemagpie.ai">Magpie</a> sidebar page.</strong></p>
   <p>
     <a href="README.zh-CN.md">简体中文</a> ·
     <a href="#quick-start">Quick Start</a> ·
@@ -21,17 +21,33 @@
 
 ---
 
-Convene 3 to 12 models already configured in your local **Magpie** gateway to independently analyze hard bugs, architecture trade-offs, security audits, or product roadmaps — then cross-examine each other anonymously, score peers with Borda ranking, and synthesize an actionable verdict.
+Convene 3 to 12 models already configured in your local **Magpie** gateway to independently analyze hard bugs, architecture trade-offs, security audits, or product roadmaps — then cross-examine each other anonymously, score peers with Borda ranking, and synthesize an actionable verdict. Every claim carries verbatim evidence with round provenance; a human can adopt, revise, or hold it, and that decision ships with the transcript, offline report, and CLI ledger.
 
 Every request goes strictly through your local Magpie gateway (`http://127.0.0.1:3425` or discovered `MAGPIE_ADDR`), so your existing accounts, quota pacing, routing groups, failover, and usage ledger work out of the box with zero extra API keys.
 
 ## Highlights
 
 - **Anti-sycophancy 3-phase debate engine** — Parallel blind opening prevents anchoring bias; anonymous cross-examination (`Participant A/B/C…`) enforces concrete critiques, calibrated confidence (`1–10`), and Borda peer ranking before Judge synthesis.
+- **Auditable decision ledger** — every claim carries verbatim evidence, verified against the named seat's statement and tagged with the earliest round that supports it. The judge marks adopt / revise / hold, a human can override any claim, and the ledger is rendered into `transcript.md`, `report.html`, and the `claims` CLI.
 - **Unleash each model's full capacity** — Session ingestion scales to the **strongest** participating model's `context_window` (up to 160k runes in `deep` mode); only smaller-window seats get per-call 70%/30% head+tail smart slicing instead of dragging down the entire council.
 - **Deep Magpie-native integration** — Zero-config gateway discovery (`MAGPIE_BASE_URL` → `MAGPIE_ADDR` → `~/.config/magpie/gateway.json`), quota-pacing smart selection (`/v1/magpie/quotas?kept=1`), custom Chinese/English provider display-name matching (e.g. `自建中转`), `all_models` (up to 12 seats), per-seat `X-Magpie-Session` route/failover tracing, and automatic compatibility retries (`400/422` params & `502` reasoning-budget exhaustion).
 - **Live SSE spectator & 2x PNG share cards** — Debates launched from any terminal or MCP agent appear automatically in the built-in dark/light dashboard and native Magpie sidebar page (`Council / 议会`), complete with sub-second SSE progress, live interim Borda leaderboard, provider right-click quick launch, and zero-dependency Canvas 2D **2x Retina PNG** export.
 - **Crash-safe single binary** — Pure Go (zero CGO), OS-level per-session `flock`, atomic `fsync` + `rename` persistence (`session.json`, `transcript.md`, standalone `report.html`), orphan-runner detection, and seamless `--session` continuation.
+
+## Why an auditable council?
+
+Most "council" products give you a better answer and stop there. The hard part in real decisions is not the answer — it is proving where it came from, who signed off, and what changed since last time.
+
+| | Perplexity Model Council | Copilot Researcher | Karpathy's llm-council | **Magpie Council** |
+| --- | --- | --- | --- | --- |
+| Where it runs | Hosted, Max plan | Microsoft 365, Frontier | Local web app | Local binary, MCP, native sidebar |
+| Models | 3 fixed | GPT + Claude | Configurable via OpenRouter | 3–12 from your Magpie gateway |
+| Auth / keys | Perplexity subscription | M365 license | `OPENROUTER_API_KEY` | Zero extra keys; reuse Magpie accounts |
+| Evidence | Agree / differ summary | Per-model reports + summary | Chairman synthesis | **Per-claim verbatim quotes, verified against the transcript, with round provenance** |
+| Human sign-off | — | — | — | **Adopt / revise / hold per claim, persisted beside the judge's call** |
+| Audit artifacts | — | — | Transcript | `session.json`, `transcript.md`, `report.html`, `claims` CLI |
+| Maintenance | Commercial | Commercial | Author states it is unmaintained | Active |
+
 
 ## How It Works
 
@@ -63,7 +79,16 @@ go build -o /usr/local/bin/magpie-council ./cmd/magpie-council
 
 ### 2. Connect to Magpie MCP Router + Skill (Recommended for Agents)
 
-Register `magpie-council` once in Magpie's Library so every agent behind Magpie (**OMP, Claude Code, Codex, Devin, Cursor, Antigravity…**) can convene debates natively:
+**Fast path (any MCP client, no Magpie Library):**
+
+```sh
+npx skills add JohnWangggg/magpie-council --skill magpie-council   # workflow skill
+magpie-council mcp-config                                         # paste into your MCP client
+```
+
+Use `magpie-council mcp-config --npx` when the binary is not on `PATH`.
+
+Inside Magpie, register `magpie-council` once in its Library so every agent behind Magpie (**OMP, Claude Code, Codex, Devin, Cursor, Antigravity…**) can convene debates natively:
 
 ```sh
 magpie library mcp add council \
@@ -128,6 +153,14 @@ magpie-council claims <session_id> --decide C2=          # clear an operator ove
 
 magpie-council claims <session_id> --json
 
+# Print a ready-to-paste MCP client config (local binary or npx)
+magpie-council mcp-config
+magpie-council mcp-config --npx
+
+# Export a verdict as an ADR (stdout, or --out to write a file)
+magpie-council export <session_id>
+magpie-council export <session_id> --out docs/adr/0001-storage.md
+
 # Manage persistent defaults (~/.config/magpie-council/config.json)
 magpie-council config show
 magpie-council config set mode=deep language=zh
@@ -176,7 +209,7 @@ are redacted before they reach the session log.
 - **Decision evidence ledger**: the judge marks each claim adopt / revise / needs-decision and
   supplies proposed wording plus verbatim quotes. The dashboard flags whether each quote can be
   matched in the named seat's statement and jumps back to it; needs-decision items carry the
-  operator question. Hold items sort first; filter by decision or unmatched quotes, and quotes lay out in two columns on wide screens. An anchor rail and ↳ badges on source statements link each claim back to the turn that supports it. A human can then adopt / revise / hold each claim in the dashboard or with `claims --decide`; the override is persisted beside the judge's recommendation, with an optional note, and the ledger re-sorts and re-counts by the effective decision. The same ledger is rendered into `transcript.md` and the offline `report.html`, carrying operator notes and any judge/operator difference.
+  operator question. Hold items sort first; filter by decision or unmatched quotes, and quotes lay out in two columns on wide screens. An anchor rail and ↳ badges on source statements link each claim back to the turn that supports it. A human can then adopt / revise / hold each claim in the dashboard or with `claims --decide`; the override is persisted beside the judge's recommendation, with an optional note, and the ledger re-sorts and re-counts by the effective decision. The same ledger is rendered into `transcript.md` and the offline `report.html`, carrying operator notes and any judge/operator difference. Evidence may also carry a `source` citation (`file:line` or URL) when the judge cites a concrete artifact.
 - **Session timeline**: rounds run vertically, each with seat nodes showing status, duration, retries, and their supporting claim IDs, followed by the judge node. `magpie-council claims [id] [--json]` prints the same ledger for operator handoff.
 - **Bias controls**: each viewer sees statements in a distinct deterministic order; an independent
   judge is preferred over seat models; the judge prompt asks for evidence quality, not verbosity.
