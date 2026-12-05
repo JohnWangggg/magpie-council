@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the 0.2.16 launch demo as a terminal-style GIF and MP4.
+"""Render the 0.2.17 launch demo as a terminal-style GIF and MP4.
 
 No screen recording: frames are drawn with PIL from a scripted (but real-looking)
 session, so the output is deterministic and reviewable in the repo.
