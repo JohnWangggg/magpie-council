@@ -25,6 +25,8 @@ Convene 3 to 12 models already configured in your local **Magpie** gateway to in
 
 Every request goes strictly through your local Magpie gateway (`http://127.0.0.1:3425` or discovered `MAGPIE_ADDR`), so your existing accounts, quota pacing, routing groups, failover, and usage ledger work out of the box with zero extra API keys.
 
+<p align="center"><img src="site/assets/demo.gif" width="760" alt="Magpie Council demo: scored council, evidence ledger, human decision, ADR export"></p>
+
 ## Highlights
 
 - **Anti-sycophancy 3-phase debate engine** — Parallel blind opening prevents anchoring bias; anonymous cross-examination (`Participant A/B/C…`) enforces concrete critiques, calibrated confidence (`1–10`), and Borda peer ranking before Judge synthesis.

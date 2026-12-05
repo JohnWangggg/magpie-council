@@ -25,6 +25,8 @@
 
 所有模型请求完全经由你本地的 Magpie 网关发出（自动发现 `MAGPIE_BASE_URL` / `MAGPIE_ADDR` / `~/.config/magpie/gateway.json`），零额外密钥配置，原生复用 Magpie 的多账号轮换、额度节流、故障转移与用量账单。
 
+<p align="center"><img src="site/assets/demo.gif" width="760" alt="Magpie Council 演示：评分议会、证据台账、人工裁决、ADR 导出"></p>
+
 ## 核心亮点
 
 - **防阿谀三阶段辩论引擎**：第 1 轮全员并行独立盲评（杜绝从众锚定）→ 第 2～N 轮以匿名代号（`席位 A / B / C…`）互相质询、吸收强证据、给出 `1–10` 置信度与同行 Borda 排序 → 达标早停并由裁判综合裁决。

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magpie Council — auditable multi-model decisions</title>
+<meta name="description" content="Run 3–12 models from your local Magpie gateway. Blind openings, anonymous cross-exam, Borda ranking, judge synthesis — then a claim ledger with verbatim evidence, human sign-off, ADR export, and run-to-run diffs.">
+<style>
+  :root {
+    --bg: #080b12;
+    --bg2: #0d111b;
+    --card: #101521;
+    --card2: #141b2b;
+    --line: rgba(255,255,255,.09);
+    --line2: rgba(255,255,255,.16);
+    --fg: #eef2fb;
+    --muted: #98a2b8;
+    --accent: #7aa2ff;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, sans-serif;
+    --radius: 16px;
+    --shadow: 0 20px 60px -24px rgba(0,0,0,.7);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f7f8fc; --bg2: #eef1f8; --card: #ffffff; --card2: #f4f6fb;
+      --line: rgba(15,23,42,.09); --line2: rgba(15,23,42,.18);
+      --fg: #0f172a; --muted: #5b6579; --accent: #3b5fe0; --green: #059669; --amber: #b45309;
+      --shadow: 0 20px 50px -28px rgba(15,23,42,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%), var(--bg);
+    color: var(--fg); font: 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header {
+    position: sticky; top: 0; z-index: 20; backdrop-filter: saturate(1.4) blur(14px);
+    background: color-mix(in srgb, var(--bg) 78%, transparent); border-bottom: 1px solid var(--line);
+  }
+  nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.02em; }
+  .mark {
+    width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--green)); color: #06101f; font-size: 14px; font-weight: 800;
+  }
+  .navlinks { display: flex; align-items: center; gap: 18px; font-size: 14px; color: var(--muted); }
+  .navlinks a:hover { color: var(--fg); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; border-radius: 10px;
+    border: 1px solid var(--line2); background: var(--card); color: var(--fg); font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #07101f; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  main { padding: 64px 0 80px; }
+  .hero { display: block; }
+  .hero-copy { max-width: 820px; }
+  .shot.wide { margin-top: 34px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--green); font-weight: 700; }
+  h1 { font-size: clamp(34px, 4.6vw, 54px); line-height: 1.08; letter-spacing: -.035em; margin: 14px 0 18px; }
+  h1 em { font-style: normal; color: var(--green); }
+  .lede { font-size: 17px; color: var(--muted); max-width: 780px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .install {
+    margin-top: 22px; border: 1px solid var(--line); background: var(--card); border-radius: 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px 11px 14px;
+    font: 13px/1.4 var(--mono); color: var(--fg); overflow: hidden;
+  }
+  .install code { overflow: auto; white-space: nowrap; }
+  .copy { border: 1px solid var(--line2); background: transparent; color: var(--muted); border-radius: 8px; padding: 4px 9px; font: 11px var(--sans); cursor: pointer; flex: none; }
+  .copy:hover { color: var(--fg); border-color: var(--accent); }
+  .shot { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--card); box-shadow: var(--shadow); }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot .bar { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--card2); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line2); }
+  .dot.r { background: #ff5f56; } .dot.y { background: #ffbd2e; } .dot.g { background: #27c93f; }
+  .shot .bar span { margin-left: 6px; font: 11px var(--mono); color: var(--muted); }
+  section { margin-top: 76px; scroll-margin-top: 84px; }
+  h2 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 26px; max-width: 720px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .step { display: flex; gap: 12px; align-items: flex-start; }
+  .num { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font: 700 12px var(--mono); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 720px; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; background: var(--card2); }
+  td strong { font-weight: 700; }
+  .yes { color: var(--green); font-weight: 700; }
+  .no { color: var(--muted); }
+  .feature .tag { display: inline-block; font: 10px var(--mono); color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 35%, var(--line)); border-radius: 999px; padding: 1px 7px; margin-bottom: 8px; }
+  pre {
+    margin: 0; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line);
+    background: #0a0e17; color: #dbe4f5; font: 12.5px/1.7 var(--mono); overflow: auto;
+  }
+  @media (prefers-color-scheme: light) { pre { background: #0f172a; } }
+  pre .p { color: #38bdf8; } pre .c { color: #8b95af; } pre .g { color: #34d399; } pre .a { color: #fbbf24; }
+  footer { border-top: 1px solid var(--line); padding: 26px 0 40px; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; }
+  .footlinks { display: flex; gap: 16px; flex-wrap: wrap; }
+  .footlinks a:hover { color: var(--fg); }
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; }
+    .grid3 { grid-template-columns: 1fr; }
+    .grid2 { grid-template-columns: 1fr; }
+    .navlinks a:not(.btn) { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <nav class="wrap">
+    <a class="brand" href="#"><span class="mark">M</span> Magpie Council</a>
+    <div class="navlinks">
+      <a href="#how">How it works</a>
+      <a href="#compare">Compare</a>
+      <a href="#features">Features</a>
+      <a class="btn" href="https://github.com/JohnWangggg/magpie-council">GitHub ↗</a>
+    </div>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section class="hero" style="margin-top:0">
+    <div class="hero-copy">
+      <div class="eyebrow">0.2.16 · local · agent-native</div>
+      <h1>Most councils give you an answer.<br><em>This one gives you the receipts.</em></h1>
+      <p class="lede">Run 3–12 models from your local Magpie gateway. Blind openings, anonymous cross-exam, Borda ranking, judge synthesis — then a claim ledger with verbatim evidence, human sign-off, ADR export, and run-to-run diffs.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/JohnWangggg/magpie-council">Star on GitHub</a>
+        <a class="btn" href="#try">Install the skill</a>
+        <a class="btn" href="assets/demo.mp4">Watch demo (MP4)</a>
+      </div>
+      <div class="install">
+        <code>npx skills add JohnWangggg/magpie-council --skill magpie-council</code>
+        <button class="copy" data-copy="npx skills add JohnWangggg/magpie-council --skill magpie-council">Copy</button>
+      </div>
+    </div>
+    <p class="sub" style="margin:34px 0 10px">28-second demo: run → evidence ledger → human decision → ADR export.</p>
+    <div class="shot wide">
+      <img src="assets/demo.gif" alt="Magpie Council demo: run a scored council, show the evidence ledger, record a human decision, export an ADR.">
+    </div>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <p class="sub">Three phases, one rule: never let a single model's confidence become the final answer without a check.</p>
+    <div class="grid3">
+      <div class="card step"><div class="num">1</div><div><h3>Blind opening</h3><p>Each seat answers independently. No peer visibility, no anchoring. Optionally generate N drafts per seat and let the same seat pick its strongest with a rationale.</p></div></div>
+      <div class="card step"><div class="num">2</div><div><h3>Anonymous cross-exam</h3><p>Models become Participant A/B/C. They critique claims, absorb strong evidence, report confidence, and rank peers with Borda.</p></div></div>
+      <div class="card step"><div class="num">3</div><div><h3>Judge + evidence ledger</h3><p>A judge synthesizes consensus, disagreements, and recommendations. Every claim carries a verbatim quote checked against the named seat's statement, with round provenance.</p></div></div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <h2>Why an auditable council?</h2>
+    <p class="sub">The hard part is not getting an answer. It is proving where it came from, who signed off, and what changed since last time.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>Perplexity Model Council</th><th>Copilot Researcher</th><th>Karpathy's llm-council</th><th>Magpie Council</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Where it runs</strong></td><td class="no">Hosted, Max plan</td><td class="no">Microsoft 365, Frontier</td><td>Local web app</td><td class="yes">Local binary, MCP, native sidebar</td></tr>
+          <tr><td><strong>Models</strong></td><td class="no">3 fixed</td><td class="no">GPT + Claude</td><td>Configurable via OpenRouter</td><td class="yes">3–12 from your Magpie gateway</td></tr>
+          <tr><td><strong>Auth / keys</strong></td><td class="no">Perplexity subscription</td><td class="no">M365 license</td><td class="no">OPENROUTER_API_KEY</td><td class="yes">Zero extra keys; reuse Magpie accounts</td></tr>
+          <tr><td><strong>Evidence</strong></td><td class="no">Agree / differ summary</td><td class="no">Per-model reports + summary</td><td class="no">Chairman synthesis</td><td class="yes">Per-claim verbatim quotes, verified, with round provenance</td></tr>
+          <tr><td><strong>Human sign-off</strong></td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">Adopt / revise / hold per claim</td></tr>
+          <tr><td><strong>Audit artifacts</strong></td><td class="no">—</td><td class="no">—</td><td>Transcript</td><td class="yes">session.json · transcript.md · report.html · ADR · diff · CLI ledger</td></tr>
+          <tr><td><strong>Maintenance</strong></td><td>Commercial</td><td>Commercial</td><td class="no">Author states it is unmaintained</td><td class="yes">Active</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>What you get</h2>
+    <p class="sub">Not another “ask five models” wrapper. The output is designed to survive review.</p>
+    <div class="grid3">
+      <div class="card feature"><div class="tag">TRUST</div><h3>Verbatim evidence</h3><p>Every claim points to a quote from a named seat. Quotes are checked per statement, never by concatenating a seat's whole transcript. Optional <code>file:line</code> / URL sources are checked against the context files.</p></div>
+      <div class="card feature"><div class="tag">CONTROL</div><h3>Human sign-off</h3><p>The judge's recommendation is immutable. You adopt, revise, or hold each claim; the decision, note, and timestamp are stored beside it and rendered into every artifact.</p></div>
+      <div class="card feature"><div class="tag">QUALITY</div><h3>Weighted rubric</h3><p>Pass <code>security=40,performance=30</code>; the judge must score every criterion 0–10 with a one-line rationale. No more “looks good to me”.</p></div>
+      <div class="card feature"><div class="tag">OPT-IN</div><h3>Best-of-N drafts</h3><p>Generate 2–3 blind openings per seat, then let the same seat pick the strongest with a reason. Costs N+1 calls per seat, so it is explicit, never default.</p></div>
+      <div class="card feature"><div class="tag">OUTPUT</div><h3>ADR + diff</h3><p>Export the verdict as an ADR, or compare two runs to see which claims, decisions, consensus, and evidence changed.</p></div>
+      <div class="card feature"><div class="tag">LOCAL</div><h3>Agent-native &amp; private</h3><p>MCP server, CLI, Claude Code skill, and a native Magpie sidebar page. Requests go through your gateway; no new vendor, no extra keys.</p></div>
+    </div>
+  </section>
+
+  <section id="try">
+    <h2>Try it</h2>
+    <p class="sub">Pick the path that matches your setup.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3>Claude Code / Codex / Cursor</h3>
+        <pre><span class="p">$</span> npx skills add JohnWangggg/magpie-council <span class="c">\</span>
+    --skill magpie-council
+<span class="p">$</span> magpie-council mcp-config</pre>
+        <p style="margin-top:10px">Paste the generated config into your MCP client, then say <strong>“council this”</strong>.</p>
+      </div>
+      <div class="card">
+        <h3>Terminal</h3>
+        <pre><span class="p">$</span> magpie-council run -m fast --seats 3 <span class="c">\</span>
+    --criteria "security=40,performance=30" <span class="c">\</span>
+    "Choose a session strategy"
+<span class="p">$</span> magpie-council claims &lt;id&gt;
+<span class="p">$</span> magpie-council export &lt;id&gt; --out docs/adr/0007.md</pre>
+      </div>
+    </div>
+    <div class="install" style="margin-top:14px">
+      <code>go build -o /opt/homebrew/bin/magpie-council ./cmd/magpie-council</code>
+      <button class="copy" data-copy="go build -o /opt/homebrew/bin/magpie-council ./cmd/magpie-council">Copy</button>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <span>MIT · built for <a href="https://usemagpie.ai" style="color:var(--accent)">Magpie</a></span>
+  <div class="footlinks">
+    <a href="https://github.com/JohnWangggg/magpie-council">GitHub</a>
+    <a href="https://www.npmjs.com/package/magpie-council">npm</a>
+    <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.JohnWangggg/magpie-council">MCP Registry</a>
+    <a href="https://github.com/JohnWangggg/magpie-council/issues">Issues</a>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll('.copy').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const text = btn.dataset.copy || '';
+      try { await navigator.clipboard.writeText(text); } catch {
+        const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch {} ta.remove();
+      }
+      const old = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = old; }, 1400);
+    });
+  });
+</script>
+</body>
+</html>
