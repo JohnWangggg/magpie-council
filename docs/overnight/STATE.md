@@ -2,7 +2,7 @@
 
 Updated by the overnight worker after every task. Do not ask the owner.
 
-- [ ] T1 P0 — `verify --expect-fingerprint` / `--expect-public-key` + tests + docs
+- [x] T1 P0 — `verify --expect-fingerprint` / `--expect-public-key` + tests + docs (9bdc6da)
 - [ ] T2 P0 — stale-signature dashboard hint with the exact re-sign command
 - [ ] T3 P1 — CI quality gate (one reliable new job; no guaranteed-red job)
 - [ ] T4 P1 — 2026-12-06 market/positioning doc + README table accuracy
@@ -19,4 +19,7 @@ Updated by the overnight worker after every task. Do not ask the owner.
 
 - 2026-12-06 00:40 — worker loop initialized. Latest release: 0.2.17. Main: 0.2.18-dev.
 - Tests at start: 104 passed (10 packages), race + vet clean.
+- 2026-12-06 00:47 — T1 done in 9bdc6da. `verify` now requires an out-of-band pin
+  when `--expect-fingerprint`/`--expect-public-key` is given; ADR prints the pinned
+  command. 108 tests pass, race + vet clean. Next: T2.
 - X/HN were not posted; X draft was closed without publishing.

@@ -119,3 +119,23 @@ Do not ask the owner. Do not post publicly.
 ## Log
 
 <!-- Worker appends below. Keep entries short and factual. -->
+
+## 2026-12-06 00:47 — T1 fingerprint pinning (P0)
+
+- Commit: `9bdc6da` feat: pin verify to an expected signing key fingerprint
+- Change: `magpie-council verify <id> --expect-fingerprint SHA256:...` and
+  `--expect-public-key <base64|hex>` add an out-of-band trust anchor. Correct pin
+  exits 0; wrong pin prints `fingerprint mismatch` / `public key mismatch`; malformed
+  or blank pins print `invalid --expect-*`; all failures exit 1. Pins are rejected if
+  the session is unsigned or its key is unreadable. The ADR signature block now
+  prints the pinned verify command for valid signatures.
+- Files: `internal/signing/signing.go` (+`ParseFingerprint`), `internal/signing/signing_test.go`,
+  `cmd/magpie-council/sign.go`, `cmd/magpie-council/sign_test.go` (new),
+  `cmd/magpie-council/export_test.go`, `cmd/magpie-council/main.go` (`--help`),
+  `internal/report/adr.go`, `README.md`, `README.zh-CN.md`.
+- Gate: `go test ./...` 108 passed / 10 packages; `go test -race ./...` 108 passed;
+  `go vet ./...` clean; `gofmt -l .` empty.
+- Binary check: correct fingerprint pin exit 0; wrong pin exit 1
+  (`fingerprint mismatch`); malformed pin exit 1 (`invalid --expect-fingerprint`);
+  correct public key pin exit 0; wrong public key exit 1 (`public key mismatch`).
+- Next: T2 — stale-signature dashboard hint with the exact re-sign command.
