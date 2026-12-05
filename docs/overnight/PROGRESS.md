@@ -1,0 +1,121 @@
+# Overnight progress — 2026-12-06
+
+Owner asleep. Worker loop runs until `STATE.md` says `ALL_DONE` or the time window ends.
+Read this file top-to-bottom in the morning; the newest entries are at the bottom.
+
+## 00:40 — Starting audit
+
+Repo: `/Users/johnwang/研究/magpie-council`
+Branch: `main`
+Latest release: `0.2.17`
+Main is `0.2.18-dev` (unreleased).
+
+Recent commits:
+
+- `94d3bb5` feat: Ed25519 signed verdicts
+- `617d762` feat: append-only claim approval history with operator identity
+- `adc8891` docs: mark landing page as 0.2.18-dev until the signature release
+- `8f3e239` release: v0.2.17
+
+Quality at start:
+
+- `go test ./...` — 104 passed in 10 packages
+- `go test -race ./...` — 104 passed
+- `go vet ./...` — clean
+- `git status --short` — clean
+
+## Market scan (2026-12-06, one round)
+
+### Direct / adjacent council products
+
+| Product | Signal | Gap vs Magpie Council |
+| --- | --- | --- |
+| `karpathy/llm-council` | ~27,293★, explicitly unmaintained | no evidence ledger, no human sign-off, no budget |
+| `aiwithremy/claude-skills-llm-council` | ~3,471★ | skill wrapper, no audit artifacts |
+| `tenfoldmarc/llm-council-skill` | ~1,117★ | skill wrapper |
+| `hex/claude-council` | ~975★, active Nov 2026 | parallel Claude agents + synthesis; no per-claim evidence, no sign-off, no signed decision record |
+| `jacob-bd/the-ai-counsel` | ~167★ | council + persona advisors, web UI; API keys, no audit ledger |
+| `spranab/brainstorm-mcp` | ~74★ | hosted zero-key mode, 3-bullet synthesis; no evidence/sign-off |
+| `autopus-ai/autopus-adk` | ~109★ | verification harness, not a council; adjacent trust play |
+
+### Audit-adjacent products
+
+- Tzun — “receipt for every AI decision”; records recommendation, human decision,
+  signer, and a seal. Strong validation of the category; not a multi-model council.
+- CertifiedData Decision Ledger — signed, hash-chained AI decision records for
+  compliance (EU AI Act framing).
+- Auditant — AI agent audit trail / governance platform.
+- Brain0 — passive decision graph for AI-written code.
+
+Implication: “auditable AI decision” is a real category, but most players are either
+a council **without** a ledger, or a ledger **without** a council. Magpie Council's
+wedge is the combined artifact: multi-model debate → evidence ledger → human sign-off
+→ signed ADR. Keep the message narrow: **council + receipts**, not “another council”.
+
+### X scan (live search, 2026-12-06)
+
+- `@UnusExUno` (15h): “Need to build a LLM council asap for my work.” — direct demand.
+- `@Agent_Jace` (Dec 4): Hermes MCP build includes llm-council + verify-results +
+  dev-pair with a non-family model; verification is top of mind.
+- `@f0rgent` (22h): article on Karpathy's llm-council; 2.5k views on the thread.
+- `@swapnil_1_618` repo drop: no direct council product, but agent infra noise.
+- Our own Dec 3 post: 20 likes, “给 Magpie 写了个多模型议会插件”.
+- “auditable AI” search is mostly enterprise governance, not dev tools.
+
+Opportunity: reply/engage with `@UnusExUno` only after owner approval. Do not post
+overnight. Draft the reply in `docs/research/2026-12-06-market.md`.
+
+## Bugs / risks found in this audit
+
+1. **P0 security: verify trusts the embedded key.** A JSON rewrite can be re-signed
+   with a different key and still verify. Need `--expect-fingerprint` /
+   `--expect-public-key` pinning. This is T1.
+2. **P0 UX: stale signature is too quiet.** After a claim change, the dashboard only
+   shows a badge; the operator needs the exact `magpie-council sign <id>` hint. T2.
+3. **P1 release flake:** `git push` hit `HTTP2 framing layer` once tonight. Any release
+   loop must retry network steps with backoff and never discard a commit. T5 runbook.
+4. **P1 operator identity is self-asserted.** `--operator` / dashboard prompt records a
+   name, but there is no per-operator key. Acceptable for v0.2.18; follow-up.
+5. **P1 URL evidence is never “verified”.** Only `file:line` is checked. Do not claim
+   otherwise in docs; URL fetching is a follow-up (security-sensitive).
+6. **P2 dashboard has no re-sign button.** Browser should not hold the private key;
+   show the command instead. T2.
+7. **P2 Windows is not in CI.** Go builds are cross-platform, but tests only run on
+   Ubuntu. T3 may add a macOS job first; Windows is a follow-up.
+8. **P2 npm propagation delay** (~3 min) can make the post-publish `npx` check fail
+   transiently. Retry, do not republish.
+9. **P2 MCP registry JWT expires ~1h.** Use `mcp-publisher login github -token
+   "$(gh auth token)"` immediately before publish; never print the token.
+10. **P3 X/Draft.js under lock screen** only syncs part of the editor state; do not
+    automate posting while locked. Not a code bug, but a launch risk.
+
+## Optimizations / requirements
+
+- **O1 (T1):** fingerprint pinning in `verify`, ADR, README, and MCP docs.
+- **O2 (T2):** stale-signature inline hint + copyable re-sign command.
+- **O3 (T3):** CI gate with one reliable job; don't add a red matrix.
+- **O4 (T4):** update comparison table with `hex/claude-council` and AI Counsel;
+  keep the “council + receipts” wedge.
+- **O5 (follow-up):** per-operator signing keys or an approval chain with
+  authenticated identities.
+- **O6 (follow-up):** GitHub Action that posts the ADR/ledger to a PR; needs a
+  reachable Magpie gateway design before implementation.
+- **O7 (follow-up):** `council_verify` MCP tool / CI health check for signatures.
+
+## Worker protocol
+
+Each cycle:
+
+1. Read `GOAL.md`, `STATE.md`, and the tail of this file.
+2. Pick the first unchecked task (T1 → T5). Do one task only.
+3. Implement minimal change; run the full gate.
+4. Commit, push with 5 retries/backoff.
+5. Update `STATE.md` and append a `PROGRESS.md` entry (time, commit, tests, next).
+6. Stop. The outer loop dispatches the next cycle.
+
+If blocked: write `BLOCKED: <reason>` next to the task and move to the next one.
+Do not ask the owner. Do not post publicly.
+
+## Log
+
+<!-- Worker appends below. Keep entries short and factual. -->

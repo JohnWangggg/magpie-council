@@ -1,0 +1,22 @@
+# Overnight state
+
+Updated by the overnight worker after every task. Do not ask the owner.
+
+- [ ] T1 P0 — `verify --expect-fingerprint` / `--expect-public-key` + tests + docs
+- [ ] T2 P0 — stale-signature dashboard hint with the exact re-sign command
+- [ ] T3 P1 — CI quality gate (one reliable new job; no guaranteed-red job)
+- [ ] T4 P1 — 2026-12-06 market/positioning doc + README table accuracy
+- [ ] T5 P0 — release 0.2.18 (only after T1–T4 + full gate)
+
+## Follow-ups (not blocking release)
+
+- P1: per-operator signatures / authenticated approval identity
+- P1: `council_verify` MCP tool or a `signature_status` health check in CI
+- P2: GitHub Action PR comment / Magpie marketplace listing
+- P2: URL source fetching for evidence (security-sensitive; do not rush)
+
+## Status notes
+
+- 2026-12-06 00:40 — worker loop initialized. Latest release: 0.2.17. Main: 0.2.18-dev.
+- Tests at start: 104 passed (10 packages), race + vet clean.
+- X/HN were not posted; X draft was closed without publishing.
