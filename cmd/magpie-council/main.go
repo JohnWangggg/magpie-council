@@ -53,6 +53,8 @@ func run(args []string) error {
 		return runDebateCLI(ctx, args[1:])
 	case "session":
 		return runSessionCLI(args[1:])
+	case "claims":
+		return runClaimsCLI(args[1:])
 	case "config":
 		return runConfigCLI(args[1:])
 	case "ui":
@@ -77,6 +79,7 @@ Usage:
   magpie-council providers [flags]           List Magpie providers, models, and quota health
   magpie-council run [flags] "<topic>"       Run or continue a multi-model debate from terminal
   magpie-council session [flags] <id>        Inspect or recover a persisted debate session
+  magpie-council claims [flags] [id]         Print a session claim ledger (hold → revise → approve)
   magpie-council config [show|set|reset]     View or update default preferences (~/.config/magpie-council/config.json)
   magpie-council ui [flags]                  Serve local spectator & archive panel (used by Magpie page plugin)
   magpie-council version                     Print version

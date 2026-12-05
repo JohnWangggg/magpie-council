@@ -127,6 +127,8 @@ type ClaimEvidence struct {
 	SeatLabel string `json:"seat_label"`
 	Quote     string `json:"quote"`
 	Verified  bool   `json:"verified,omitempty"`
+	// Round is the earliest round in which this seat stated the quote; 0 when unverified.
+	Round int `json:"round,omitempty"`
 }
 
 // ClaimVerdict is one auditable decision in the verdict ledger.

@@ -260,52 +260,47 @@
     45% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
     100% { box-shadow: 0 0 0 0 transparent; }
   }
-  .process-map { padding-bottom: 14px; }
-  .process-map-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  .process-map-head h3 { margin: 0; }
-  .pm-scroll { overflow-x: auto; padding-bottom: 3px; }
-  .pm-grid { display: grid; gap: 6px; min-width: 520px; align-items: stretch; }
-  .pm-corner, .pm-seat, .pm-round-label {
-    font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px;
-    padding: 4px 2px; min-width: 0;
+  .session-timeline { padding-bottom: 8px; }
+  .tl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tl-head h3 { margin: 0; }
+  .tl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+  .tl-stage { position: relative; padding-left: 14px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 7px; }
+  .tl-stage::before {
+    content: ""; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px; border-radius: 999px;
+    background: var(--accent); box-shadow: 0 0 0 3px var(--card);
   }
-  .pm-corner { position: sticky; left: 0; top: 0; background: var(--card); z-index: 3; }
-  .pm-seat { border-bottom: 1px solid var(--line); padding-bottom: 7px; position: sticky; top: 0; background: var(--card); z-index: 2; }
-  .pm-seat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); }
-  .pm-round-label { position: sticky; left: 0; background: var(--card); z-index: 1; flex-direction: column; align-items: flex-start; gap: 1px; font-variant-numeric: tabular-nums; }
-  .pm-round-label strong { font-size: 11.5px; color: var(--fg); }
-  .pm-cell {
-    position: relative; min-height: 52px; border: 1px solid var(--line); border-left: 2px solid color-mix(in srgb, var(--seat-color, var(--accent)) 52%, var(--line));
-    border-radius: 8px; background: var(--subtle); padding: 7px 9px; text-align: left;
-    display: flex; flex-direction: column; justify-content: center; gap: 2px;
-    font: inherit; color: var(--fg); cursor: pointer; transition: border-color .15s, background .15s;
-  }
-  .pm-cell:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--seat-color, var(--accent)) 6%, var(--subtle)); }
-  .pm-cell.done { background: color-mix(in srgb, var(--ok) 5%, var(--subtle)); }
-  .pm-cell.absent { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--subtle)); }
-  .pm-cell.pending { border-style: dashed; color: var(--muted); cursor: default; }
-  .pm-glyph { font-size: 13px; line-height: 1; font-weight: 700; }
-  .pm-cell.done .pm-glyph { color: var(--ok); }
-  .pm-cell.absent .pm-glyph { color: var(--danger); }
-  .pm-cell.absent .pm-meta { color: var(--fg); }
-  .pm-meta { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .pm-retry {
-    position: absolute; top: 4px; right: 5px; font-size: 10px; line-height: 1;
-    color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent);
-    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 999px; padding: 1px 3px;
-  }
-  .pm-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
-  .pm-judge {
-    grid-column: 2 / -1; display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
-    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 9px;
-    background: color-mix(in srgb, var(--accent) 5%, var(--subtle)); padding: 9px 11px;
+  .tl-stage-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+  .tl-stage-head strong { color: var(--fg); font-size: 12.5px; }
+  .tl-tally { margin-left: auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .tl-nodes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .tl-item { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+  .tl-node {
+    flex: 1 1 220px; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    border: 1px solid var(--line); border-left: 2px solid color-mix(in srgb, var(--seat-color, var(--accent)) 52%, var(--line));
+    border-radius: 8px; background: var(--subtle); padding: 7px 10px;
     font: inherit; font-size: 12px; color: var(--fg); text-align: left; cursor: pointer;
+    transition: border-color .15s, background .15s;
   }
-  .pm-judge:disabled { cursor: default; opacity: .78; }
-  .pm-judge.done { border-color: color-mix(in srgb, var(--ok) 30%, var(--line)); background: color-mix(in srgb, var(--ok) 5%, var(--subtle)); }
-  .pm-judge.absent { border-color: color-mix(in srgb, var(--danger) 32%, var(--line)); background: color-mix(in srgb, var(--danger) 6%, var(--subtle)); }
-  .pm-judge .pm-judge-title { font-weight: 600; }
-  .pm-judge .pm-meta { font-size: 11px; }
+  .tl-node:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--seat-color, var(--accent)) 6%, var(--subtle)); }
+  .tl-node.done { background: color-mix(in srgb, var(--ok) 5%, var(--subtle)); }
+  .tl-node.absent { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--subtle)); }
+  .tl-node.pending { border-style: dashed; color: var(--muted); cursor: default; }
+  .tl-glyph { font-size: 13px; line-height: 1; font-weight: 700; flex: none; }
+  .tl-node.done .tl-glyph { color: var(--ok); }
+  .tl-node.absent .tl-glyph { color: var(--danger); }
+  .tl-node.absent .tl-state { color: var(--fg); }
+  .tl-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .tl-state, .tl-meta { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tl-retry {
+    font-size: 10px; line-height: 1.4; color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 999px; padding: 0 4px;
+  }
+  .tl-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+  .tl-marks { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .tl-judge { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); background: color-mix(in srgb, var(--accent) 5%, var(--subtle)); }
+  .tl-judge.done { border-color: color-mix(in srgb, var(--ok) 30%, var(--line)); background: color-mix(in srgb, var(--ok) 5%, var(--subtle)); }
+  .tl-judge.absent { border-color: color-mix(in srgb, var(--danger) 32%, var(--line)); background: color-mix(in srgb, var(--danger) 6%, var(--subtle)); }
   .pm-summary { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
   @media (max-width: 620px) {
     body { grid-template-rows: auto 1fr; }
@@ -314,7 +309,8 @@
     .brand-mark { width: 20px; height: 20px; }
     .top-actions { gap: 4px; }
     .top-actions .btn { padding: 4px 7px; font-size: 11.5px; white-space: nowrap; }
-    .pm-grid { min-width: 0; --pm-label: 52px; gap: 4px; }
+    .tl-tally { margin-left: 0; }
+    .tl-node { flex-basis: 100%; }
   }
   .claim-ledger { margin-top:18px; border-top:1px dashed var(--line); padding-top:14px; display:grid; gap:10px; }
   .claim-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
@@ -426,7 +422,7 @@
   textarea { min-height: 76px; resize: vertical; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; }
-  :is(.btn, .search-input, .sess-item, .seg-btn, .pm-cell, .pm-judge, .evidence-item, .claim-filter,
+  :is(.btn, .search-input, .sess-item, .seg-btn, .tl-node, .evidence-item, .claim-filter,
       .id-pill, .icon-btn, summary, input, select, textarea):focus-visible {
     outline: 2px solid var(--focus-ring); outline-offset: 2px;
   }
@@ -725,11 +721,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       borda: "匿名同行评分",
       roster: "参会席位",
       timeline: "逐轮交锋记录",
-      processMap: "会议结构",
-      processMapHint: "席位 × 轮次；点击格子跳到对应发言",
-      processSeatColumn: "席位",
+      sessionTimeline: "会议时间线",
+      sessionTimelineHint: "按轮次从上到下；点击席位跳到该轮发言，点击 ↳ 标记跳到裁决结论",
       processSummary: (seats, rounds, absent, retried) => `${seats} 席 × ${rounds} 轮${absent ? ` · 缺席 ${absent} 人次` : ""}${retried ? ` · 重试 ${retried} 次` : ""}`,
-      processRound: (n) => `R${n}`,
       processJudge: "裁判",
       processDone: "已完成",
       processAbsent: "缺席",
@@ -931,11 +925,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       borda: "Anonymous Peer Ranking (Borda)",
       roster: "Council Roster",
       timeline: "Round-by-Round Timeline",
-      processMap: "Council Structure",
-      processMapHint: "Seats × rounds. Click a cell to jump to its statement.",
-      processSeatColumn: "Seat",
+      sessionTimeline: "Session timeline",
+      sessionTimelineHint: "Rounds top to bottom. Click a seat to jump to that round's statement; click a ↳ marker to jump to the verdict claim.",
       processSummary: (seats, rounds, absent, retried) => `${seats} seats × ${rounds} rounds${absent ? ` · ${absent} absent` : ""}${retried ? ` · ${retried} retried` : ""}`,
-      processRound: (n) => `R${n}`,
       processJudge: "Judge",
       processDone: "Completed",
       processAbsent: "Absent",
@@ -1069,13 +1061,18 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   function statementCorpus(st) {
     return normText([st.core_position, st.key_risks, st.assumptions, st.critique, st.revision, st.raw_content].join(" "));
   }
-  function claimsForStatement(st, claims) {
+  function claimsForStatement(st, claims, roundNumber) {
     const seat = String(st.seat_label || "").toLowerCase();
     const corpus = statementCorpus(st);
     if (!seat || !corpus) return [];
+    const round = Number(roundNumber || 0);
     return (claims || []).map((c, ci) => ({ c, ci })).filter(({ c }) =>
-      (c.evidence || []).some(e => e.verified && String(e.seat_label || "").toLowerCase() === seat &&
-        normText(e.quote) && corpus.includes(normText(e.quote))));
+      (c.evidence || []).some(e => {
+        if (!e.verified || String(e.seat_label || "").toLowerCase() !== seat) return false;
+        const evidenceRound = Number(e.round || 0);
+        if (evidenceRound > 0) return evidenceRound === round;
+        return normText(e.quote) && corpus.includes(normText(e.quote));
+      }));
   }
   const T = () => I18N[lang];
   const seatName = (lbl) => String(lbl || "").replace(/^Participant\s+/i, T().seatPrefix);
@@ -2373,54 +2370,69 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     target.insertBefore(btn, target.firstChild);
   }
 
-  function renderProcessMap(s, t, isJudging) {
+  function renderSessionTimeline(s, t, isJudging) {
     const rounds = s.rounds || [];
     if (!rounds.length) return "";
-    let seats = (s.seats || []).filter(st => st && st.label);
-    if (!seats.length) {
-      const labels = [];
-      rounds.forEach(r => (r.statements || []).forEach(st => {
-        if (st.seat_label && !labels.some(x => x.toLowerCase() === st.seat_label.toLowerCase())) labels.push(st.seat_label);
-      }));
-      seats = labels.map(label => ({ label }));
-    }
-    const cols = `var(--pm-label, 88px) repeat(${Math.max(1, seats.length)}, minmax(64px, 1fr))`;
+    const seats = [];
+    const known = new Set();
+    const addSeat = (label, modelId) => {
+      const key = String(label || "").trim().toLowerCase();
+      if (!key || known.has(key)) return;
+      known.add(key);
+      seats.push({ label, model_id: modelId });
+    };
+    (s.seats || []).forEach(st => { if (st && st.label) addSeat(st.label, st.model_id); });
+    rounds.forEach(r => (r.statements || []).forEach(st => addSeat(st.seat_label)));
+    const claims = s.verdict ? (s.verdict.claims || []) : [];
     let absent = 0;
     let retried = 0;
-    const rows = rounds.map(r => {
+
+    const judgeCost = s.verdict && s.verdict.judge_cost_usd > 0
+      ? t.judgeCostLabel(s.verdict.judge_cost_usd.toFixed(4)) : "";
+    const stages = rounds.map(r => {
       const ph = t.phase[r.phase] || r.phase;
-      const cells = seats.map(seat => {
-        const stmts = r.statements || [];
-        let si = stmts.findIndex(st => String(st.seat_label || "").toLowerCase() === String(seat.label).toLowerCase());
-        if (si < 0) {
-          return `<div class="pm-cell pending" style="--seat-color:${seatColor(seat.label)}" aria-hidden="true"></div>`;
-        }
-        const st = stmts[si];
+      const stmts = r.statements || [];
+      const nodes = seats.map(seat => {
+        const si = stmts.findIndex(st => String(st.seat_label || "").toLowerCase() === String(seat.label).toLowerCase());
+        const st = si >= 0 ? stmts[si] : null;
+        const avatar = seatAvatar(seat.label);
+        const name = `<span class="tl-name">${esc(seatName(seat.label))}</span>`;
         if (!st) {
-          return `<div class="pm-cell pending" style="--seat-color:${seatColor(seat.label)}" aria-hidden="true"></div>`;
+          return `<li class="tl-item"><span class="tl-node pending">${avatar}${name}<span class="tl-state">${esc(t.processPending)}</span></span></li>`;
         }
-        const state = st.absent ? t.processAbsent
-          : (!st.core_position && !st.critique && !st.revision) ? t.processPending
-          : t.processDone;
         if (st.absent) absent++;
         if (st.retried) retried++;
-        const meta = st.absent ? t.processAbsent : (st.status ? (t.voteShort[st.status] || st.status) : "");
-        const dur = st.duration_ms ? `${Math.max(1, Math.round(st.duration_ms / 1000))}s` : "";
-        const detail = [meta, dur].filter(Boolean).join(" · ");
-        const retry = st.retried ? `<span class="pm-retry" aria-hidden="true" title="${esc(t.processRetried)}">↻</span>` : "";
-        const cls = st.absent ? "absent" : ((!st.core_position && !st.critique && !st.revision) ? "pending" : "done");
-        const glyph = cls === "absent" ? "✕" : (cls === "pending" ? '<span class="pm-dot" aria-hidden="true"></span>' : "✓");
-        const title = `${t.roundTitle(r.number, ph)} · ${seatName(seat.label)} · ${state}${st.retried ? " · " + t.processRetried : ""}${st.absent && dur ? " · " + dur : ""}`;
-        return `<button type="button" class="pm-cell ${cls}" style="--seat-color:${seatColor(seat.label)}"
-          data-jump-stmt="${r.number}:${si}" title="${esc(title)}" aria-label="${esc(title)}">
-          <span class="pm-glyph" aria-hidden="true">${glyph}</span>
-          <span class="pm-meta">${esc(detail || state)}</span>${retry}
-        </button>`;
+        const isPending = !st.absent && !st.core_position && !st.critique && !st.revision;
+        const cls = st.absent ? "absent" : isPending ? "pending" : "done";
+        const glyph = st.absent ? "✕" : isPending ? '<span class="tl-dot" aria-hidden="true"></span>' : "✓";
+        const statusText = st.absent ? t.processAbsent : (st.status ? (t.voteShort[st.status] || st.status) : (isPending ? t.processPending : t.processDone));
+        const shortDur = st.duration_ms ? `${Math.max(1, Math.round(st.duration_ms / 1000))}s` : "";
+        const spokenDur = st.duration_ms ? t.duration((st.duration_ms / 1000).toFixed(1)) : "";
+        const marks = st.absent ? [] : claimsForStatement(st, claims, r.number);
+        const markButtons = marks.map(({ c, ci }) => {
+          const id = c.id || "C" + (ci + 1);
+          return `<button type="button" class="claim-link" data-claim-jump="${ci}" aria-label="${esc(t.claimLink + " " + id)}">↳ ${esc(id)}</button>`;
+        }).join("");
+        const spoken = [
+          t.roundTitle(r.number, ph), seatName(seat.label), statusText, spokenDur,
+          st.retried ? t.processRetried : "",
+        ].concat(marks.map(({ c, ci }) => c.id || "C" + (ci + 1))).filter(Boolean).join(" · ");
+        return `<li class="tl-item"><button type="button" class="tl-node ${cls}" style="--seat-color:${seatColor(seat.label)}"
+          data-jump-stmt="${r.number}:${si}" title="${esc(spoken)}" aria-label="${esc(spoken)}">
+          <span class="tl-glyph" aria-hidden="true">${glyph}</span>${avatar}${name}
+          <span class="tl-state">${esc(statusText)}</span>
+          ${shortDur ? `<span class="tl-meta">${esc(shortDur)}</span>` : ""}
+          ${st.retried ? `<span class="tl-retry" aria-hidden="true" title="${esc(t.processRetried)}">↻</span>` : ""}
+        </button>${markButtons ? `<span class="tl-marks">${markButtons}</span>` : ""}</li>`;
       }).join("");
-      return `<div class="pm-round-label" title="${esc(t.roundTitle(r.number, ph))}"><strong>${esc(t.processRound(r.number))}</strong><span>${esc(ph)}</span></div>${cells}`;
+      return `<li class="tl-stage">
+        <div class="tl-stage-head"><strong>${esc(t.roundTitle(r.number, ph))}</strong>
+          <span class="tl-tally">${esc(t.tally(r.active_count || 0, r.converged_count || 0, r.deadlock_count || 0))}</span></div>
+        <ul class="tl-nodes">${nodes}</ul>
+      </li>`;
     }).join("");
 
-    let judgeClass = "";
+    let judgeClass = "pending";
     let judgeGlyph = "○";
     let judgeText = t.processJudgePending;
     let judgeDetail = "";
@@ -2428,12 +2440,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       judgeClass = "done";
       judgeGlyph = "✓";
       judgeText = t.processJudgeDone;
-      judgeDetail = [
-        s.verdict.judge_model || "",
-        s.verdict.judge_cost_usd > 0 ? t.judgeCostLabel(s.verdict.judge_cost_usd.toFixed(4)) : "",
-      ].filter(Boolean).join(" · ");
+      judgeDetail = [s.verdict.judge_model || "", judgeCost].filter(Boolean).join(" · ");
     } else if (isJudging) {
-      judgeGlyph = '<span class="pm-dot"></span>';
+      judgeGlyph = '<span class="tl-dot" aria-hidden="true"></span>';
       judgeText = t.processJudgeRunning;
       judgeDetail = (s.judge && s.judge.model_id) || "";
     } else if (s.status === "failed") {
@@ -2441,30 +2450,24 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       judgeGlyph = "✕";
       judgeText = t.processJudgeAborted;
     }
-    const judgeLabel = `${t.processJudge} · ${judgeText}${judgeDetail ? " · " + judgeDetail : ""}`;
-    const judgeBtn = `<button type="button" class="pm-judge ${judgeClass}" ${s.verdict ? 'data-jump="verdict"' : "disabled"} aria-label="${esc(judgeLabel)}">
-      <span class="pm-glyph" aria-hidden="true">${judgeGlyph}</span>
-      <span class="pm-judge-title">${esc(t.processJudge)} · ${esc(judgeText)}</span>
-      ${judgeDetail ? `<span class="pm-meta">${esc(judgeDetail)}</span>` : ""}
-    </button>`;
+    const judgeLabel = [t.processJudge, judgeText, judgeDetail].filter(Boolean).join(" · ");
+    const judgeBody = `<span class="tl-glyph" aria-hidden="true">${judgeGlyph}</span>
+      <span class="tl-name">${esc(t.processJudge)}</span>
+      <span class="tl-state">${esc(judgeText)}</span>
+      ${judgeDetail ? `<span class="tl-meta">${esc(judgeDetail)}</span>` : ""}`;
+    const judgeItem = s.verdict
+      ? `<li class="tl-item"><button type="button" class="tl-node tl-judge done" data-jump="verdict" title="${esc(judgeLabel)}" aria-label="${esc(judgeLabel)}">${judgeBody}</button></li>`
+      : `<li class="tl-item"><span class="tl-node tl-judge ${judgeClass}">${judgeBody}</span></li>`;
 
-    return `<section class="card process-map">
-      <div class="process-map-head">
+    return `<section class="card session-timeline" aria-labelledby="sessionTimelineTitle">
+      <div class="tl-head">
         <div>
-          <h3>${esc(t.processMap)}</h3>
-          <div class="muted" style="margin-top:2px">${esc(t.processMapHint)}</div>
+          <h3 id="sessionTimelineTitle">${esc(t.sessionTimeline)}</h3>
+          <div class="muted" style="margin-top:2px">${esc(t.sessionTimelineHint)}</div>
         </div>
         <span class="pm-summary">${esc(t.processSummary(seats.length, rounds.length, absent, retried))}</span>
       </div>
-      <div class="pm-scroll">
-        <div class="pm-grid" style="grid-template-columns:${cols}">
-          <div class="pm-corner">${esc(t.processSeatColumn)}</div>
-          ${seats.map(seat => `<div class="pm-seat" style="--seat-color:${seatColor(seat.label)}">${seatAvatar(seat.label)}<span class="pm-seat-name" title="${esc(seat.model_id || seat.label)}">${esc(seatName(seat.label))}</span></div>`).join("")}
-          ${rows}
-          <div class="pm-round-label"><strong>${esc(t.processJudge)}</strong></div>
-          ${judgeBtn}
-        </div>
-      </div>
+      <ol class="tl-list">${stages}${judgeItem}</ol>
     </section>`;
   }
 
@@ -2651,7 +2654,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       }
     }
 
-    html += renderProcessMap(s, t, isJudging);
+    html += renderSessionTimeline(s, t, isJudging);
 
     // Show final Borda scores, or live interim Borda scores from the latest completed cross-exam round!
     let borda = (s.verdict && s.verdict.borda_scores) || null;
@@ -2694,7 +2697,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           const voteBadge = st.status ? ` <span class="pill ${statusTone(st.status)}">${esc(t.vote[st.status] || st.status)}</span>` : "";
           const retriedBadge = st.retried ? ` <span class="pill">${esc(t.processRetried)}</span>` : "";
           const verdictClaims = activeSession && activeSession.verdict ? (activeSession.verdict.claims || []) : [];
-          const claimLinks = claimsForStatement(st, verdictClaims).map(({ c, ci }) => {
+          const claimLinks = claimsForStatement(st, verdictClaims, r.number).map(({ c, ci }) => {
             const id = c.id || "C" + (ci + 1);
             return `<button type="button" class="claim-link" data-claim-jump="${ci}"
               aria-label="${esc(t.claimLink + " " + id)}">↳ ${esc(id)}</button>`;

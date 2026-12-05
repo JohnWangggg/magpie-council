@@ -114,6 +114,10 @@ magpie-council session --list
 magpie-council session <session_id> --transcript --round 2
 magpie-council session <session_id> --report
 
+# 打印某场会议的待办结论台账（待定 → 改写 → 采纳）
+magpie-council claims <session_id>
+magpie-council claims <session_id> --json
+
 # 查看或修改默认偏好（~/.config/magpie-council/config.json）
 magpie-council config show
 magpie-council config set mode=deep language=zh
@@ -156,6 +160,7 @@ magpie-council run -m deep --deep-timeout 300 --fast-timeout 120 "审计调度�
 - **取消运行**：面板或 `POST /api/sessions/{id}/cancel` 可中止进行中的会议；会话以失败状态保留取消原因。
 - **降级可见**：裁决记录缺席席位、裁判回退、本地降级汇总，以及裁判是否本身是参会席位（`self_judged`），并单独记录裁判费用。
 - **裁决证据台账**：裁判为每条结论给出采纳 / 改写 / 待人工裁决、建议措辞与逐字引用；面板标记引用是否能在原席位发言中核对，点击可跳回原文；待人工裁决项必须给出具体问题；待定项优先排列，可按决策或未命中引用筛选，宽屏下引用双栏排列。结论锚点带与发言卡上的 ↳ 徽章把结论与支撑它的轮次双向连接。
+- **会议时间线**：轮次纵向展开，每个席位节点显示状态、耗时、重试与关联结论 ID，最后是裁判节点；`magpie-council claims [id] [--json]` 可把同一份台账交给人工处理。
 - **偏见控制**：不同读取者看到的发言顺序不同且确定；优先使用独立裁判，席位模型只作兜底；裁判提示词要求按证据质量而非篇幅评分。
 - **缓存感知成本**：供应商返回缓存命中时，按缓存价格折算费用。
 

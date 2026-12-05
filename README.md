@@ -119,6 +119,10 @@ magpie-council session --list
 magpie-council session <session_id> --transcript --round 2
 magpie-council session <session_id> --report
 
+# Print the operator claim ledger for a session (hold → revise → approve)
+magpie-council claims <session_id>
+magpie-council claims <session_id> --json
+
 # Manage persistent defaults (~/.config/magpie-council/config.json)
 magpie-council config show
 magpie-council config set mode=deep language=zh
@@ -168,6 +172,7 @@ are redacted before they reach the session log.
   supplies proposed wording plus verbatim quotes. The dashboard flags whether each quote can be
   matched in the named seat's statement and jumps back to it; needs-decision items carry the
   operator question. Hold items sort first; filter by decision or unmatched quotes, and quotes lay out in two columns on wide screens. An anchor rail and ↳ badges on source statements link each claim back to the turn that supports it.
+- **Session timeline**: rounds run vertically, each with seat nodes showing status, duration, retries, and their supporting claim IDs, followed by the judge node. `magpie-council claims [id] [--json]` prints the same ledger for operator handoff.
 - **Bias controls**: each viewer sees statements in a distinct deterministic order; an independent
   judge is preferred over seat models; the judge prompt asks for evidence quality, not verbosity.
 - **Cache-aware cost**: prompt-cache discounts are applied when the provider reports cache reads.

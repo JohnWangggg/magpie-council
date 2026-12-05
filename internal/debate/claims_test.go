@@ -63,6 +63,50 @@ func TestVerifyClaimEvidenceMatchesSeatTranscript(t *testing.T) {
 	}
 }
 
+func TestVerifyClaimEvidenceAnchorsEarliestRound(t *testing.T) {
+	s := &Session{
+		Rounds: []RoundRecord{
+			{
+				Number: 1,
+				Phase:  PhaseBlindOpening,
+				Statements: []Statement{
+					{SeatLabel: "Participant A", CorePosition: "采用 SQLite 作为本地存储。"},
+				},
+			},
+			{
+				Number: 2,
+				Phase:  PhaseCrossExamination,
+				Statements: []Statement{
+					{SeatLabel: "Participant A", Critique: "采用 SQLite 仍是最稳妥的选择。", Revision: "补充备份策略。"},
+					{SeatLabel: "Participant B", Absent: true},
+				},
+			},
+		},
+	}
+	claims := []ClaimVerdict{{
+		ID:       "C1",
+		Claim:    "先采用 SQLite",
+		Decision: ClaimApprove,
+		Evidence: []ClaimEvidence{
+			{SeatLabel: "Participant A", Quote: "补充备份策略。"},
+			{SeatLabel: "Participant A", Quote: "采用 SQLite"},
+			{SeatLabel: "Participant A", Quote: "补充备份细节。"},
+			{SeatLabel: "Participant A", Quote: "备份"},
+			{SeatLabel: "Participant C", Quote: "补充备份策略。"},
+		},
+	}}
+	verifyClaimEvidence(s, claims)
+
+	wantVerified := []bool{true, true, false, false, false}
+	wantRound := []int{2, 1, 0, 0, 0}
+	for i, ev := range claims[0].Evidence {
+		if ev.Verified != wantVerified[i] || ev.Round != wantRound[i] {
+			t.Fatalf("evidence %d (%q): got verified=%v round=%d, want verified=%v round=%d",
+				i, ev.Quote, ev.Verified, ev.Round, wantVerified[i], wantRound[i])
+		}
+	}
+}
+
 func TestCleanClaimsNormalizesAndLimits(t *testing.T) {
 	in := []ClaimVerdict{
 		{Claim: "  采纳方案  ", Decision: "采纳", OperatorQuestion: "should be dropped"},

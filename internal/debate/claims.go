@@ -69,24 +69,45 @@ func normalizeClaimDecision(raw string) ClaimDecision {
 }
 
 // verifyClaimEvidence marks quotes that literally occur in the named seat's
-// transcript. Whitespace is normalized; wording and punctuation must match.
+// transcript and records the earliest round carrying the quote. Whitespace is
+// normalized; wording and punctuation must match.
 func verifyClaimEvidence(s *Session, claims []ClaimVerdict) {
 	if s == nil || len(claims) == 0 {
 		return
 	}
 	corpus := seatCorpus(s)
+	rounds := seatRoundTexts(s)
 	for ci := range claims {
 		for ei := range claims[ci].Evidence {
 			e := &claims[ci].Evidence[ei]
-			text, ok := corpus[strings.ToLower(strings.TrimSpace(e.SeatLabel))]
+			e.Round = 0
+			key := strings.ToLower(strings.TrimSpace(e.SeatLabel))
+			text, ok := corpus[key]
 			if !ok {
 				e.Verified = false
 				continue
 			}
 			quote := normalizeEvidenceText(e.Quote)
 			e.Verified = len([]rune(quote)) >= 4 && strings.Contains(normalizeEvidenceText(text), quote)
+			if !e.Verified {
+				continue
+			}
+			for _, rt := range rounds[key] {
+				if rt.round <= 0 || !strings.Contains(rt.text, quote) {
+					continue
+				}
+				if e.Round == 0 || rt.round < e.Round {
+					e.Round = rt.round
+				}
+			}
 		}
 	}
+}
+
+// seatRoundText describes one statement's normalized text within its round.
+type seatRoundText struct {
+	round int
+	text  string
 }
 
 func seatCorpus(s *Session) map[string]string {
@@ -105,12 +126,7 @@ func seatCorpus(s *Session) map[string]string {
 				b = &strings.Builder{}
 				bySeat[key] = b
 			}
-			for _, part := range []string{st.CorePosition, strings.Join(st.KeyRisks, " "), strings.Join(st.Assumptions, " "), st.Critique, st.Revision, st.RawContent} {
-				if part = strings.TrimSpace(part); part != "" {
-					b.WriteString(part)
-					b.WriteString("\n")
-				}
-			}
+			b.WriteString(statementText(st))
 		}
 	}
 	out := make(map[string]string, len(bySeat))
@@ -118,6 +134,44 @@ func seatCorpus(s *Session) map[string]string {
 		out[k] = b.String()
 	}
 	return out
+}
+
+// seatRoundTexts indexes each seat's present statements by round.
+func seatRoundTexts(s *Session) map[string][]seatRoundText {
+	out := make(map[string][]seatRoundText)
+	for _, r := range s.Rounds {
+		round := r.Number
+		for _, st := range r.Statements {
+			if st.Absent {
+				continue
+			}
+			key := strings.ToLower(strings.TrimSpace(st.SeatLabel))
+			if key == "" {
+				continue
+			}
+			text := normalizeEvidenceText(statementText(st))
+			if text == "" {
+				continue
+			}
+			number := round
+			if number == 0 {
+				number = st.Round
+			}
+			out[key] = append(out[key], seatRoundText{round: number, text: text})
+		}
+	}
+	return out
+}
+
+func statementText(st Statement) string {
+	var b strings.Builder
+	for _, part := range []string{st.CorePosition, strings.Join(st.KeyRisks, " "), strings.Join(st.Assumptions, " "), st.Critique, st.Revision, st.RawContent} {
+		if part = strings.TrimSpace(part); part != "" {
+			b.WriteString(part)
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
 }
 
 func normalizeEvidenceText(s string) string {
