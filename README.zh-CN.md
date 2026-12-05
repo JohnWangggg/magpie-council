@@ -156,6 +156,9 @@ magpie-council mcp-config --npx
 magpie-council export <session_id>
 magpie-council export <session_id> --out docs/adr/0001-storage.md
 
+# 对比两次运行：新增/删除/决策变化的主张、共识与建议
+magpie-council diff <old_session_id> <new_session_id>
+
 # 查看或修改默认偏好（~/.config/magpie-council/config.json）
 magpie-council config show
 magpie-council config set mode=deep language=zh

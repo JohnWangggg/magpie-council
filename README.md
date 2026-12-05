@@ -161,6 +161,9 @@ magpie-council mcp-config --npx
 magpie-council export <session_id>
 magpie-council export <session_id> --out docs/adr/0001-storage.md
 
+# Compare two runs: added/removed/changed claims, consensus, recommendations
+magpie-council diff <old_session_id> <new_session_id>
+
 # Manage persistent defaults (~/.config/magpie-council/config.json)
 magpie-council config show
 magpie-council config set mode=deep language=zh
