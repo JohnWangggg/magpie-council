@@ -1,6 +1,9 @@
 package debate
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func claimsTestSession() *Session {
 	return &Session{
@@ -195,5 +198,66 @@ func TestEffectiveClaimDecisionPrefersOperator(t *testing.T) {
 			t.Errorf("EffectiveClaimDecision(judge=%q operator=%q) = %q, want %q",
 				tc.claim.Decision, tc.claim.OperatorDecision, got, tc.want)
 		}
+	}
+}
+
+func TestVerdictSummaryIncludesClaimsLedger(t *testing.T) {
+	s := claimsTestSession()
+	s.Verdict = &Verdict{
+		Summary: "summary",
+		Claims: []ClaimVerdict{
+			{ID: "C1", Claim: "采用 SQLite", Decision: ClaimHold},
+			{
+				Claim:            "预留迁移接口",
+				Decision:         ClaimApprove,
+				OperatorDecision: ClaimRevise,
+				OperatorNote:     "需补回滚方案",
+				Evidence:         []ClaimEvidence{{SeatLabel: "Participant A", Quote: "先 SQLite，预留迁移接口。", Verified: true, Round: 2}},
+				OperatorQuestion: "ignored once decided",
+			},
+		},
+	}
+	zh := FormatVerdictSummaryLocalized(s, "zh")
+	zhChecks := []string{
+		"### 裁决证据台账 (待定 1 · 改写 1 · 采纳 0)",
+		"- **C1 · 待定** — 采用 SQLite",
+		"- **C2 · 改写（人工）** — 预留迁移接口",
+		"裁判建议：采纳",
+		"人工备注：需补回滚方案",
+		"[ok] Participant A r2: 先 SQLite，预留迁移接口。",
+	}
+	for _, want := range zhChecks {
+		if !strings.Contains(zh, want) {
+			t.Errorf("zh summary missing %q:\n%s", want, zh)
+		}
+	}
+	if strings.Index(zh, "**C1 · 待定**") > strings.Index(zh, "**C2 · 改写") {
+		t.Errorf("claims are not ordered hold → revise:\n%s", zh)
+	}
+	if strings.Contains(zh, "需人工确认：ignored once decided") {
+		t.Errorf("decided claim should not show an operator question:\n%s", zh)
+	}
+
+	en := FormatVerdictSummaryLocalized(s, "en")
+	enChecks := []string{
+		"### Decision Evidence Ledger (hold 1 · revise 1 · adopt 0)",
+		"- **C1 · hold** — 采用 SQLite",
+		"- **C2 · revise (operator)** — 预留迁移接口",
+		"Judge recommendation: adopt",
+		"Operator note: 需补回滚方案",
+	}
+	for _, want := range enChecks {
+		if !strings.Contains(en, want) {
+			t.Errorf("en summary missing %q:\n%s", want, en)
+		}
+	}
+}
+
+func TestVerdictSummaryWithoutClaimsUnchanged(t *testing.T) {
+	s := claimsTestSession()
+	s.Verdict = &Verdict{Summary: "no ledger"}
+	out := FormatVerdictSummaryLocalized(s, "zh")
+	if strings.Contains(out, "裁决证据台账") {
+		t.Fatalf("summary should omit an empty ledger:\n%s", out)
 	}
 }

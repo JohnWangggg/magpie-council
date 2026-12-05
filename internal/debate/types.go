@@ -568,6 +568,8 @@ func FormatVerdictSummaryLocalized(s *Session, lang string) string {
 		}
 	}
 
+	sb.WriteString(formatClaimsLedgerMarkdown(s.Verdict.Claims, lang))
+
 	return sb.String()
 }
 

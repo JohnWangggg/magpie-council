@@ -1,6 +1,8 @@
 package debate
 
 import (
+	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -89,6 +91,41 @@ func EffectiveClaimDecision(c ClaimVerdict) ClaimDecision {
 	default:
 		return ClaimHold
 	}
+}
+
+func claimDecisionRank(d ClaimDecision) int {
+	switch d {
+	case ClaimApprove:
+		return 2
+	case ClaimRevise:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// ClaimDisplayOrder returns claim indices in hold → revise → approve order,
+// stable within a decision. Ordering uses the effective decision so operator
+// overrides move a claim exactly as they do in the dashboard and CLI.
+func ClaimDisplayOrder(claims []ClaimVerdict) []int {
+	order := make([]int, len(claims))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		return claimDecisionRank(EffectiveClaimDecision(claims[order[a]])) <
+			claimDecisionRank(EffectiveClaimDecision(claims[order[b]]))
+	})
+	return order
+}
+
+// ClaimDisplayID returns the stored ID or the 1-based positional fallback (C1,
+// C2, …) shared by the CLI, dashboard, and Markdown transcript.
+func ClaimDisplayID(c ClaimVerdict, index int) string {
+	if id := strings.TrimSpace(c.ID); id != "" {
+		return id
+	}
+	return "C" + strconv.Itoa(index+1)
 }
 
 // verifyClaimEvidence marks quotes that literally occur in the named seat's
@@ -199,4 +236,105 @@ func statementText(st Statement) string {
 
 func normalizeEvidenceText(s string) string {
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// formatClaimsLedgerMarkdown renders the verdict's decision ledger for the
+// Markdown transcript. Ordering, IDs, and evidence flags match the CLI so an
+// offline transcript and `magpie-council claims` agree line for line.
+func formatClaimsLedgerMarkdown(claims []ClaimVerdict, lang string) string {
+	if len(claims) == 0 {
+		return ""
+	}
+	en := strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "en")
+	decisionLabel := func(d ClaimDecision) string {
+		switch d {
+		case ClaimApprove:
+			if en {
+				return "adopt"
+			}
+			return "采纳"
+		case ClaimRevise:
+			if en {
+				return "revise"
+			}
+			return "改写"
+		default:
+			if en {
+				return "hold"
+			}
+			return "待定"
+		}
+	}
+	text := func(zh, engl string) string {
+		if en {
+			return engl
+		}
+		return zh
+	}
+	colon := "："
+	if en {
+		colon = ": "
+	}
+
+	counts := map[ClaimDecision]int{}
+	for _, c := range claims {
+		counts[EffectiveClaimDecision(c)]++
+	}
+	countLine := fmt.Sprintf("%s %d · %s %d · %s %d",
+		decisionLabel(ClaimHold), counts[ClaimHold],
+		decisionLabel(ClaimRevise), counts[ClaimRevise],
+		decisionLabel(ClaimApprove), counts[ClaimApprove])
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n### %s (%s)\n", text("裁决证据台账", "Decision Evidence Ledger"), countLine)
+	for _, idx := range ClaimDisplayOrder(claims) {
+		c := claims[idx]
+		effective := EffectiveClaimDecision(c)
+		_, hasOperator := ParseClaimDecision(string(c.OperatorDecision))
+		marker := ""
+		if hasOperator {
+			if en {
+				marker = " (operator)"
+			} else {
+				marker = "（人工）"
+			}
+		}
+		fmt.Fprintf(&b, "\n- **%s · %s%s** — %s\n",
+			ClaimDisplayID(c, idx), decisionLabel(effective), marker, strings.TrimSpace(c.Claim))
+		if hasOperator {
+			judge := c.Decision
+			if _, ok := ParseClaimDecision(string(judge)); !ok {
+				judge = ClaimHold
+			}
+			fmt.Fprintf(&b, "  - %s%s%s\n", text("裁判建议", "Judge recommendation"), colon, decisionLabel(judge))
+			if note := strings.TrimSpace(c.OperatorNote); note != "" {
+				fmt.Fprintf(&b, "  - %s%s%s\n", text("人工备注", "Operator note"), colon, note)
+			}
+		}
+		if proposed := strings.TrimSpace(c.ProposedCopy); proposed != "" {
+			fmt.Fprintf(&b, "  - %s%s%s\n", text("建议措辞", "Proposed wording"), colon, proposed)
+		}
+		if effective == ClaimHold {
+			question := strings.TrimSpace(c.OperatorQuestion)
+			if question == "" {
+				question = text("裁判未给出具体问题", "none")
+			}
+			fmt.Fprintf(&b, "  - %s%s%s\n", text("需人工确认", "Operator question"), colon, question)
+		}
+		if len(c.Evidence) > 0 {
+			fmt.Fprintf(&b, "  - %s%s\n", text("证据", "Evidence"), colon)
+			for _, e := range c.Evidence {
+				status := "MISS"
+				if e.Verified {
+					status = "ok"
+				}
+				round := "?"
+				if e.Round > 0 {
+					round = strconv.Itoa(e.Round)
+				}
+				fmt.Fprintf(&b, "    - [%s] %s r%s: %s\n", status, strings.TrimSpace(e.SeatLabel), round, strings.TrimSpace(e.Quote))
+			}
+		}
+	}
+	return b.String()
 }

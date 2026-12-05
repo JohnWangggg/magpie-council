@@ -48,6 +48,33 @@
   .rec-list li { display: flex; align-items: flex-start; gap: 10px; margin: 0; }
   .rec-num { min-width: 22px; height: 20px; border-radius: 6px; flex: none; margin-top: 2px; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); }
   .seat-badge { width: 22px; height: 22px; border-radius: 7px; flex: none; display: inline-grid; place-items: center; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--seat-color, var(--accent)) 16%, transparent); color: var(--seat-color, var(--accent)); border: 1px solid color-mix(in srgb, var(--seat-color, var(--accent)) 32%, transparent); }
+  .ledger { margin-top: 20px; border-top: 1px dashed var(--line); padding-top: 14px; display: grid; gap: 10px; }
+  .ledger-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .ledger-head h3 { margin: 0; }
+  .ledger-counts { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .claim-card { border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: 10px; padding: 11px 13px; background: var(--subtle); }
+  .claim-card.approve { border-left-color: var(--ok); }
+  .claim-card.revise { border-left-color: var(--warn); }
+  .claim-card.hold { border-left-color: var(--danger); }
+  .claim-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .claim-id { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+  .claim-pill { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
+  .claim-pill.approve { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 34%, var(--line)); }
+  .claim-pill.revise { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 34%, var(--line)); }
+  .claim-pill.hold { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 34%, var(--line)); }
+  .claim-operator { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 999px; padding: 1px 6px; }
+  .claim-text { margin: 5px 0 6px; font-weight: 600; }
+  .claim-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .claim-evidence { display: grid; gap: 5px; margin-top: 7px; }
+  @media (min-width: 820px) { .claim-evidence { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .evidence-row { display: grid; grid-template-columns: auto 1fr auto; gap: 7px; align-items: start; font-size: 11.5px; border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; background: var(--card); }
+  .evidence-row .ev-seat { color: var(--muted); white-space: nowrap; }
+  .evidence-row .ev-quote { border-left: 2px solid var(--line-strong); padding-left: 7px; line-height: 1.5; }
+  .evidence-row .ev-flag { white-space: nowrap; font-size: 10px; }
+  .evidence-row.ok .ev-flag { color: var(--ok); }
+  .evidence-row.miss { border-style: dashed; }
+  .evidence-row.miss .ev-flag { color: var(--warn); }
+  @media (max-width: 620px) { .evidence-row { grid-template-columns: 1fr auto; } .evidence-row .ev-seat { grid-column: 1/-1; } }
   .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
   .three-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(275px, 1fr)); gap: 12px; }
   .procon { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
@@ -181,6 +208,19 @@ const SESSION_DATA = {{.SessionJSON}};
       pro: "正方论据",
       con: "反方论据",
       recommendations: "推荐行动项",
+      ledger: "裁决证据台账",
+      ledgerCounts: (h, r, a) => `待定 ${h} · 改写 ${r} · 采纳 ${a}`,
+      claimDecision: { approve: "采纳", revise: "改写", hold: "待定" },
+      claimOperator: "人工",
+      claimJudge: "裁判建议",
+      claimNote: "人工备注",
+      claimProposed: "建议措辞",
+      claimEvidence: "证据",
+      claimQuestion: "需人工确认",
+      claimNoQuestion: "裁判未给出具体问题",
+      claimVerified: "逐字命中",
+      claimUnverified: "未命中",
+      claimEvidenceCount: (n) => `${n} 条证据`,
       borda: "匿名同行评分",
       roster: "参会席位",
       timeline: "逐轮交锋记录",
@@ -258,6 +298,19 @@ const SESSION_DATA = {{.SessionJSON}};
       pro: "Arguments For",
       con: "Arguments Against",
       recommendations: "Actionable Recommendations",
+      ledger: "Decision Evidence Ledger",
+      ledgerCounts: (h, r, a) => `hold ${h} · revise ${r} · adopt ${a}`,
+      claimDecision: { approve: "Adopt", revise: "Revise", hold: "Hold" },
+      claimOperator: "operator",
+      claimJudge: "Judge recommendation",
+      claimNote: "Operator note",
+      claimProposed: "Proposed wording",
+      claimEvidence: "Evidence",
+      claimQuestion: "Operator question",
+      claimNoQuestion: "The judge stated no concrete question",
+      claimVerified: "Verbatim match",
+      claimUnverified: "Not found verbatim",
+      claimEvidenceCount: (n) => `${n} evidence item${n === 1 ? "" : "s"}`,
       borda: "Anonymous Peer Ranking (Borda)",
       roster: "Council Roster",
       timeline: "Round-by-Round Timeline",
@@ -329,6 +382,48 @@ const SESSION_DATA = {{.SessionJSON}};
     const s = SESSION_DATA;
     const seatName = (lbl) => String(lbl || "").replace(/^Participant\s+/i, t.seatPrefix);
     const personaName = (p, fb) => t.persona[p] || (lang === "zh" ? (fb || p) : p);
+    const claimEffective = (c) => {
+      const known = ["approve", "revise", "hold"];
+      if (c && known.includes(c.operator_decision)) return c.operator_decision;
+      return c && known.includes(c.decision) ? c.decision : "hold";
+    };
+    const renderClaims = (v) => {
+      const claims = v.claims || [];
+      if (!claims.length) return "";
+      const counts = { approve: 0, revise: 0, hold: 0 };
+      claims.forEach(c => counts[claimEffective(c)]++);
+      const rank = { hold: 0, revise: 1, approve: 2 };
+      const ordered = claims.map((c, i) => ({ c, i, dec: claimEffective(c) }))
+        .sort((a, b) => rank[a.dec] - rank[b.dec] || a.i - b.i);
+      const cards = ordered.map(({ c, i, dec }) => {
+        const opSet = ["approve", "revise", "hold"].includes(c.operator_decision);
+        const judge = ["approve", "revise", "hold"].includes(c.decision) ? c.decision : "hold";
+        const ev = (c.evidence || []).map(e => `
+          <div class="evidence-row ${e.verified ? "ok" : "miss"}">
+            <span class="ev-seat">${esc(seatName(e.seat_label))}</span>
+            <span class="ev-quote">${esc(e.quote)}</span>
+            <span class="ev-flag">${e.verified ? "✓ " + esc(t.claimVerified) + (e.round ? " · r" + e.round : "") : "? " + esc(t.claimUnverified)}</span>
+          </div>`).join("");
+        return `<div class="claim-card ${dec}">
+          <div class="claim-top">
+            <span class="claim-id">${esc(c.id || "C" + (i + 1))}</span>
+            <span class="claim-pill ${dec}">${esc(t.claimDecision[dec])}</span>
+            ${opSet ? `<span class="claim-operator">${esc(t.claimOperator)}</span>` : ""}
+            ${opSet && judge !== dec ? `<span class="muted" style="font-size:11px">${esc(t.claimJudge)}${esc(t.colon)}${esc(t.claimDecision[judge])}</span>` : ""}
+            <span class="muted" style="font-size:11px">${esc(t.claimEvidenceCount((c.evidence || []).length))}</span>
+          </div>
+          <div class="claim-text">${esc(c.claim)}</div>
+          ${c.operator_note ? `<div class="claim-meta">${esc(t.claimNote)}${esc(t.colon)}${esc(c.operator_note)}</div>` : ""}
+          ${dec === "hold" ? `<div class="claim-meta">${esc(t.claimQuestion)}${esc(t.colon)}${esc(c.operator_question || t.claimNoQuestion)}</div>` : ""}
+          ${c.proposed_copy ? `<div class="claim-meta">${esc(t.claimProposed)}${esc(t.colon)}${esc(c.proposed_copy)}</div>` : ""}
+          ${ev ? `<div class="claim-evidence">${ev}</div>` : ""}
+        </div>`;
+      }).join("");
+      return `<div class="ledger">
+        <div class="ledger-head"><h3>${esc(t.ledger)}</h3><span class="ledger-counts">${esc(t.ledgerCounts(counts.hold, counts.revise, counts.approve))}</span></div>
+        ${cards}
+      </div>`;
+    };
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
     document.getElementById("brandLabel").textContent = t.brand;
     document.getElementById("shareBtn").textContent = t.shareBtn;
@@ -374,6 +469,7 @@ const SESSION_DATA = {{.SessionJSON}};
       if (v.recommendations && v.recommendations.length) {
         html += `<h3 style="margin-top:16px">${esc(t.recommendations)}</h3><ol class="rec-list">${v.recommendations.map((r, i) => `<li><span class="rec-num">${String(i + 1).padStart(2, "0")}</span><span>${esc(r)}</span></li>`).join("")}</ol>`;
       }
+      html += renderClaims(v);
       html += `</section>`;
 
       if (v.disagreements && v.disagreements.length) {

@@ -209,6 +209,21 @@ func TestFSStoreSetClaimDecision(t *testing.T) {
 		t.Fatal("session UpdatedAt was not refreshed")
 	}
 
+	// The transcript is re-rendered on save and must carry the operator decision.
+	md, err := st.ReadTranscript(sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"裁决证据台账",
+		"**C2 · 采纳（人工）**",
+		"人工备注：verified by hand",
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("transcript missing %q:\n%s", want, md)
+		}
+	}
+
 	// Explicit IDs resolve before positional aliases, even when case differs.
 	revised, err := st.SetClaimDecision(sess.ID, "a1", debate.ClaimRevise, nil)
 	if err != nil {
