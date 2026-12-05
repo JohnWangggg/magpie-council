@@ -372,6 +372,10 @@
   .claim-judge-note { font-size:10.5px; color:var(--muted); }
   .claim-note { margin:6px 0; padding:7px 9px; border-radius:7px; background:var(--card); border:1px solid var(--line); font-size:12px; }
   .claim-note strong { display:block; font-size:10.5px; color:var(--muted); margin-bottom:2px; }
+  .claim-note-edit { margin:6px 0; }
+  .claim-note-edit input { width:100%; box-sizing:border-box; padding:7px 9px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--fg); font-family:inherit; font-size:12px; }
+  .claim-note-edit input:focus { outline:none; border-color:var(--accent); }
+  .claim-note-edit input::placeholder { color:var(--muted); }
   .claim-text { margin:5px 0 7px; font-weight:600; }
   .claim-copy { font-size:12px; margin:6px 0; padding:7px 9px; border-radius:7px; background:var(--card); border:1px dashed var(--line-strong); }
   .claim-copy-label { display:block; font-size:10.5px; color:var(--muted); margin-bottom:2px; }
@@ -727,6 +731,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimOperator: "人工",
       claimJudge: "裁判建议",
       claimOperatorNote: "人工备注",
+      claimNotePlaceholder: "给这条结论写备注（失焦即保存，写入台账）",
+      claimNoteSaved: "备注已保存",
+      claimNoteFailed: "备注保存失败",
       claimResolveLabel: "人工裁决",
       claimResolved: (d) => `已记录人工裁决：${d}`,
       claimResolveFailed: "人工裁决保存失败",
@@ -773,6 +780,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       copyVerdict: "复制裁决",
       shareImage: "分享长图",
       openReport: "独立战报",
+      exportAdr: "导出 ADR",
+      adrExportFailed: "ADR 导出失败",
       stepRound: (n) => `第 ${n} 轮`,
       stepJudge: "裁判",
       filterAll: (n) => `全部 (${n})`,
@@ -944,6 +953,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimOperator: "operator",
       claimJudge: "Judge recommendation",
       claimOperatorNote: "Operator note",
+      claimNotePlaceholder: "Add an operator note (saved on blur, written to the ledger)",
+      claimNoteSaved: "Note saved",
+      claimNoteFailed: "Failed to save note",
       claimResolveLabel: "Operator decision",
       claimResolved: (d) => `Operator decision recorded: ${d}`,
       claimResolveFailed: "Could not save the operator decision",
@@ -990,6 +1002,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       copyVerdict: "Copy Verdict",
       shareImage: "Share Image",
       openReport: "HTML Report",
+      exportAdr: "Export ADR",
+      adrExportFailed: "Failed to export ADR",
       stepRound: (n) => `R${n}`,
       stepJudge: "Judge",
       filterAll: (n) => `All (${n})`,
@@ -1970,11 +1984,14 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const group = btn.closest(".claim-actions");
     if (group) group.querySelectorAll("button").forEach(b => { b.disabled = true; });
     try {
+      const card = btn.closest(".claim-card");
+      const noteInput = card ? card.querySelector("[data-claim-note]") : null;
+      const payload = noteInput ? { decision, note: noteInput.value.trim() } : { decision };
       const data = await apiFetch("./api/sessions/" + encodeURIComponent(activeSession.id) +
         "/claims/" + encodeURIComponent(claim.id || "C" + (idx + 1)), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify(payload),
       });
       activeSession = data.session || data;
       lastRenderSig = "";
@@ -1984,6 +2001,36 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     } catch (err) {
       if (group) group.querySelectorAll("button").forEach(b => { b.disabled = false; });
       announce(T().claimResolveFailed);
+      console.warn(T().actionFailed, err);
+    }
+  });
+
+  document.addEventListener("change", async (e) => {
+    const input = e.target.closest("[data-claim-note]");
+    if (!input || !activeSession || !activeSession.verdict) return;
+    const idx = Number(input.dataset.claimNote);
+    const claims = activeSession.verdict.claims || [];
+    const claim = claims[idx];
+    if (!claim) return;
+    const note = input.value.trim();
+    if (note === (claim.operator_note || "")) return;
+    input.disabled = true;
+    try {
+      const data = await apiFetch("./api/sessions/" + encodeURIComponent(activeSession.id) +
+        "/claims/" + encodeURIComponent(claim.id || "C" + (idx + 1)) + "/note", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
+      });
+      activeSession = data.session || data;
+      // Keep the focused input alive: re-rendering here would steal the click
+      // that just blurred the field (e.g. the operator clicking Adopt next).
+      claim.operator_note = note;
+      announce(T().claimNoteSaved);
+    } catch (err) {
+      input.disabled = false;
+      input.value = claim.operator_note || "";
+      announce(T().claimNoteFailed);
       console.warn(T().actionFailed, err);
     }
   });
@@ -2367,8 +2414,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
             data-claim-resolve="${k}" data-claim-idx="${ci}" aria-pressed="${dec === k}">${esc(t.claimDecision[k])}</button>`).join("")}
           ${operatorSet && judgeDec !== dec ? `<span class="claim-judge-note">${esc(t.claimJudge)}: ${esc(t.claimDecision[judgeDec])}</span>` : ""}
         </div>` : "";
-      const note = c.operator_note ? `
-        <div class="claim-note"><strong>${esc(t.claimOperatorNote)}</strong>${esc(c.operator_note)}</div>` : "";
+      const note = editable ? `
+        <div class="claim-note-edit">
+          <input type="text" maxlength="300" data-claim-note="${ci}" value="${esc(c.operator_note || "")}"
+            placeholder="${esc(t.claimNotePlaceholder)}" aria-label="${esc(t.claimNotePlaceholder)}">
+        </div>` : (c.operator_note ? `
+        <div class="claim-note"><strong>${esc(t.claimOperatorNote)}</strong>${esc(c.operator_note)}</div>` : "");
       return `<div class="claim-card ${dec}" data-claim-idx="${ci}">
         <div class="claim-top">
           <span class="claim-id">${esc(c.id || "C" + (ci + 1))}</span>
@@ -2639,6 +2690,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         <div style="display:flex;gap:6px;flex:none;flex-wrap:wrap">
           ${isLiveRunning ? `<button class="btn" id="cancelRunBtn" type="button">${esc(t.cancelRun)}</button>` : ""}
           <button class="btn" id="shareImageBtn" type="button">${esc(t.shareImage)}</button>
+          ${s.verdict ? `<button class="btn" id="exportAdrBtn" type="button">${esc(t.exportAdr)}</button>` : ""}
           ${s.verdict ? `<button class="btn" id="copyVerdictBtn" type="button">${esc(t.copyVerdict)}</button>` : ""}
           ${canContinue ? `<button class="btn ${isResuming ? "primary" : ""}" id="toggleFuBtn" type="button">${esc(isResuming ? t.resumeBtn : t.followUpBtn)}</button>` : ""}
           <a class="btn" href="./api/sessions/${encodeURIComponent(s.id)}/report?token=${encodeURIComponent(TOKEN)}" target="_blank">${esc(t.openReport)}</a>
@@ -2944,6 +2996,35 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         }
       };
     }
+    const exportAdrBtn = document.getElementById("exportAdrBtn");
+    if (exportAdrBtn) {
+      exportAdrBtn.onclick = async () => {
+        if (!activeSession) return;
+        exportAdrBtn.disabled = true;
+        try {
+          const res = await fetch("./api/sessions/" + encodeURIComponent(activeSession.id) +
+            "/adr?lang=" + encodeURIComponent(lang), {
+            headers: TOKEN ? { "X-Council-Token": TOKEN } : {},
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "adr-" + activeSession.id + ".md";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        } catch (err) {
+          announce(T().adrExportFailed);
+          console.warn(T().actionFailed, err);
+        } finally {
+          exportAdrBtn.disabled = false;
+        }
+      };
+    }
+
     const copyVerdictBtn = document.getElementById("copyVerdictBtn");
     if (copyVerdictBtn) {
       copyVerdictBtn.onclick = async () => {

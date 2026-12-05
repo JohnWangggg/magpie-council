@@ -375,9 +375,9 @@ func formatClaimsLedgerMarkdown(claims []ClaimVerdict, lang string) string {
 				judge = ClaimHold
 			}
 			fmt.Fprintf(&b, "  - %s%s%s\n", text("裁判建议", "Judge recommendation"), colon, decisionLabel(judge))
-			if note := strings.TrimSpace(c.OperatorNote); note != "" {
-				fmt.Fprintf(&b, "  - %s%s%s\n", text("人工备注", "Operator note"), colon, note)
-			}
+		}
+		if note := strings.TrimSpace(c.OperatorNote); note != "" {
+			fmt.Fprintf(&b, "  - %s%s%s\n", text("人工备注", "Operator note"), colon, note)
 		}
 		if proposed := strings.TrimSpace(c.ProposedCopy); proposed != "" {
 			fmt.Fprintf(&b, "  - %s%s%s\n", text("建议措辞", "Proposed wording"), colon, proposed)

@@ -312,12 +312,62 @@ func (s *FSStore) SetClaimDecision(sessionID, claimRef string, decision debate.C
 		claim.OperatorDecision = decision
 		if note != nil {
 			claim.OperatorNote = *note
+			if *note == "" {
+				claim.OperatorNoteAt = nil
+			} else {
+				claim.OperatorNoteAt = &now
+			}
 		}
 		claim.OperatorDecidedAt = &now
 	} else {
 		claim.OperatorDecision = ""
 		claim.OperatorNote = ""
+		claim.OperatorNoteAt = nil
 		claim.OperatorDecidedAt = nil
+	}
+	sess.UpdatedAt = now
+	if _, err := s.Save(sess); err != nil {
+		return nil, err
+	}
+	return sess, nil
+}
+
+// SetClaimNote updates only the human note on a claim, preserving the judge's
+// decision and any existing operator override. A nil note clears the note.
+func (s *FSStore) SetClaimNote(sessionID, claimRef string, note *string) (*debate.Session, error) {
+	if err := validateSessionID(sessionID); err != nil {
+		return nil, err
+	}
+	if s.IsSessionLocked(sessionID) {
+		return nil, ErrSessionLocked
+	}
+	var normalized *string
+	if note != nil {
+		trimmed := strings.Join(strings.Fields(*note), " ")
+		if len([]rune(trimmed)) > 300 {
+			return nil, fmt.Errorf("claim note must be at most 300 characters")
+		}
+		normalized = &trimmed
+	}
+	sess, err := s.Load(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if sess.Verdict == nil || len(sess.Verdict.Claims) == 0 {
+		return nil, fmt.Errorf("session %q: %w", sessionID, ErrClaimNotFound)
+	}
+	idx, ok := findClaim(sess.Verdict.Claims, claimRef)
+	if !ok {
+		return nil, fmt.Errorf("session %q claim %q: %w", sessionID, claimRef, ErrClaimNotFound)
+	}
+	now := time.Now().UTC()
+	claim := &sess.Verdict.Claims[idx]
+	if normalized == nil || *normalized == "" {
+		claim.OperatorNote = ""
+		claim.OperatorNoteAt = nil
+	} else {
+		claim.OperatorNote = *normalized
+		claim.OperatorNoteAt = &now
 	}
 	sess.UpdatedAt = now
 	if _, err := s.Save(sess); err != nil {

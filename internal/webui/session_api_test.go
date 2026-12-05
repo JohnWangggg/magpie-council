@@ -203,3 +203,62 @@ func TestClaimDecisionAPI(t *testing.T) {
 		t.Fatalf("unauthenticated status = %d, want 403", unauth.Code)
 	}
 }
+
+func TestSessionADRDownload(t *testing.T) {
+	gw := &stubGateway{}
+	srv, h := newTestServer(t, gw, 5*time.Second)
+	id := startDebate(t, h, srv)
+	srv.wg.Wait()
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/"+id+"/adr?lang=en", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ADR: %d %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/markdown") {
+		t.Fatalf("content type = %q", ct)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"# ADR:", "## Claims and evidence", "**Session**"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("ADR missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestSessionClaimNoteOnly(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	sess := &debate.Session{
+		ID:        "claim-note-session",
+		Status:    debate.SessionCompleted,
+		Topic:     "claim note api",
+		Provider:  "auto",
+		Mode:      "fast",
+		MaxRounds: 1,
+		Verdict: &debate.Verdict{Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "adopt the ledger", Decision: debate.ClaimHold,
+				OperatorDecision: debate.ClaimApprove},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/claim-note-session/claims/C1/note",
+		bytes.NewBufferString(`{"note":"  reviewed   by ops  "}`), srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("claim note: %d %s", rec.Code, rec.Body.String())
+	}
+	loaded, err := srv.store.Load("claim-note-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := loaded.Verdict.Claims[0]
+	if claim.OperatorNote != "reviewed by ops" || claim.OperatorNoteAt == nil {
+		t.Fatalf("note = %q at %v", claim.OperatorNote, claim.OperatorNoteAt)
+	}
+	if claim.OperatorDecision != debate.ClaimApprove {
+		t.Fatalf("note-only update changed decision: %q", claim.OperatorDecision)
+	}
+}

@@ -21,6 +21,7 @@ import (
 	"magpie-council/internal/config"
 	"magpie-council/internal/debate"
 	"magpie-council/internal/magpie"
+	"magpie-council/internal/report"
 	"magpie-council/internal/selector"
 	"magpie-council/internal/store"
 )
@@ -441,6 +442,18 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 		})(w, r)
 		return
 	}
+	if len(parts) == 4 && parts[1] == "claims" && parts[3] == "note" {
+		s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.handleClaimNote(w, r, id, parts[2])
+		})(w, r)
+		return
+	}
+	if len(parts) == 2 && parts[1] == "adr" {
+		s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.handleSessionADR(w, r, id)
+		})(w, r)
+		return
+	}
 	if len(parts) == 3 && parts[1] == "claims" {
 		s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 			s.handleClaimDecision(w, r, id, parts[2])
@@ -528,6 +541,62 @@ func (s *Server) handleClaimDecision(w http.ResponseWriter, r *http.Request, id,
 	}
 	runnerActive, orphaned := s.sessionLiveness(sess)
 	writeJSON(w, http.StatusOK, sessionDetailResponse{Session: sess, RunnerActive: runnerActive, Orphaned: orphaned})
+}
+
+// handleClaimNote updates only the operator note for a claim. Unlike a
+// decision update, it never clears or rewrites the judge's recommendation.
+func (s *Server) handleClaimNote(w http.ResponseWriter, r *http.Request, id, claimRef string) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	var body struct {
+		Note *string `json:"note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
+		return
+	}
+	sess, err := s.store.SetClaimNote(id, claimRef, body.Note)
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, store.ErrClaimNotFound), errors.Is(err, os.ErrNotExist):
+			status = http.StatusNotFound
+		case errors.Is(err, store.ErrSessionLocked):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]any{"error": err.Error()})
+		return
+	}
+	runnerActive, orphaned := s.sessionLiveness(sess)
+	writeJSON(w, http.StatusOK, sessionDetailResponse{Session: sess, RunnerActive: runnerActive, Orphaned: orphaned})
+}
+
+// handleSessionADR returns the ADR Markdown for a session, using the same
+// renderer as `magpie-council export` so dashboard and CLI never drift.
+func (s *Server) handleSessionADR(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	sess, err := s.store.Load(id)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+		return
+	}
+	lang := strings.TrimSpace(r.URL.Query().Get("lang"))
+	if lang == "" {
+		cfg, _ := config.Load("")
+		lang = cfg.EffectiveLanguage()
+	}
+	doc := report.RenderADR(sess, lang)
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"adr-%s.md\"", id))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write([]byte(doc))
 }
 
 func (s *Server) handleDeleteSession(w http.ResponseWriter, id string) {

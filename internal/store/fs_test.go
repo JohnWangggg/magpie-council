@@ -249,4 +249,75 @@ func TestFSStoreSetClaimDecision(t *testing.T) {
 	if cleared.Verdict.Claims[0].OperatorDecidedAt != nil {
 		t.Fatal("cleared operator decided_at should be nil")
 	}
+	if cleared.Verdict.Claims[0].OperatorNoteAt != nil {
+		t.Fatal("cleared operator note_at should be nil")
+	}
+}
+
+func TestFSStoreSetClaimNotePreservesDecision(t *testing.T) {
+	st, err := NewFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	decided := time.Now().UTC().Add(-time.Hour)
+	sess := &debate.Session{
+		ID:        "claim-note-session",
+		Status:    debate.SessionCompleted,
+		Topic:     "claim notes",
+		Provider:  "auto",
+		Mode:      selector.ModeFast,
+		MaxRounds: 1,
+		Verdict: &debate.Verdict{Claims: []debate.ClaimVerdict{
+			{ID: "A1", Claim: "keep the cache", Decision: debate.ClaimHold,
+				OperatorDecision: debate.ClaimApprove, OperatorNote: "old note",
+				OperatorDecidedAt: &decided},
+		}},
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+
+	note := "  reviewed   by security  "
+	updated, err := st.SetClaimNote(sess.ID, "A1", &note)
+	if err != nil {
+		t.Fatalf("SetClaimNote: %v", err)
+	}
+	claim := updated.Verdict.Claims[0]
+	if claim.OperatorDecision != debate.ClaimApprove {
+		t.Fatalf("note-only update changed decision: %q", claim.OperatorDecision)
+	}
+	if claim.OperatorNote != "reviewed by security" {
+		t.Fatalf("note = %q, want normalized", claim.OperatorNote)
+	}
+	if claim.OperatorNoteAt == nil {
+		t.Fatal("operator note_at was not recorded")
+	}
+	if claim.OperatorDecidedAt == nil || !claim.OperatorDecidedAt.Equal(decided) {
+		t.Fatalf("note-only update changed decided_at: %v", claim.OperatorDecidedAt)
+	}
+
+	empty := "   "
+	afterEmpty, err := st.SetClaimNote(sess.ID, "A1", &empty)
+	if err != nil {
+		t.Fatalf("clear note with whitespace: %v", err)
+	}
+	if afterEmpty.Verdict.Claims[0].OperatorNote != "" || afterEmpty.Verdict.Claims[0].OperatorNoteAt != nil {
+		t.Fatalf("whitespace note not cleared: %+v", afterEmpty.Verdict.Claims[0])
+	}
+	cleared, err := st.SetClaimNote(sess.ID, "A1", nil)
+	if err != nil {
+		t.Fatalf("clear note: %v", err)
+	}
+	claim = cleared.Verdict.Claims[0]
+	if claim.OperatorNote != "" || claim.OperatorNoteAt != nil {
+		t.Fatalf("cleared note = %q at %v", claim.OperatorNote, claim.OperatorNoteAt)
+	}
+	if claim.OperatorDecision != debate.ClaimApprove {
+		t.Fatalf("clearing note changed decision: %q", claim.OperatorDecision)
+	}
+
+	tooLong := strings.Repeat("x", 301)
+	if _, err := st.SetClaimNote(sess.ID, "A1", &tooLong); err == nil || !strings.Contains(err.Error(), "300") {
+		t.Fatalf("long note error = %v, want length error", err)
+	}
 }

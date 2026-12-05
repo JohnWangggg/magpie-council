@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"magpie-council/internal/debate"
+	"magpie-council/internal/report"
 )
 
 func adrSession() *debate.Session {
@@ -23,7 +24,7 @@ func adrSession() *debate.Session {
 			Recommendations: []string{"Ship SQLite", "Add a migration interface"},
 			Claims: []debate.ClaimVerdict{
 				{ID: "C1", Claim: "Use SQLite", Decision: debate.ClaimApprove, OperatorDecision: debate.ClaimApprove, OperatorNote: "reviewed"},
-				{ID: "C2", Claim: "Drop the cache", Decision: debate.ClaimHold},
+				{ID: "C2", Claim: "Drop the cache", Decision: debate.ClaimHold, OperatorNote: "needs review"},
 				{ID: "C3", Claim: "Name the table", Decision: debate.ClaimRevise, Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "name it claims", Source: "internal/store/fs.go:120", Verified: true, Round: 2}}},
 			},
 		},
@@ -31,7 +32,7 @@ func adrSession() *debate.Session {
 }
 
 func TestRenderADRStructureAndStatus(t *testing.T) {
-	out := renderADR(adrSession(), "en")
+	out := report.RenderADR(adrSession(), "en")
 	for _, want := range []string{
 		"# ADR: Storage choice",
 		"**Status**: Partially accepted (1/3)",
@@ -46,6 +47,7 @@ func TestRenderADRStructureAndStatus(t *testing.T) {
 		"## Claims and evidence",
 		"**Judge recommendation**: adopt",
 		"**Operator note**: reviewed",
+		"**Operator note**: needs review",
 		"internal/store/fs.go:120",
 	} {
 		if !strings.Contains(out, want) {
@@ -65,7 +67,7 @@ func TestRenderADRStatusProposedWithoutSignOff(t *testing.T) {
 	for i := range sess.Verdict.Claims {
 		sess.Verdict.Claims[i].OperatorDecision = ""
 	}
-	out := renderADR(sess, "en")
+	out := report.RenderADR(sess, "en")
 	if !strings.Contains(out, "**Status**: Proposed") {
 		t.Fatalf("judge-only approvals must stay proposed:\n%s", out)
 	}
@@ -73,14 +75,14 @@ func TestRenderADRStatusProposedWithoutSignOff(t *testing.T) {
 	for i := range sess.Verdict.Claims {
 		sess.Verdict.Claims[i].OperatorDecision = debate.ClaimApprove
 	}
-	out = renderADR(sess, "en")
+	out = report.RenderADR(sess, "en")
 	if !strings.Contains(out, "**Status**: Accepted") {
 		t.Fatalf("all operator approvals should be accepted:\n%s", out)
 	}
 }
 
 func TestRenderADRZh(t *testing.T) {
-	out := renderADR(adrSession(), "zh")
+	out := report.RenderADR(adrSession(), "zh")
 	for _, want := range []string{"# ADR: Storage choice", "**状态**: 部分签核 (1/3)", "### 评分标准", "| Security | 50 | 8 | strong |", "## 主张与证据", "裁判建议", "人工备注", "internal/store/fs.go:120"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("zh ADR missing %q:\n%s", want, out)

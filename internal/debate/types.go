@@ -171,6 +171,7 @@ type ClaimVerdict struct {
 	// kept beside Decision so the original recommendation stays auditable.
 	OperatorDecision  ClaimDecision `json:"operator_decision,omitempty"`
 	OperatorNote      string        `json:"operator_note,omitempty"`
+	OperatorNoteAt    *time.Time    `json:"operator_note_at,omitempty"`
 	OperatorDecidedAt *time.Time    `json:"operator_decided_at,omitempty"`
 }
 
