@@ -127,6 +127,8 @@ func renderADR(sess *debate.Session, lang string) string {
 		b.WriteString("\n")
 	}
 
+	b.WriteString(debate.FormatCriteriaMarkdown(sess.Criteria, sess.Verdict.Scores, lang))
+
 	fmt.Fprintf(&b, "\n## %s\n", l.Consequences)
 	if len(sess.Verdict.Consensus) > 0 {
 		fmt.Fprintf(&b, "\n**%s**\n", l.Consensus)

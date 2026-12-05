@@ -59,6 +59,7 @@ type DebateInput struct {
 	FollowUp        string   `json:"follow_up,omitempty" jsonschema:"New constraints, feedback, or focused questions when continuing an existing session_id"`
 	Context         string   `json:"context,omitempty" jsonschema:"Concise background summary, project architecture, known issues, or key code snippets"`
 	ContextFiles    []string `json:"context_files,omitempty" jsonschema:"Optional absolute local file paths to read directly server-side (supports optional :start-end line ranges, e.g. /abs/file.go:100-350)"`
+	Criteria        string   `json:"criteria,omitempty" jsonschema:"Optional rubric criteria with weights, e.g. security=40,performance=30,maintainability=30; the judge scores each criterion 0-10"`
 	MaxContextRunes int      `json:"max_context_runes,omitempty" jsonschema:"Optional context character budget override (0 = auto-scaled to participating models' Magpie context_window, up to 160k runes in deep mode)"`
 	Models          []string `json:"models,omitempty" jsonschema:"Optional explicit Magpie model IDs or routing groups (e.g. group/deepseek) to override automatic selection"`
 	Mode            string   `json:"mode,omitempty" jsonschema:"Debate depth mode: fast (default, up to 3 rounds) or deep (up to 5 rounds)"`
@@ -221,6 +222,10 @@ func (s *Server) handleProviders(ctx context.Context, _ *mcp.CallToolRequest, in
 func (s *Server) handleDebate(ctx context.Context, req *mcp.CallToolRequest, in DebateInput) (*mcp.CallToolResult, DebateOutput, error) {
 	var session *debate.Session
 	var err error
+	criteria, err := debate.ParseCriteria(in.Criteria)
+	if err != nil {
+		return nil, DebateOutput{}, err
+	}
 
 	if sid := strings.TrimSpace(in.SessionID); sid != "" {
 		// Continuation mode: load persisted session and append follow-up cross-examination rounds.
@@ -231,6 +236,9 @@ func (s *Server) handleDebate(ctx context.Context, req *mcp.CallToolRequest, in 
 		followUp := strings.TrimSpace(in.FollowUp)
 		if followUp == "" {
 			followUp = strings.TrimSpace(in.Topic)
+		}
+		if len(criteria) > 0 {
+			session.Criteria = criteria
 		}
 		if len(in.ContextFiles) > 0 {
 			fileText, fErr := s.engine.LoadContinuationContextFiles(session, in.ContextFiles)
@@ -301,6 +309,7 @@ func (s *Server) handleDebate(ctx context.Context, req *mcp.CallToolRequest, in 
 			MaxContextRunes: in.MaxContextRunes,
 			Selection:       selection,
 			MaxRounds:       maxRounds,
+			Criteria:        criteria,
 		})
 		if err != nil {
 			return nil, DebateOutput{}, err

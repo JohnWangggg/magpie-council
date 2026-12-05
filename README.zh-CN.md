@@ -28,6 +28,7 @@
 ## 核心亮点
 
 - **防阿谀三阶段辩论引擎**：第 1 轮全员并行独立盲评（杜绝从众锚定）→ 第 2～N 轮以匿名代号（`席位 A / B / C…`）互相质询、吸收强证据、给出 `1–10` 置信度与同行 Borda 排序 → 达标早停并由裁判综合裁决。
+- **按评分标准裁决**：传入 `--criteria "security=40,performance=30,maintainability=30"`（或 MCP `criteria` 字段），裁判必须逐项打 0–10 分并给出依据，分数随台账、纪要、战报与 ADR 一起输出。
 - **可审计裁决台账**：每条主张都带逐字引用，回查指定席位原话并标注最早支撑轮次；裁判给出采纳 / 改写 / 待定，人工可逐条覆盖，台账同步写入 `transcript.md`、`report.html` 与 `claims` CLI。
 - **释放每个模型的最强实力**：会话级上下文按**参会最大窗口模型**放开（`deep` 模式最高支持 16 万字符），仅对小窗口席位在单席调用时做 70%/30% 首尾智能裁剪，绝不因木桶效应拖累 1M 大上下文模型。
 - **深度原生融入 Magpie**：支持供应商 ID（如 `my-relay`、`workbuddy`、`group`）与**自定义中文显示名**（如 `自建中转`、`商汤小浣熊`）精准匹配；支持 `all_models` 一键拉齐该供应商全部健康模型（最多 12 席）；按席位隔离 `X-Magpie-Session` 并记录 `/v1/magpie/route` 实际路由与故障转移；内置 `400/422` 参数兼容与 `502` 思考预算耗尽自动降档重试。
@@ -168,6 +169,9 @@ magpie-council ui --addr 127.0.0.1:3497
 
 # 为慢速推理模型放宽单次调用预算（秒；0 表示沿用配置/默认值）
 magpie-council run -m deep --deep-timeout 300 --fast-timeout 120 "审计调度器实现"
+
+# 按显式评分标准裁决（权重为相对值）
+magpie-council run --criteria "security=40,performance=30,maintainability=30" "审查这套鉴权流程"
 ```
 
 ## MCP 工具与评审场景

@@ -353,6 +353,11 @@
   .claim-pill.approve { color:var(--ok-fg); border-color:color-mix(in srgb, var(--ok) 34%, var(--line)); background:color-mix(in srgb, var(--ok) 9%, transparent); }
   .claim-pill.revise { color:var(--revise); border-color:color-mix(in srgb, var(--revise) 34%, var(--line)); background:color-mix(in srgb, var(--revise) 9%, transparent); }
   .claim-pill.hold { color:var(--warn-fg); border-color:color-mix(in srgb, var(--warn) 38%, var(--line)); background:color-mix(in srgb, var(--warn) 10%, transparent); }
+  .rubric { margin:14px 0 4px; }
+  .rubric table { width:100%; border-collapse:collapse; font-size:12px; }
+  .rubric th, .rubric td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .rubric th { color:var(--muted); font-weight:600; font-size:10.5px; letter-spacing:.04em; text-transform:uppercase; }
+  .rubric td.num, .rubric th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .claim-actions { display:flex; gap:5px; margin:0 0 7px; flex-wrap:wrap; align-items:center; }
   .claim-action {
     font:inherit; font-size:11px; line-height:1.4; padding:2px 9px; border-radius:999px;
@@ -725,6 +730,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimResolveLabel: "人工裁决",
       claimResolved: (d) => `已记录人工裁决：${d}`,
       claimResolveFailed: "人工裁决保存失败",
+      rubric: "评分标准",
+      rubricCriterion: "标准",
+      rubricWeight: "权重",
+      rubricScore: "得分",
+      rubricRationale: "依据",
+      rubricUnscored: "未打分",
       claimProposed: "建议措辞",
       claimVerified: "原文逐字命中",
       claimUnverified: "原文未逐字命中",
@@ -935,6 +946,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimResolveLabel: "Operator decision",
       claimResolved: (d) => `Operator decision recorded: ${d}`,
       claimResolveFailed: "Could not save the operator decision",
+      rubric: "Rubric",
+      rubricCriterion: "Criterion",
+      rubricWeight: "Weight",
+      rubricScore: "Score",
+      rubricRationale: "Rationale",
+      rubricUnscored: "Not scored",
       claimProposed: "Proposed wording",
       claimVerified: "Verbatim match",
       claimUnverified: "Not found verbatim",
@@ -2252,6 +2269,34 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     });
   }
 
+  function rubricScoreFor(scores, name) {
+    const wanted = String(name || "").trim().toLowerCase();
+    return (scores || []).find(x => String(x.name || "").trim().toLowerCase() === wanted);
+  }
+
+  function renderRubric(s, t) {
+    const criteria = s.criteria || [];
+    if (!criteria.length) return "";
+    const scores = (s.verdict && s.verdict.scores) || [];
+    const rows = criteria.map(c => {
+      const score = rubricScoreFor(scores, c.name);
+      const reason = score && score.rationale ? esc(score.rationale) : "";
+      return `<tr>
+        <td>${esc(c.name)}</td>
+        <td class="num">${esc(String(c.weight))}</td>
+        <td class="num">${score ? esc(String(score.score)) : esc(t.rubricUnscored)}</td>
+        <td>${reason}</td>
+      </tr>`;
+    }).join("");
+    return `<div class="rubric">
+      <h3>${esc(t.rubric)}</h3>
+      <table>
+        <thead><tr><th>${esc(t.rubricCriterion)}</th><th class="num">${esc(t.rubricWeight)}</th><th class="num">${esc(t.rubricScore)}</th><th>${esc(t.rubricRationale)}</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  }
+
   const CLAIM_DECISIONS = ["approve", "revise", "hold"];
   function claimEffectiveDecision(c) {
     if (c && CLAIM_DECISIONS.includes(c.operator_decision)) return c.operator_decision;
@@ -2711,7 +2756,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       const judgeCost = v.judge_cost_usd > 0 ? ` · ${esc(t.judgeCostLabel(v.judge_cost_usd.toFixed(4)))}` : "";
       html += `<section class="card verdict-card" id="verdictCard">
         <h3>${esc(t.verdict)}${badges} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop}${judgeCost})</span></h3>
-        <p class="summary-text">${esc(v.summary)}</p>${renderClaimLedger(v, t, !isLiveRunning)}`;
+        <p class="summary-text">${esc(v.summary)}</p>${renderRubric(s, t)}${renderClaimLedger(v, t, !isLiveRunning)}`;
       if (v.consensus && v.consensus.length) {
         html += `<h3>${esc(t.consensus)}</h3><ul class="check-list">${v.consensus.map(c => `<li><span class="check-mark">✓</span><span>${esc(c)}</span></li>`).join("")}</ul>`;
       }

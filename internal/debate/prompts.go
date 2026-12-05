@@ -278,8 +278,20 @@ func buildJudgeMessages(s *Session, ctxText, stopReason string, finalBorda map[s
       ],
       "operator_question": ""
     }
+  ],
+  "scores": [
+    {"name": "标准名", "score": 8, "rationale": "一句依据"}
   ]
 }`
+	if len(s.Criteria) > 0 {
+		sysPrompt += "\n\n评分标准（用户给定，必须逐项打分；score 为 0-10 整数，权重用于综合判断）：\n"
+		for _, c := range s.Criteria {
+			sysPrompt += fmt.Sprintf("- %s（权重 %d）\n", c.Name, c.Weight)
+		}
+		sysPrompt += "在 JSON 中必须额外输出 scores 数组，name 必须与上面完全一致，每项包含 name、score、rationale（一句依据）。"
+	} else {
+		sysPrompt += "\n\n本次没有用户评分标准，scores 输出空数组 []。"
+	}
 
 	var userPrompt strings.Builder
 	fmt.Fprintf(&userPrompt, "## 评审议题\n%s\n", strings.TrimSpace(s.Topic))
@@ -346,11 +358,12 @@ type crossExamPayload struct {
 }
 
 type verdictPayload struct {
-	Summary         string         `json:"summary"`
-	Consensus       []string       `json:"consensus"`
-	Disagreements   []Disagreement `json:"disagreements"`
-	Recommendations []string       `json:"recommendations"`
-	Claims          []ClaimVerdict `json:"claims"`
+	Summary         string           `json:"summary"`
+	Consensus       []string         `json:"consensus"`
+	Disagreements   []Disagreement   `json:"disagreements"`
+	Recommendations []string         `json:"recommendations"`
+	Claims          []ClaimVerdict   `json:"claims"`
+	Scores          []CriterionScore `json:"scores"`
 }
 
 func parseOpeningStatement(raw string, st *Statement) {
@@ -413,6 +426,7 @@ func parseJudgeVerdict(raw, judgeModel, judgeServed, stopReason string, borda ma
 				Disagreements:    cleanDisagreements(payload.Disagreements),
 				Recommendations:  cleanStringSlice(payload.Recommendations),
 				Claims:           cleanClaims(payload.Claims),
+				Scores:           payload.Scores,
 				BordaScores:      cloneScoreMap(borda),
 				StopReason:       stopReason,
 			}, true

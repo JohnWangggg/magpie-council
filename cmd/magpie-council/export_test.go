@@ -15,8 +15,10 @@ func adrSession() *debate.Session {
 		Context:   "Single-node CLI.",
 		MaxRounds: 2,
 		CreatedAt: time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC),
+		Criteria:  []debate.Criterion{{Name: "Security", Weight: 50}},
 		Verdict: &debate.Verdict{
 			Summary:         "Use SQLite and keep a migration seam.",
+			Scores:          []debate.CriterionScore{{Name: "Security", Score: 8, Rationale: "strong"}},
 			Consensus:       []string{"Local-first storage is enough"},
 			Recommendations: []string{"Ship SQLite", "Add a migration interface"},
 			Claims: []debate.ClaimVerdict{
@@ -38,6 +40,8 @@ func TestRenderADRStructureAndStatus(t *testing.T) {
 		"## Decision",
 		"Use SQLite and keep a migration seam.",
 		"1. Ship SQLite",
+		"### Rubric",
+		"| Security | 50 | 8 | strong |",
 		"## Consequences",
 		"## Claims and evidence",
 		"**Judge recommendation**: adopt",
@@ -77,7 +81,7 @@ func TestRenderADRStatusProposedWithoutSignOff(t *testing.T) {
 
 func TestRenderADRZh(t *testing.T) {
 	out := renderADR(adrSession(), "zh")
-	for _, want := range []string{"# ADR: Storage choice", "**状态**: 部分签核 (1/3)", "## 主张与证据", "裁判建议", "人工备注", "internal/store/fs.go:120"} {
+	for _, want := range []string{"# ADR: Storage choice", "**状态**: 部分签核 (1/3)", "### 评分标准", "| Security | 50 | 8 | strong |", "## 主张与证据", "裁判建议", "人工备注", "internal/store/fs.go:120"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("zh ADR missing %q:\n%s", want, out)
 		}

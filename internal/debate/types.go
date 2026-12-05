@@ -96,21 +96,22 @@ type Disagreement struct {
 
 // Verdict is the judge's final concise synthesis returned to the host agent.
 type Verdict struct {
-	JudgeModel       string         `json:"judge_model"`
-	JudgeServedModel string         `json:"judge_served_model,omitempty"`
-	Summary          string         `json:"summary"`
-	Consensus        []string       `json:"consensus"`
-	Disagreements    []Disagreement `json:"disagreements"`
-	Recommendations  []string       `json:"recommendations"`
-	Claims           []ClaimVerdict `json:"claims,omitempty"`
-	BordaScores      map[string]int `json:"borda_scores,omitempty"`
-	StopReason       string         `json:"stop_reason"`
-	FallbackUsed     bool           `json:"fallback_used,omitempty"`
-	Degraded         bool           `json:"degraded,omitempty"`
-	AbsentSeats      int            `json:"absent_seats,omitempty"`
-	SelfJudged       bool           `json:"self_judged,omitempty"`
-	JudgeFallback    bool           `json:"judge_fallback,omitempty"`
-	JudgeCostUSD     float64        `json:"judge_cost_usd,omitempty"`
+	JudgeModel       string           `json:"judge_model"`
+	JudgeServedModel string           `json:"judge_served_model,omitempty"`
+	Summary          string           `json:"summary"`
+	Consensus        []string         `json:"consensus"`
+	Disagreements    []Disagreement   `json:"disagreements"`
+	Recommendations  []string         `json:"recommendations"`
+	Claims           []ClaimVerdict   `json:"claims,omitempty"`
+	Scores           []CriterionScore `json:"scores,omitempty"`
+	BordaScores      map[string]int   `json:"borda_scores,omitempty"`
+	StopReason       string           `json:"stop_reason"`
+	FallbackUsed     bool             `json:"fallback_used,omitempty"`
+	Degraded         bool             `json:"degraded,omitempty"`
+	AbsentSeats      int              `json:"absent_seats,omitempty"`
+	SelfJudged       bool             `json:"self_judged,omitempty"`
+	JudgeFallback    bool             `json:"judge_fallback,omitempty"`
+	JudgeCostUSD     float64          `json:"judge_cost_usd,omitempty"`
 }
 
 // ClaimDecision is how the judge resolved a claim.
@@ -135,6 +136,19 @@ type ClaimEvidence struct {
 	Verified  bool `json:"verified,omitempty"`
 	// Round is the earliest round in which this seat stated the quote; 0 when unverified.
 	Round int `json:"round,omitempty"`
+}
+
+// Criterion is one user-supplied rubric dimension with a relative weight.
+type Criterion struct {
+	Name   string `json:"name"`
+	Weight int    `json:"weight"`
+}
+
+// CriterionScore is the judge's score for one rubric criterion.
+type CriterionScore struct {
+	Name      string `json:"name"`
+	Score     int    `json:"score"`
+	Rationale string `json:"rationale,omitempty"`
 }
 
 // ClaimVerdict is one auditable decision in the verdict ledger.
@@ -170,6 +184,7 @@ type Session struct {
 	Preset                string                `json:"preset,omitempty"`
 	CostPreference        string                `json:"cost_preference,omitempty"`
 	MaxRounds             int                   `json:"max_rounds"`
+	Criteria              []Criterion           `json:"criteria,omitempty"`
 	CurrentRound          int                   `json:"current_round"`
 	ProgressMessage       string                `json:"progress_message,omitempty"`
 	Seats                 []selector.SeatConfig `json:"seats"`
@@ -233,6 +248,9 @@ func (s *Session) Clone() *Session {
 	if len(s.FollowUps) > 0 {
 		cp.FollowUps = append([]string(nil), s.FollowUps...)
 	}
+	if len(s.Criteria) > 0 {
+		cp.Criteria = append([]Criterion(nil), s.Criteria...)
+	}
 	if len(s.Seats) > 0 {
 		cp.Seats = make([]selector.SeatConfig, len(s.Seats))
 		for i, seat := range s.Seats {
@@ -284,6 +302,9 @@ func (s *Session) Clone() *Session {
 		}
 		if len(s.Verdict.Recommendations) > 0 {
 			v.Recommendations = append([]string(nil), s.Verdict.Recommendations...)
+		}
+		if len(s.Verdict.Scores) > 0 {
+			v.Scores = append([]CriterionScore(nil), s.Verdict.Scores...)
 		}
 		if len(s.Verdict.BordaScores) > 0 {
 			v.BordaScores = cloneScoreMap(s.Verdict.BordaScores)
@@ -534,6 +555,8 @@ func FormatVerdictSummaryLocalized(s *Session, lang string) string {
 			fmt.Fprintf(&sb, "\n### 结论摘要\n%s\n", strings.TrimSpace(s.Verdict.Summary))
 		}
 	}
+
+	sb.WriteString(FormatCriteriaMarkdown(s.Criteria, s.Verdict.Scores, lang))
 
 	if len(s.Verdict.Consensus) > 0 {
 		if en {

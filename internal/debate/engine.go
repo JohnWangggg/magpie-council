@@ -39,6 +39,7 @@ type RunRequest struct {
 	MaxContextRunes int
 	Selection       *selector.Selection
 	MaxRounds       int
+	Criteria        []Criterion
 }
 
 // Engine orchestrates the three-phase debate state machine.
@@ -343,6 +344,7 @@ func (e *Engine) NewInitialSession(req RunRequest) (*Session, error) {
 		Preset:             selector.NormalizePreset(req.Selection.Preset),
 		CostPreference:     req.Selection.CostPreference,
 		MaxRounds:          maxRounds,
+		Criteria:           append([]Criterion(nil), req.Criteria...),
 		CurrentRound:       0,
 		ProgressMessage:    fmt.Sprintf("Initialized %d seats (%s mode, up to %d rounds)", len(req.Selection.Seats), mode, maxRounds),
 		Seats:              append([]selector.SeatConfig(nil), req.Selection.Seats...),
@@ -1036,6 +1038,7 @@ func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopRe
 		served, _ := e.inspectRoute(ctx, judgeSessID, resp.Model)
 		content := resp.FirstContent()
 		if v, ok := parseJudgeVerdict(content, cand.ModelID, served, stopReason, borda); ok {
+			v.Scores = cleanCriterionScores(v.Scores, session.Criteria)
 			verifyClaimEvidence(session, v.Claims)
 			return v, totalUsage, totalCost
 		}

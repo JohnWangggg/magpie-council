@@ -363,6 +363,7 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	maxRounds := fs.Int("max-rounds", 0, "Maximum rounds (defaults to configured fast/deep max_rounds; or additional rounds for --session)")
 	modelsCSV := fs.String("models", "", "Comma-separated explicit Magpie model IDs")
 	judgeModel := fs.String("judge", "", "Optional explicit judge model ID")
+	criteriaSpec := fs.String("criteria", "", "Rubric criteria with weights, e.g. \"security=40,performance=30,maintainability=30\"")
 	contextText := fs.String("context", "", "Background context string")
 	contextFile := fs.String("context-file", "", "Read background context from file (comma-separated; supports :start-end line ranges)")
 	maxContextRunes := fs.Int("max-context", 0, "Optional context rune budget override (0 = auto-scaled to model context windows)")
@@ -373,6 +374,10 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	langFlag := fs.String("lang", userCfg.EffectiveLanguage(), "Output summary language: zh or en")
 	asJSON := fs.Bool("json", false, "Output final session as JSON")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
+		return err
+	}
+	criteria, err := debate.ParseCriteria(*criteriaSpec)
+	if err != nil {
 		return err
 	}
 
@@ -410,6 +415,9 @@ func runDebateCLI(ctx context.Context, args []string) error {
 		fu := strings.TrimSpace(*followUp)
 		if fu == "" {
 			fu = strings.TrimSpace(strings.Join(fs.Args(), " "))
+		}
+		if len(criteria) > 0 {
+			existing.Criteria = criteria
 		}
 		if len(contextFiles) > 0 {
 			fileText, fErr := engine.LoadContinuationContextFiles(existing, contextFiles)
@@ -493,6 +501,7 @@ func runDebateCLI(ctx context.Context, args []string) error {
 		MaxContextRunes: *maxContextRunes,
 		Selection:       selection,
 		MaxRounds:       effectiveRounds,
+		Criteria:        criteria,
 	}, progressCb)
 	if err != nil {
 		return err

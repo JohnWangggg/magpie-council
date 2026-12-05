@@ -48,6 +48,12 @@
   .rec-list li { display: flex; align-items: flex-start; gap: 10px; margin: 0; }
   .rec-num { min-width: 22px; height: 20px; border-radius: 6px; flex: none; margin-top: 2px; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); }
   .seat-badge { width: 22px; height: 22px; border-radius: 7px; flex: none; display: inline-grid; place-items: center; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--seat-color, var(--accent)) 16%, transparent); color: var(--seat-color, var(--accent)); border: 1px solid color-mix(in srgb, var(--seat-color, var(--accent)) 32%, transparent); }
+  .rubric { margin-top: 18px; border-top: 1px dashed var(--line); padding-top: 12px; }
+  .rubric h3 { margin: 0 0 8px; }
+  .rubric table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .rubric th, .rubric td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .rubric th { color: var(--muted); font-weight: 600; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; }
+  .rubric td.num, .rubric th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .ledger { margin-top: 20px; border-top: 1px dashed var(--line); padding-top: 14px; display: grid; gap: 10px; }
   .ledger-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
   .ledger-head h3 { margin: 0; }
@@ -223,6 +229,12 @@ const SESSION_DATA = {{.SessionJSON}};
       claimVerified: "逐字命中",
       claimUnverified: "未命中",
       claimEvidenceCount: (n) => `${n} 条证据`,
+      rubric: "评分标准",
+      rubricCriterion: "标准",
+      rubricWeight: "权重",
+      rubricScore: "得分",
+      rubricRationale: "依据",
+      rubricUnscored: "未打分",
       borda: "匿名同行评分",
       roster: "参会席位",
       timeline: "逐轮交锋记录",
@@ -313,6 +325,12 @@ const SESSION_DATA = {{.SessionJSON}};
       claimVerified: "Verbatim match",
       claimUnverified: "Not found verbatim",
       claimEvidenceCount: (n) => `${n} evidence item${n === 1 ? "" : "s"}`,
+      rubric: "Rubric",
+      rubricCriterion: "Criterion",
+      rubricWeight: "Weight",
+      rubricScore: "Score",
+      rubricRationale: "Rationale",
+      rubricUnscored: "Not scored",
       borda: "Anonymous Peer Ranking (Borda)",
       roster: "Council Roster",
       timeline: "Round-by-Round Timeline",
@@ -388,6 +406,24 @@ const SESSION_DATA = {{.SessionJSON}};
       const known = ["approve", "revise", "hold"];
       if (c && known.includes(c.operator_decision)) return c.operator_decision;
       return c && known.includes(c.decision) ? c.decision : "hold";
+    };
+    const renderRubric = (sess) => {
+      const criteria = sess.criteria || [];
+      if (!criteria.length) return "";
+      const scores = (sess.verdict && sess.verdict.scores) || [];
+      const rows = criteria.map(c => {
+        const wanted = String(c.name || "").trim().toLowerCase();
+        const score = scores.find(x => String(x.name || "").trim().toLowerCase() === wanted);
+        return `<tr>
+          <td>${esc(c.name)}</td>
+          <td class="num">${esc(String(c.weight))}</td>
+          <td class="num">${score ? esc(String(score.score)) : esc(t.rubricUnscored)}</td>
+          <td>${score && score.rationale ? esc(score.rationale) : ""}</td>
+        </tr>`;
+      }).join("");
+      return `<div class="rubric"><h3>${esc(t.rubric)}</h3><table>
+        <thead><tr><th>${esc(t.rubricCriterion)}</th><th class="num">${esc(t.rubricWeight)}</th><th class="num">${esc(t.rubricScore)}</th><th>${esc(t.rubricRationale)}</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>`;
     };
     const renderClaims = (v) => {
       const claims = v.claims || [];
@@ -471,6 +507,7 @@ const SESSION_DATA = {{.SessionJSON}};
       if (v.recommendations && v.recommendations.length) {
         html += `<h3 style="margin-top:16px">${esc(t.recommendations)}</h3><ol class="rec-list">${v.recommendations.map((r, i) => `<li><span class="rec-num">${String(i + 1).padStart(2, "0")}</span><span>${esc(r)}</span></li>`).join("")}</ol>`;
       }
+      html += renderRubric(s);
       html += renderClaims(v);
       html += `</section>`;
 
