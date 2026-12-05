@@ -319,6 +319,17 @@
   .claim-ledger { margin-top:18px; border-top:1px dashed var(--line); padding-top:14px; display:grid; gap:10px; }
   .claim-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
   .claim-head h3 { margin:0; }
+  .claim-filters { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .claim-filter {
+    font:inherit; font-size:10.5px; line-height:1.4; padding:2px 8px; border-radius:999px;
+    border:1px solid var(--line-strong); background:transparent; color:var(--muted); cursor:pointer;
+  }
+  .claim-filter:hover { color:var(--fg); border-color:var(--muted); }
+  .claim-filter[aria-pressed="true"] {
+    color:var(--fg); background:var(--subtle); border-color:var(--focus-ring);
+    box-shadow:inset 0 -2px 0 var(--focus-ring);
+  }
+  .claim-empty { font-size:12px; color:var(--muted); padding:8px 2px; }
   .claim-card {
     border:1px solid var(--line); border-left:3px solid var(--claim-color, var(--line-strong));
     border-radius:10px; padding:11px 13px; background:var(--subtle);
@@ -335,7 +346,8 @@
   .claim-text { margin:5px 0 7px; font-weight:600; }
   .claim-copy { font-size:12px; margin:6px 0; padding:7px 9px; border-radius:7px; background:var(--card); border:1px dashed var(--line-strong); }
   .claim-copy-label { display:block; font-size:10.5px; color:var(--muted); margin-bottom:2px; }
-  .claim-evidence { display:grid; gap:5px; margin-top:6px; }
+  .claim-evidence { display:grid; gap:6px; margin-top:6px; }
+  @media (min-width:900px) { .claim-evidence { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
   .evidence-item {
     display:grid; grid-template-columns:auto 1fr auto; gap:7px; align-items:start; width:100%;
     font:inherit; font-size:12px; color:var(--fg); text-align:left; cursor:pointer;
@@ -400,7 +412,7 @@
   textarea { min-height: 76px; resize: vertical; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; }
-  :is(.btn, .search-input, .sess-item, .seg-btn, .pm-cell, .pm-judge, .evidence-item,
+  :is(.btn, .search-input, .sess-item, .seg-btn, .pm-cell, .pm-judge, .evidence-item, .claim-filter,
       .id-pill, .icon-btn, summary, input, select, textarea):focus-visible {
     outline: 2px solid var(--focus-ring); outline-offset: 2px;
   }
@@ -687,6 +699,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimQuestion: "需人工确认",
       claimNoQuestion: "裁判未给出具体问题",
       claimJump: "跳到该席位原发言",
+      claimFilterLabel: "按决策筛选",
+      claimFilterAll: "全部",
+      claimFilterEmpty: (label) => `“${label}”下没有条目`,
+      claimFilterAnnounce: (label, n) => `已筛选：${label}（${n} 项）`,
       jumpTo: (label) => `已跳到：${label}`,
       borda: "匿名同行评分",
       roster: "参会席位",
@@ -885,6 +901,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimQuestion: "Operator question",
       claimNoQuestion: "The judge did not state a concrete question",
       claimJump: "Jump to this seat's statement",
+      claimFilterLabel: "Filter by decision",
+      claimFilterAll: "All",
+      claimFilterEmpty: (label) => `No ${label.toLowerCase()} entries`,
+      claimFilterAnnounce: (label, n) => `Filtered: ${label} (${n} item${n === 1 ? "" : "s"})`,
       jumpTo: (label) => `Jumped to: ${label}`,
       borda: "Anonymous Peer Ranking (Borda)",
       roster: "Council Roster",
@@ -1005,6 +1025,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   let sessions = [];
   let activeID = null;
   let activeSession = null;
+  let claimFilter = "all";
   let searchQuery = "";
   let railFilter = "all";
   let showFollowUp = false;
@@ -2153,6 +2174,11 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         if (e.verified) verifiedEvidence++;
       });
     });
+    const filterItems = [{ key: "all", label: t.claimFilterAll, count: claims.length }]
+      .concat(["hold", "revise", "approve"].map(k => ({ key: k, label: t.claimDecision[k], count: counts[k] })));
+    const filters = `<div class="claim-filters" role="group" aria-label="${esc(t.claimFilterLabel)}">${filterItems.map(f => `
+      <button type="button" class="claim-filter" data-claim-filter="${f.key}" aria-pressed="${claimFilter === f.key}">${esc(f.label)} ${f.count}</button>`).join("")}
+    </div>`;
     const cards = claims.map((c, ci) => {
       const dec = counts[c.decision] === undefined ? "hold" : c.decision;
       const evidence = (c.evidence || []).map((e, ei) => {
@@ -2181,8 +2207,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           <span class="muted" style="font-size:10.5px">${esc(t.claimEvidenceCount((c.evidence || []).length))}</span>
         </div>
         <div class="claim-text">${esc(c.claim)}</div>
-        ${c.proposed_copy ? `<div class="claim-copy"><span class="claim-copy-label">${esc(t.claimProposed)}</span>${esc(c.proposed_copy)}</div>` : ""}
         ${evidence ? `<div class="claim-evidence">${evidence}</div>` : ""}
+        ${c.proposed_copy ? `<div class="claim-copy"><span class="claim-copy-label">${esc(t.claimProposed)}</span>${esc(c.proposed_copy)}</div>` : ""}
         ${operator}
       </div>`;
     }).join("");
@@ -2190,13 +2216,37 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (counts.approve) parts.push(t.claimDecision.approve + " " + counts.approve);
     if (counts.revise) parts.push(t.claimDecision.revise + " " + counts.revise);
     if (counts.hold) parts.push(t.claimDecision.hold + " " + counts.hold);
-    return `<div class="claim-ledger">
+    return `<div class="claim-ledger" data-claim-filter-state="${claimFilter}">
       <div class="claim-head">
         <h3>${esc(t.claimLedger)}</h3>
         <span class="pm-summary">${esc(t.claimSummary(claims.length, verifiedEvidence))}${parts.length ? " · " + esc(parts.join(" · ")) : ""}</span>
       </div>
+      ${filters}
       ${cards}
+      <div class="claim-empty" hidden></div>
     </div>`;
+  }
+
+  function applyClaimFilter(ledger, filter, announceChange) {
+    if (!ledger) return;
+    ledger.dataset.claimFilterState = filter;
+    let visible = 0;
+    ledger.querySelectorAll(".claim-card").forEach(card => {
+      const show = filter === "all" || card.classList.contains(filter);
+      card.hidden = !show;
+      if (show) visible++;
+    });
+    ledger.querySelectorAll("[data-claim-filter]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.claimFilter === filter));
+    });
+    const t = T();
+    const label = filter === "all" ? t.claimFilterAll : (t.claimDecision[filter] || filter);
+    const empty = ledger.querySelector(".claim-empty");
+    if (empty) {
+      empty.hidden = visible > 0;
+      empty.textContent = t.claimFilterEmpty(label);
+    }
+    if (announceChange) announce(t.claimFilterAnnounce(label, visible));
   }
 
   function announce(text) {
@@ -2604,6 +2654,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     stageEl.innerHTML = html;
     if (scrollWrap && prevScrollTop > 0) scrollWrap.scrollTop = prevScrollTop;
 
+    stageEl.querySelectorAll(".claim-ledger").forEach(ledger => applyClaimFilter(ledger, claimFilter, false));
+    stageEl.querySelectorAll("[data-claim-filter]").forEach(btn => {
+      btn.onclick = () => {
+        claimFilter = btn.dataset.claimFilter;
+        applyClaimFilter(btn.closest(".claim-ledger"), claimFilter, true);
+      };
+    });
     stageEl.querySelectorAll("[data-jump-stmt]").forEach(btn => {
       btn.onclick = () => {
         const target = document.getElementById("stmt-" + btn.dataset.jumpStmt.replace(":", "-"));
@@ -2713,6 +2770,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     syncRailToggle();
     if (activeID !== id) closeEventStream();
     activeID = id;
+    claimFilter = "all";
     showFollowUp = false;
     lastRenderSig = "";
     renderRail();
