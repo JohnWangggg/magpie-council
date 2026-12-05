@@ -139,3 +139,24 @@ Do not ask the owner. Do not post publicly.
   (`fingerprint mismatch`); malformed pin exit 1 (`invalid --expect-fingerprint`);
   correct public key pin exit 0; wrong public key exit 1 (`public key mismatch`).
 - Next: T2 — stale-signature dashboard hint with the exact re-sign command.
+
+## 2026-12-06 00:51 — T2 stale-signature dashboard hint (P0)
+
+- Commit: `c368025` feat: show the re-sign command when a dashboard signature is stale
+- Change: when `signature_status.present && !valid`, the session header keeps the
+  `⚠ 签名无效` badge and adds a warn-toned inline block with the exact command
+  `magpie-council sign <session_id>`, a copy button, and a muted caveat
+  (`--key` / `MAGPIE_COUNCIL_SIGN_KEY`, plus `--data-dir` when sessions live
+  elsewhere). Localized zh + en. The block never renders for a valid signature.
+- Files: `internal/webui/dashboard.html` (CSS + i18n + render + copy handler),
+  `internal/webui/session_api_test.go` (`TestSessionDetailSignatureInvalidAfterClaimChange`),
+  `internal/webui/server_test.go` (`TestDashboardHasStaleSignatureResignHint`).
+- Gate: `go test ./...` 110 passed / 10 packages; `go test -race ./...` 110 passed;
+  `go vet ./...` clean; `gofmt -l .` empty; `node --check` on the extracted
+  dashboard script clean.
+- Browser check: built a temp binary, signed a fixture session, flipped C1
+  approve→hold. `verify` exited 1 (`payload hash mismatch`). The UI API returned
+  `present:true, valid:false`. Headless Chrome rendered the badge plus
+  `<code>magpie-council sign stale-session-1</code>` in both zh and en, with no
+  `ERROR:CONSOLE`/uncaught errors. A second valid-signed fixture rendered no hint.
+- Next: T3 — one reliable CI quality-gate job.
