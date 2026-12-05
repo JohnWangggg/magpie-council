@@ -3,6 +3,8 @@ package debate
 import (
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
+	"math/rand"
 	"regexp"
 	"strings"
 
@@ -108,6 +110,20 @@ func buildOpeningMessages(seat selector.SeatConfig, topic, ctxText, mode string)
 	}
 }
 
+// shuffleStatements returns a deterministic per-viewer permutation so no seat always
+// occupies the same prompt position (position bias), while keeping tests reproducible.
+func shuffleStatements(stmts []Statement, seed string) []Statement {
+	if len(stmts) < 2 {
+		return stmts
+	}
+	out := append([]Statement(nil), stmts...)
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(seed))
+	r := rand.New(rand.NewSource(int64(h.Sum64())))
+	r.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	return out
+}
+
 func buildCrossExamMessages(
 	seat selector.SeatConfig,
 	topic, ctxText, mode string,
@@ -121,8 +137,9 @@ func buildCrossExamMessages(
 		lengthRule = "深度协作要求（deep 模式）：充分展开关键技术证据、具体反例与可直接落地的合成方案，保持高信息密度，无需因字数限制省略关键细节。"
 	}
 
-	otherLabels := make([]string, 0, len(prevRound.Statements))
-	for _, st := range prevRound.Statements {
+	prevStatements := shuffleStatements(prevRound.Statements, seat.Label+fmt.Sprintf("|r%d", roundNum))
+	otherLabels := make([]string, 0, len(prevStatements))
+	for _, st := range prevStatements {
 		if st.SeatLabel != seat.Label {
 			otherLabels = append(otherLabels, st.SeatLabel)
 		}
@@ -182,7 +199,7 @@ func buildCrossExamMessages(
 	}
 
 	fmt.Fprintf(&userPrompt, "\n## 上一轮（Round %d）全体匿名发言汇总\n", prevRound.Number)
-	for _, st := range prevRound.Statements {
+	for _, st := range prevStatements {
 		// Strictly anonymized: never expose real ModelID!
 		marker := ""
 		if st.SeatLabel == seat.Label {
@@ -236,7 +253,8 @@ func buildJudgeMessages(s *Session, ctxText, stopReason string, finalBorda map[s
 1. 总体篇幅精炼高密度（约 500～900 字），直击决策核心与可执行方案，禁止复述流水账。
 2. 只保留真正成立的共识、无法消除的核心分歧（必须客观列出正反论据），以及具体可执行的推荐行动项。
 3. 回答语言与议题语言保持一致。
-4. 必须且只能输出一个合法 JSON 对象，格式严格如下：
+4. 按证据质量、可验证性与可执行性评价，不因篇幅更长或措辞更强势而加分；同等信息量下优先简洁。
+5. 必须且只能输出一个合法 JSON 对象，格式严格如下：
 {
   "summary": "1-2 句话总览最终拍板方向与核心权衡",
   "consensus": ["各方收敛的核心共识1", "核心共识2"],
@@ -272,7 +290,7 @@ func buildJudgeMessages(s *Session, ctxText, stopReason string, finalBorda map[s
 		if r.FollowUp != "" {
 			fmt.Fprintf(&userPrompt, "> 追问焦点：%s\n", r.FollowUp)
 		}
-		for _, st := range r.Statements {
+		for _, st := range shuffleStatements(r.Statements, s.Judge.ModelID+fmt.Sprintf("|r%d", r.Number)) {
 			if st.Absent {
 				fmt.Fprintf(&userPrompt, "- **%s (%s)**: 缺席\n", st.SeatLabel, st.PersonaTitle)
 				continue

@@ -1,0 +1,130 @@
+package webui
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"magpie-council/internal/debate"
+	"magpie-council/internal/magpie"
+	"magpie-council/internal/store"
+)
+
+func newTestServer(t *testing.T, gw magpie.Gateway, callTimeout time.Duration) (*Server, http.Handler) {
+	t.Helper()
+	st, err := store.NewFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := debate.NewEngine(gw, st, debate.WithCallTimeouts(callTimeout, callTimeout), debate.WithHeartbeatInterval(0))
+	srv := NewWithConfig("test-session", "http://127.0.0.1:3425", t.TempDir()+"/config.json", gw, st, eng)
+	t.Cleanup(srv.Close)
+	return srv, srv.Handler()
+}
+
+func authedReq(method, path string, body *bytes.Buffer, token string) *http.Request {
+	var r *http.Request
+	if body != nil {
+		r = httptest.NewRequest(method, "http://127.0.0.1:3497"+path, body)
+	} else {
+		r = httptest.NewRequest(method, "http://127.0.0.1:3497"+path, nil)
+	}
+	r.Header.Set("X-Council-Token", token)
+	return r
+}
+
+func startDebate(t *testing.T, h http.Handler, srv *Server) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/debates", bytes.NewBufferString(`{"topic":"session api test","provider":"auto","mode":"fast","max_rounds":2}`), srv.APIToken()))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("start debate: %d %s", rec.Code, rec.Body.String())
+	}
+	var started struct {
+		SessionID string `json:"session_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &started); err != nil || started.SessionID == "" {
+		t.Fatalf("decode start: %v %s", err, rec.Body.String())
+	}
+	return started.SessionID
+}
+
+func TestSessionRenameDeleteAndRetry(t *testing.T) {
+	gw := &stubGateway{}
+	srv, h := newTestServer(t, gw, 5*time.Second)
+	id := startDebate(t, h, srv)
+	srv.wg.Wait()
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPatch, "/api/sessions/"+id, bytes.NewBufferString(`{"title":"  renamed   session  "}`), srv.APIToken()))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"title":"renamed session"`) {
+		t.Fatalf("rename: %d %s", rec.Code, rec.Body.String())
+	}
+
+	sess, err := srv.store.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seat := sess.Seats[0].Label
+	retryBody := bytes.NewBufferString(`{"seat_label":"` + seat + `","round":1}`)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/"+id+"/retry", retryBody, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("retry: %d %s", rec.Code, rec.Body.String())
+	}
+	var retried debate.Session
+	if err := json.Unmarshal(rec.Body.Bytes(), &retried); err != nil || retried.Verdict == nil {
+		t.Fatalf("retry response: %s", rec.Body.String())
+	}
+	if retried.TotalPromptTokens < 0 || retried.EstimatedCostUSD < 0 {
+		t.Fatalf("retry totals not recomputed: %+v", retried)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/"+id+"/retry", bytes.NewBufferString(`{"seat_label":"Participant Z"}`), srv.APIToken()))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown seat retry = %d, want 400", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodDelete, "/api/sessions/"+id, nil, srv.APIToken()))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d, want 204", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/"+id, nil, srv.APIToken()))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("get deleted = %d, want 404", rec.Code)
+	}
+}
+
+func TestCancelRunningSession(t *testing.T) {
+	gw := &slowStubGateway{delay: 400 * time.Millisecond}
+	srv, h := newTestServer(t, gw, 5*time.Second)
+	id := startDebate(t, h, srv)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/"+id+"/cancel", nil, srv.APIToken()))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("cancel = %d %s", rec.Code, rec.Body.String())
+	}
+	srv.wg.Wait()
+
+	sess, err := srv.store.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.Status != debate.SessionFailed || !strings.Contains(strings.ToLower(sess.Error), "cancelled") {
+		t.Fatalf("cancelled session status=%s error=%q", sess.Status, sess.Error)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/"+id+"/cancel", nil, srv.APIToken()))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("cancel finished session = %d, want 409", rec.Code)
+	}
+}

@@ -97,6 +97,10 @@ func newEngineWithConfig(client magpie.Gateway, st *store.FSStore, cfg config.Co
 		client,
 		st,
 		debate.WithHeartbeatInterval(time.Duration(cfg.HeartbeatSeconds)*time.Second),
+		debate.WithCallTimeouts(
+			time.Duration(cfg.FastTimeoutSeconds)*time.Second,
+			time.Duration(cfg.DeepTimeoutSeconds)*time.Second,
+		),
 	)
 }
 
@@ -107,11 +111,19 @@ func runMCP(ctx context.Context, args []string) error {
 	baseURL := fs.String("base-url", envCfg.BaseURL, "Magpie gateway base URL")
 	apiKey := fs.String("api-key", envCfg.APIKey, "Magpie gateway API key")
 	dataDir := fs.String("data-dir", "", "Session storage directory")
+	fastTimeout := fs.Int("fast-timeout", 0, "Per-model call timeout in fast mode (seconds, 0 = config)")
+	deepTimeout := fs.Int("deep-timeout", 0, "Per-model call timeout in deep mode (seconds, 0 = config)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
 	userCfg, _ := config.Load("")
+	if *fastTimeout > 0 {
+		userCfg.FastTimeoutSeconds = *fastTimeout
+	}
+	if *deepTimeout > 0 {
+		userCfg.DeepTimeoutSeconds = *deepTimeout
+	}
 	st, err := store.NewFSStore(*dataDir)
 	if err != nil {
 		return err
@@ -134,11 +146,19 @@ func runUICLI(ctx context.Context, args []string) error {
 	baseURL := fs.String("base-url", envCfg.BaseURL, "Magpie gateway base URL")
 	apiKey := fs.String("api-key", envCfg.APIKey, "Magpie gateway API key")
 	dataDir := fs.String("data-dir", "", "Session storage directory")
+	fastTimeout := fs.Int("fast-timeout", 0, "Per-model call timeout in fast mode (seconds, 0 = config)")
+	deepTimeout := fs.Int("deep-timeout", 0, "Per-model call timeout in deep mode (seconds, 0 = config)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
 	userCfg, _ := config.Load("")
+	if *fastTimeout > 0 {
+		userCfg.FastTimeoutSeconds = *fastTimeout
+	}
+	if *deepTimeout > 0 {
+		userCfg.DeepTimeoutSeconds = *deepTimeout
+	}
 	st, err := store.NewFSStore(*dataDir)
 	if err != nil {
 		return err
@@ -192,7 +212,7 @@ func runConfigCLI(args []string) error {
 
 	case "set":
 		if len(args) < 2 {
-			return errors.New("usage: magpie-council config set key=value ... (keys: provider, mode, preset, cost_preference, fast_max_rounds, deep_max_rounds, heartbeat_seconds, language)")
+			return errors.New("usage: magpie-council config set key=value ... (keys: provider, mode, preset, cost_preference, fast_max_rounds, deep_max_rounds, heartbeat_seconds, fast_timeout_seconds, deep_timeout_seconds, language)")
 		}
 		cfg, err := config.Load(cfgPath)
 		if err != nil {
@@ -231,6 +251,18 @@ func runConfigCLI(args []string) error {
 					return fmt.Errorf("invalid integer for %s: %w", k, err)
 				}
 				cfg.HeartbeatSeconds = n
+			case "fast_timeout_seconds", "fast_timeout":
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					return fmt.Errorf("invalid integer for %s: %w", k, err)
+				}
+				cfg.FastTimeoutSeconds = n
+			case "deep_timeout_seconds", "deep_timeout":
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					return fmt.Errorf("invalid integer for %s: %w", k, err)
+				}
+				cfg.DeepTimeoutSeconds = n
 			case "lang", "language":
 				cfg.Language = v
 			default:
@@ -322,6 +354,8 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	contextText := fs.String("context", "", "Background context string")
 	contextFile := fs.String("context-file", "", "Read background context from file (comma-separated; supports :start-end line ranges)")
 	maxContextRunes := fs.Int("max-context", 0, "Optional context rune budget override (0 = auto-scaled to model context windows)")
+	fastTimeout := fs.Int("fast-timeout", 0, "Per-model call timeout in fast mode (seconds, 0 = config)")
+	deepTimeout := fs.Int("deep-timeout", 0, "Per-model call timeout in deep mode (seconds, 0 = config)")
 	sessionID := fs.String("session", "", "Existing session_id to continue with follow-up rounds")
 	followUp := fs.String("follow-up", "", "Follow-up prompt/constraints when continuing --session")
 	langFlag := fs.String("lang", userCfg.EffectiveLanguage(), "Output summary language: zh or en")
@@ -333,6 +367,12 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	st, err := store.NewFSStore(*dataDir)
 	if err != nil {
 		return err
+	}
+	if *fastTimeout > 0 {
+		userCfg.FastTimeoutSeconds = *fastTimeout
+	}
+	if *deepTimeout > 0 {
+		userCfg.DeepTimeoutSeconds = *deepTimeout
 	}
 	client := magpie.NewClient(magpie.Config{BaseURL: *baseURL, APIKey: *apiKey})
 	engine := newEngineWithConfig(client, st, userCfg)

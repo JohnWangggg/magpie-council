@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"magpie-council/internal/debate"
 )
@@ -221,6 +222,48 @@ func (s *FSStore) ReadReportHTML(sessionID string) (string, error) {
 		return "", err
 	}
 	return RenderReportHTML(sess)
+}
+
+// Rename sets a user-facing display title without changing the debate topic.
+// An empty title clears the override.
+func (s *FSStore) Rename(sessionID, title string) (*debate.Session, error) {
+	sess, err := s.Load(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	title = strings.Join(strings.Fields(strings.TrimSpace(title)), " ")
+	if len([]rune(title)) > 160 {
+		return nil, fmt.Errorf("title must be at most 160 characters")
+	}
+	sess.Title = title
+	sess.UpdatedAt = time.Now().UTC()
+	if _, err := s.Save(sess); err != nil {
+		return nil, err
+	}
+	return sess, nil
+}
+
+// Delete removes a session directory and every artifact inside it.
+func (s *FSStore) Delete(sessionID string) error {
+	if err := validateSessionID(sessionID); err != nil {
+		return err
+	}
+	dir := filepath.Join(s.baseDir, sessionID)
+	if _, err := os.Stat(dir); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("session %q not found: %w", sessionID, os.ErrNotExist)
+		}
+		return fmt.Errorf("stat session %q: %w", sessionID, err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("delete session %q: %w", sessionID, err)
+	}
+	s.cacheMu.Lock()
+	if s.listCache != nil {
+		delete(s.listCache, sessionID)
+	}
+	s.cacheMu.Unlock()
+	return nil
 }
 
 // SessionModSig returns a lightweight filesystem signature (mtime + size) for session.json

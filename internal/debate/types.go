@@ -38,19 +38,20 @@ const (
 
 // Statement captures one participant's structured response in a round.
 type Statement struct {
-	SeatLabel        string  `json:"seat_label"`
-	Persona          string  `json:"persona"`
-	PersonaTitle     string  `json:"persona_title"`
-	ModelID          string  `json:"model_id"`
-	ServedModel      string  `json:"served_model,omitempty"`
-	FailoverTries    int     `json:"failover_tries,omitempty"`
-	Round            int     `json:"round"`
-	Absent           bool    `json:"absent,omitempty"`
-	Error            string  `json:"error,omitempty"`
-	DurationMs       int64   `json:"duration_ms,omitempty"`
-	PromptTokens     int     `json:"prompt_tokens,omitempty"`
-	CompletionTokens int     `json:"completion_tokens,omitempty"`
-	EstimatedCostUSD float64 `json:"estimated_cost_usd,omitempty"`
+	SeatLabel          string  `json:"seat_label"`
+	Persona            string  `json:"persona"`
+	PersonaTitle       string  `json:"persona_title"`
+	ModelID            string  `json:"model_id"`
+	ServedModel        string  `json:"served_model,omitempty"`
+	FailoverTries      int     `json:"failover_tries,omitempty"`
+	Round              int     `json:"round"`
+	Absent             bool    `json:"absent,omitempty"`
+	Error              string  `json:"error,omitempty"`
+	DurationMs         int64   `json:"duration_ms,omitempty"`
+	PromptTokens       int     `json:"prompt_tokens,omitempty"`
+	CompletionTokens   int     `json:"completion_tokens,omitempty"`
+	CachedPromptTokens int     `json:"cached_prompt_tokens,omitempty"`
+	EstimatedCostUSD   float64 `json:"estimated_cost_usd,omitempty"`
 
 	// Round 1 (blind opening) fields.
 	CorePosition string   `json:"core_position,omitempty"`
@@ -103,6 +104,11 @@ type Verdict struct {
 	BordaScores      map[string]int `json:"borda_scores,omitempty"`
 	StopReason       string         `json:"stop_reason"`
 	FallbackUsed     bool           `json:"fallback_used,omitempty"`
+	Degraded         bool           `json:"degraded,omitempty"`
+	AbsentSeats      int            `json:"absent_seats,omitempty"`
+	SelfJudged       bool           `json:"self_judged,omitempty"`
+	JudgeFallback    bool           `json:"judge_fallback,omitempty"`
+	JudgeCostUSD     float64        `json:"judge_cost_usd,omitempty"`
 }
 
 // Session represents the complete persisted state of a council debate.
@@ -110,6 +116,7 @@ type Session struct {
 	ID                    string                `json:"id"`
 	Status                string                `json:"status"`
 	Topic                 string                `json:"topic"`
+	Title                 string                `json:"title,omitempty"`
 	Context               string                `json:"context,omitempty"`
 	ContextFiles          []string              `json:"context_files,omitempty"`
 	ContextFileDetails    []ContextFileInfo     `json:"context_file_details,omitempty"`
@@ -132,6 +139,7 @@ type Session struct {
 	TotalPromptTokens     int                   `json:"total_prompt_tokens,omitempty"`
 	TotalCompletionTokens int                   `json:"total_completion_tokens,omitempty"`
 	EstimatedCostUSD      float64               `json:"estimated_cost_usd,omitempty"`
+	JudgeCostUSD          float64               `json:"judge_cost_usd,omitempty"`
 	TotalDurationMs       int64                 `json:"total_duration_ms,omitempty"`
 	Error                 string                `json:"error,omitempty"`
 	TranscriptPath        string                `json:"transcript_path,omitempty"`

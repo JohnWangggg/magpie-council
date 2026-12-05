@@ -16,6 +16,12 @@ type ModelPricing struct {
 // EstimatedCostUSD calculates an estimated USD cost for the given token counts.
 // Returns (0, false) when pricing metadata is absent or unparseable (e.g. subscription plans).
 func (p *ModelPricing) EstimatedCostUSD(promptTokens, completionTokens int) (float64, bool) {
+	return p.EstimatedCostUSDWithCache(promptTokens, 0, completionTokens)
+}
+
+// EstimatedCostUSDWithCache is EstimatedCostUSD with prompt-cache-aware token accounting.
+// cachedPromptTokens are billed at input_cache_read when the gateway advertises it.
+func (p *ModelPricing) EstimatedCostUSDWithCache(promptTokens, cachedPromptTokens, completionTokens int) (float64, bool) {
 	if p == nil {
 		return 0, false
 	}
@@ -33,7 +39,17 @@ func (p *ModelPricing) EstimatedCostUSD(promptTokens, completionTokens int) (flo
 	if math.IsNaN(inRate) || math.IsInf(inRate, 0) || math.IsNaN(outRate) || math.IsInf(outRate, 0) || inRate < 0 || outRate < 0 {
 		return 0, false
 	}
-	cost := float64(promptTokens)*inRate + float64(completionTokens)*outRate
+	cacheRate, errCache := strconv.ParseFloat(strings.TrimSpace(p.InputCacheRead), 64)
+	if errCache != nil || math.IsNaN(cacheRate) || math.IsInf(cacheRate, 0) || cacheRate < 0 {
+		cacheRate = inRate
+	}
+	if cachedPromptTokens < 0 {
+		cachedPromptTokens = 0
+	}
+	if cachedPromptTokens > promptTokens {
+		cachedPromptTokens = promptTokens
+	}
+	cost := float64(promptTokens-cachedPromptTokens)*inRate + float64(cachedPromptTokens)*cacheRate + float64(completionTokens)*outRate
 	if math.IsNaN(cost) || math.IsInf(cost, 0) || cost < 0 {
 		return 0, false
 	}
@@ -261,6 +277,27 @@ type Usage struct {
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
 	TotalTokens      int `json:"total_tokens"`
+	// CachedPromptTokens aggregates provider-specific cache-read counters.
+	CachedPromptTokens  int `json:"-"`
+	PromptTokensDetails *struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details,omitempty"`
+	CacheReadInputTokens int `json:"cache_read_input_tokens,omitempty"`
+}
+
+// CacheReadTokens returns the number of prompt tokens served from a provider prompt cache.
+func (u Usage) CacheReadTokens() int {
+	cached := u.CacheReadInputTokens
+	if u.PromptTokensDetails != nil {
+		cached += u.PromptTokensDetails.CachedTokens
+	}
+	if cached < 0 {
+		cached = 0
+	}
+	if cached > u.PromptTokens {
+		return u.PromptTokens
+	}
+	return cached
 }
 
 // ChatResponse is the response payload from POST /v1/chat/completions.

@@ -125,6 +125,9 @@ magpie-council config set mode=deep language=zh
 
 # Launch the standalone spectator dashboard (default 127.0.0.1:3497)
 magpie-council ui --addr 127.0.0.1:3497
+
+# Raise per-call budgets for slow reasoning models (seconds; 0 = config/default)
+magpie-council run -m deep --deep-timeout 300 --fast-timeout 120 "Audit the scheduler"
 ```
 
 ## MCP Tools & Presets
@@ -147,6 +150,23 @@ magpie-council ui --addr 127.0.0.1:3497
 | `code_review` | BugHunter · Maintainability · Performance |
 | `security` | Attacker · Defender · Compliance |
 | `product` | UserAdvocate · Skeptic · Delivery |
+
+Budgets are defaults, not hard limits: persist `fast_timeout_seconds` / `deep_timeout_seconds`
+in `config.json` (5–900s) or pass `--fast-timeout` / `--deep-timeout` to `run`, `ui`, and `mcp`.
+Timeouts and rate limits are reported with an actionable hint, and secrets echoed by providers
+are redacted before they reach the session log.
+
+## Reliability & Fairness
+
+- **Per-seat retry**: after a completed debate, retry exactly one absent or failed seat
+  (`POST /api/sessions/{id}/retry`) instead of re-running the whole council.
+- **Cancellation**: stop a running debate from the dashboard or `POST /api/sessions/{id}/cancel`;
+  the session is persisted as failed with a cancellation reason.
+- **Degraded results are labeled**: verdicts record absent seats, judge fallback, local fallback,
+  and whether the judge was itself a seat (`self_judged`), plus judge-only cost.
+- **Bias controls**: each viewer sees statements in a distinct deterministic order; an independent
+  judge is preferred over seat models; the judge prompt asks for evidence quality, not verbosity.
+- **Cache-aware cost**: prompt-cache discounts are applied when the provider reports cache reads.
 
 ## Native Magpie Page Plugin
 

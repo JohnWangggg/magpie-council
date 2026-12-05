@@ -108,7 +108,23 @@
   }
   .sess-item:hover { background: var(--subtle); }
   .sess-item.active { background: var(--card); border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
-  .sess-row { display: flex; align-items: flex-start; gap: 8px; }
+  .sess-row { display: flex; align-items: flex-start; gap: 8px; padding-right: 46px; }
+  .sess-actions { position: absolute; top: 7px; right: 7px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+  .sess-item { position: relative; }
+  .sess-item:hover .sess-actions, .sess-item.active .sess-actions, .sess-item:focus-within .sess-actions { opacity: 1; }
+  .icon-btn {
+    width: 22px; height: 22px; padding: 0; display: inline-grid; place-items: center;
+    background: var(--card); color: var(--muted); border: 1px solid var(--line);
+    border-radius: 6px; cursor: pointer; font: 12px/1 inherit;
+  }
+  .icon-btn:hover { color: var(--fg); border-color: var(--line-strong); }
+  .icon-btn.armed { color: var(--danger); border-color: var(--danger); }
+  .rename-input {
+    width: 100%; background: var(--card); color: var(--fg); border: 1px solid var(--accent);
+    border-radius: 6px; padding: 3px 6px; font: 13px/1.4 inherit;
+  }
+  .clear-completed { width: 100%; margin-top: 6px; font-size: 12px; }
+  .clear-completed.armed { color: var(--danger); border-color: var(--danger); }
   .dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex: none; }
   .dot.ok { background: var(--ok); }
   .dot.warn { background: var(--warn); }
@@ -332,6 +348,7 @@
         <button class="seg-btn" data-filter="running" type="button" id="fltRunning"></button>
         <button class="seg-btn" data-filter="completed" type="button" id="fltDone"></button>
       </div>
+      <button class="btn ghost clear-completed" id="clearCompletedBtn" type="button" hidden></button>
     </div>
     <div class="rail-list" id="sessionList"></div>
   </aside>
@@ -447,6 +464,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       railCollapse: "收起议题列表",
       railExpand: "展开议题列表",
       copyIdTitle: "复制会话 ID",
+      renameSession: "重命名",
+      deleteSession: "删除",
+      deleteConfirm: "确认删除",
+      clearCompleted: (n) => `清理已完成 (${n})`,
+      clearCompletedConfirm: "再点一次确认清理",
+      actionFailed: "操作失败，请重试",
       noMatch: "没有匹配的会议记录。",
       emptyRail: "暂无会议记录",
       emptyTitle: "静谧的多模型议会观战与回看台",
@@ -471,6 +494,18 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       resumeStart: "断点续跑（+1 轮）",
       resumePlaceholder: "可选：补充新约束，或直接留空按原议题续跑剩余轮次…",
       fallbackBadge: "本地降级汇总",
+      degradedBadge: "降级结果",
+      absentSeats: (n) => `缺席 ${n} 人次`,
+      selfJudgedBadge: "裁判自评",
+      judgeFallbackBadge: "裁判回退",
+      judgeCostLabel: (v) => `裁判费用 $${v}`,
+      retrySeat: "重试该席位",
+      retrySeatConfirm: "再点一次确认重试",
+      retrying: "重试中…",
+      retryFailed: "重试失败",
+      cancelRun: "取消运行",
+      cancelRunConfirm: "再点一次取消",
+      cancelRequested: "已请求取消",
       contextTruncNote: (files) => files ? `超大附件已智能保留头尾关键片段（${files}）。` : "传入背景超过窗口上限，已智能裁剪。",
       ctxInspector: (n) => n > 0 ? `查看传入背景与附件（${n} 个文件）` : "查看传入背景",
       ctxBudgetTag: (r) => `预算 ${Math.round(r / 1000)}k 字符`,
@@ -601,6 +636,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       railCollapse: "Collapse sessions",
       railExpand: "Expand sessions",
       copyIdTitle: "Copy session_id",
+      renameSession: "Rename",
+      deleteSession: "Delete",
+      deleteConfirm: "Confirm delete",
+      clearCompleted: (n) => `Clear completed (${n})`,
+      clearCompletedConfirm: "Click again to confirm",
+      actionFailed: "Action failed, try again",
       noMatch: "No matching sessions.",
       emptyRail: "No sessions yet",
       emptyTitle: "Quiet Multi-Model Spectator & Archive",
@@ -625,6 +666,18 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       resumeStart: "Resume (+1 round)",
       resumePlaceholder: "Optional: add new constraints, or leave blank to resume remaining rounds…",
       fallbackBadge: "Local Fallback",
+      degradedBadge: "Degraded",
+      absentSeats: (n) => `${n} absent seat${n === 1 ? "" : "s"}`,
+      selfJudgedBadge: "Self-judged",
+      judgeFallbackBadge: "Judge fallback",
+      judgeCostLabel: (v) => `judge $${v}`,
+      retrySeat: "Retry seat",
+      retrySeatConfirm: "Click again to retry",
+      retrying: "Retrying…",
+      retryFailed: "Retry failed",
+      cancelRun: "Cancel run",
+      cancelRunConfirm: "Click again to cancel",
+      cancelRequested: "Cancellation requested",
       contextTruncNote: (files) => files ? `Large attachments head/tail trimmed to fit model window (${files}).` : "Context trimmed to fit model window.",
       ctxInspector: (n) => n > 0 ? `View Context & Attached Files (${n})` : "View Debate Context",
       ctxBudgetTag: (r) => `Budget ${Math.round(r / 1000)}k chars`,
@@ -1587,6 +1640,35 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     return data;
   }
 
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-retry-seat]");
+    if (!btn) return;
+    if (btn.dataset.armed !== "1") {
+      btn.dataset.armed = "1";
+      btn.textContent = T().retrySeatConfirm;
+      setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = ""; btn.textContent = T().retrySeat; } }, 3000);
+      return;
+    }
+    if (!activeSession) return;
+    btn.disabled = true;
+    btn.textContent = T().retrying;
+    try {
+      const data = await apiFetch("./api/sessions/" + encodeURIComponent(activeSession.id) + "/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seat_label: btn.dataset.retrySeat, round: Number(btn.dataset.retryRound) }),
+      });
+      activeSession = data.session || data;
+      lastRenderSig = "";
+      renderStage(true);
+      renderRail();
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = T().retryFailed;
+      console.warn(T().actionFailed, err);
+    }
+  });
+
   const RAIL_COLLAPSED_KEY = "magpie-council.rail-collapsed";
   const railWideMq = window.matchMedia("(min-width: 821px)");
   try {
@@ -1670,12 +1752,20 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       [fAll, fRun, fDone].forEach(b => b.classList.toggle("active", b.dataset.filter === railFilter));
     }
 
+    const clearBtn = document.getElementById("clearCompletedBtn");
+    if (clearBtn) {
+      clearBtn.hidden = completedCount === 0;
+      const armed = clearBtn.dataset.armed === "1";
+      clearBtn.classList.toggle("armed", armed);
+      clearBtn.textContent = armed ? t.clearCompletedConfirm : t.clearCompleted(completedCount);
+    }
+
     const q = searchQuery.trim().toLowerCase();
     let filtered = sessions;
     if (railFilter === "running") filtered = filtered.filter(s => s.status === "running");
     else if (railFilter === "completed") filtered = filtered.filter(s => s.status === "completed");
     if (q) {
-      filtered = filtered.filter(s => (s.topic || "").toLowerCase().includes(q) || (s.provider || "").toLowerCase().includes(q) || (s.id || "").toLowerCase().includes(q));
+      filtered = filtered.filter(s => (s.topic || "").toLowerCase().includes(q) || (s.title || "").toLowerCase().includes(q) || (s.provider || "").toLowerCase().includes(q) || (s.id || "").toLowerCase().includes(q));
     }
 
     const listEl = document.getElementById("sessionList");
@@ -1685,10 +1775,14 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     }
     listEl.innerHTML = filtered.map(s => {
       const dotCls = (s.status === "running" && !s.orphaned) ? "live" : (s.orphaned ? "warn" : statusTone(s.status));
-      return `<button class="sess-item ${s.id === activeID ? "active" : ""}" data-id="${esc(s.id)}">
+      return `<div class="sess-item ${s.id === activeID ? "active" : ""}" data-id="${esc(s.id)}" role="button" tabindex="0">
         <div class="sess-row">
           <span class="dot ${dotCls}"></span>
-          <div class="sess-topic">${esc(s.topic)}</div>
+          <div class="sess-topic">${esc(s.title || s.topic)}</div>
+        </div>
+        <div class="sess-actions">
+          <button class="icon-btn" data-act="rename" type="button" title="${esc(t.renameSession)}" aria-label="${esc(t.renameSession)}">✎</button>
+          <button class="icon-btn" data-act="delete" type="button" title="${esc(t.deleteSession)}" aria-label="${esc(t.deleteSession)}">✕</button>
         </div>
         <div class="sess-meta">
           <span>${esc(s.provider)}</span>
@@ -1699,11 +1793,134 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           <span>·</span>
           <span>${esc(relTime(s.updated_at || s.created_at))}</span>
         </div>
-      </button>`;
+      </div>`;
     }).join("");
-    listEl.querySelectorAll(".sess-item").forEach(btn => {
-      btn.onclick = () => selectSession(btn.dataset.id);
+    listEl.querySelectorAll(".sess-item").forEach(row => {
+      const id = row.dataset.id;
+      row.onclick = (e) => {
+        if (e.target.closest("[data-act]")) return;
+        selectSession(id);
+      };
+      row.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          selectSession(id);
+        }
+      };
+      row.querySelector('[data-act="rename"]').onclick = (e) => {
+        e.stopPropagation();
+        startRename(id, row);
+      };
+      row.querySelector('[data-act="delete"]').onclick = (e) => {
+        e.stopPropagation();
+        armDelete(e.currentTarget, id);
+      };
     });
+  }
+
+  function startRename(id, row) {
+    const t = T();
+    const sess = sessions.find(x => x.id === id);
+    if (!sess || row.querySelector(".rename-input")) return;
+    const topicEl = row.querySelector(".sess-topic");
+    const input = document.createElement("input");
+    input.className = "rename-input";
+    input.value = sess.title || sess.topic || "";
+    input.maxLength = 160;
+    input.setAttribute("aria-label", t.renameSession);
+    topicEl.replaceWith(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      if (!save) {
+        renderRail();
+        return;
+      }
+      const title = input.value;
+      try {
+        const updated = await apiFetch("./api/sessions/" + encodeURIComponent(id), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title }),
+        });
+        const idx = sessions.findIndex(x => x.id === id);
+        if (idx >= 0) sessions[idx] = Object.assign({}, sessions[idx], { title: updated.title || "" });
+        if (activeSession && activeSession.id === id) activeSession.title = updated.title || "";
+        renderRail();
+        if (activeSession && activeSession.id === id) renderStage(true);
+      } catch (err) {
+        renderRail();
+        console.warn(t.actionFailed, err);
+      }
+    };
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); finish(true); }
+      else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+    };
+    input.onblur = () => finish(true);
+  }
+
+  function armDelete(btn, id) {
+    const t = T();
+    if (btn.dataset.armed === "1") {
+      delete btn.dataset.armed;
+      deleteSession(id);
+      return;
+    }
+    btn.dataset.armed = "1";
+    btn.classList.add("armed");
+    btn.textContent = "?";
+    btn.title = t.deleteConfirm;
+    setTimeout(() => {
+      if (btn.dataset.armed !== "1") return;
+      delete btn.dataset.armed;
+      btn.classList.remove("armed");
+      btn.textContent = "✕";
+      btn.title = t.deleteSession;
+    }, 3000);
+  }
+
+  async function deleteSession(id) {
+    try {
+      await apiFetch("./api/sessions/" + encodeURIComponent(id), { method: "DELETE" });
+    } catch (err) {
+      console.warn(T().actionFailed, err);
+      return;
+    }
+    sessions = sessions.filter(s => s.id !== id);
+    if (activeID === id) {
+      activeID = sessions.length ? sessions[0].id : null;
+      activeSession = null;
+      lastRenderSig = "";
+    }
+    renderRail();
+    if (activeID) await refreshActiveSession(true);
+    else renderStage(true);
+  }
+
+  async function clearCompleted() {
+    const ids = sessions.filter(s => s.status === "completed").map(s => s.id);
+    const removed = new Set();
+    for (const id of ids) {
+      try {
+        await apiFetch("./api/sessions/" + encodeURIComponent(id), { method: "DELETE" });
+        removed.add(id);
+      } catch (err) {
+        console.warn(T().actionFailed, err);
+      }
+    }
+    sessions = sessions.filter(s => !removed.has(s.id));
+    if (activeID && removed.has(activeID)) {
+      activeID = sessions.length ? sessions[0].id : null;
+      activeSession = null;
+      lastRenderSig = "";
+    }
+    renderRail();
+    if (activeID) await refreshActiveSession(true);
+    else renderStage(true);
   }
 
   function renderEmptyStage() {
@@ -1774,8 +1991,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
 
     let html = `
       <div class="hero-header">
-        <h1>${esc(s.topic)}</h1>
+        <h1>${esc(s.title || s.topic)}</h1>
         <div style="display:flex;gap:6px;flex:none;flex-wrap:wrap">
+          ${isLiveRunning ? `<button class="btn" id="cancelRunBtn" type="button">${esc(t.cancelRun)}</button>` : ""}
           <button class="btn" id="shareImageBtn" type="button">${esc(t.shareImage)}</button>
           ${s.verdict ? `<button class="btn" id="copyVerdictBtn" type="button">${esc(t.copyVerdict)}</button>` : ""}
           ${canContinue ? `<button class="btn ${isResuming ? "primary" : ""}" id="toggleFuBtn" type="button">${esc(isResuming ? t.resumeBtn : t.followUpBtn)}</button>` : ""}
@@ -1889,9 +2107,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       const served = v.judge_served_model && v.judge_served_model.toLowerCase() !== (v.judge_model || "").toLowerCase()
         ? ` · ${esc(t.routed)} <code>${esc(v.judge_served_model)}</code>` : "";
       const stop = v.stop_reason ? ` · ${esc(t.stop[v.stop_reason] || v.stop_reason)}` : "";
-      const fbBadge = v.fallback_used ? ` <span class="pill warn">${esc(t.fallbackBadge)}</span>` : "";
+      let badges = v.fallback_used ? ` <span class="pill warn">${esc(t.fallbackBadge)}</span>` : "";
+      if (v.degraded) badges += ` <span class="pill warn">${esc(t.degradedBadge)}${v.absent_seats ? " · " + esc(t.absentSeats(v.absent_seats)) : ""}</span>`;
+      if (v.self_judged) badges += ` <span class="pill warn">${esc(t.selfJudgedBadge)}</span>`;
+      if (v.judge_fallback) badges += ` <span class="pill warn">${esc(t.judgeFallbackBadge)}</span>`;
+      const judgeCost = v.judge_cost_usd > 0 ? ` · ${esc(t.judgeCostLabel(v.judge_cost_usd.toFixed(4)))}` : "";
       html += `<section class="card verdict-card">
-        <h3>${esc(t.verdict)}${fbBadge} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop})</span></h3>
+        <h3>${esc(t.verdict)}${badges} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop}${judgeCost})</span></h3>
         <p class="summary-text">${esc(v.summary)}</p>`;
       if (v.consensus && v.consensus.length) {
         html += `<h3>${esc(t.consensus)}</h3><ul class="check-list">${v.consensus.map(c => `<li><span class="check-mark">✓</span><span>${esc(c)}</span></li>`).join("")}</ul>`;
@@ -1960,7 +2182,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
               <div class="skel-line" style="width:76%"></div>
               <div class="skel-line" style="width:58%"></div>`;
           } else if (st.absent) {
-            body = `<p class="err"><strong>${esc(t.absent)}${esc(t.colon)}</strong>${esc(st.error)}</p>`;
+            const retry = s.status === "completed" && !isOrphaned ? ` <button class="btn ghost" type="button" data-retry-seat="${esc(st.seat_label)}" data-retry-round="${r.number}">${esc(t.retrySeat)}</button>` : "";
+            body = `<p class="err"><strong>${esc(t.absent)}${esc(t.colon)}</strong>${esc(st.error)}${retry}</p>`;
           } else if (r.phase === "blind_opening") {
             body = `<p><strong>${esc(t.corePos)}${esc(t.colon)}</strong>${esc(st.core_position)}</p>`;
             if (st.key_risks && st.key_risks.length) body += `<p class="muted" style="margin-bottom:2px"><strong>${esc(t.risks)}</strong></p><ul>${st.key_risks.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
@@ -2016,6 +2239,26 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           const el = document.getElementById("copySessionIdBtn");
           if (el && activeSession && activeSession.id === s.id) el.innerHTML = `<code>${esc(s.id)}</code>`;
         }, 1400);
+      };
+    }
+    const cancelRunBtn = document.getElementById("cancelRunBtn");
+    if (cancelRunBtn) {
+      cancelRunBtn.onclick = async () => {
+        if (cancelRunBtn.dataset.armed !== "1") {
+          cancelRunBtn.dataset.armed = "1";
+          cancelRunBtn.textContent = T().cancelRunConfirm;
+          setTimeout(() => { const el = document.getElementById("cancelRunBtn"); if (el) { el.dataset.armed = ""; el.textContent = T().cancelRun; } }, 3000);
+          return;
+        }
+        cancelRunBtn.disabled = true;
+        try {
+          await apiFetch("./api/sessions/" + encodeURIComponent(s.id) + "/cancel", { method: "POST" });
+          cancelRunBtn.textContent = T().cancelRequested;
+        } catch (err) {
+          cancelRunBtn.disabled = false;
+          cancelRunBtn.textContent = T().cancelRun;
+          console.warn(T().actionFailed, err);
+        }
       };
     }
     const copyVerdictBtn = document.getElementById("copyVerdictBtn");
@@ -2323,6 +2566,26 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       renderRail();
     };
   });
+
+  const clearCompletedBtn = document.getElementById("clearCompletedBtn");
+  if (clearCompletedBtn) {
+    clearCompletedBtn.onclick = () => {
+      const t = T();
+      if (clearCompletedBtn.dataset.armed !== "1") {
+        clearCompletedBtn.dataset.armed = "1";
+        renderRail();
+        setTimeout(() => {
+          if (clearCompletedBtn.dataset.armed === "1") {
+            delete clearCompletedBtn.dataset.armed;
+            renderRail();
+          }
+        }, 3000);
+        return;
+      }
+      delete clearCompletedBtn.dataset.armed;
+      clearCompleted();
+    };
+  }
 
   document.getElementById("railToggleBtn").onclick = () => {
     if (railWideMq.matches) {

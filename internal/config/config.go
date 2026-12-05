@@ -13,27 +13,31 @@ import (
 // Config holds user-level default preferences for magpie-council.
 // All fields have sensible defaults so typical users never need to modify them.
 type Config struct {
-	Provider         string `json:"provider"`
-	Mode             string `json:"mode"`
-	Preset           string `json:"preset"`
-	CostPreference   string `json:"cost_preference"`
-	FastMaxRounds    int    `json:"fast_max_rounds"`
-	DeepMaxRounds    int    `json:"deep_max_rounds"`
-	HeartbeatSeconds int    `json:"heartbeat_seconds"`
-	Language         string `json:"language"` // "auto", "zh", "en"
+	Provider           string `json:"provider"`
+	Mode               string `json:"mode"`
+	Preset             string `json:"preset"`
+	CostPreference     string `json:"cost_preference"`
+	FastMaxRounds      int    `json:"fast_max_rounds"`
+	DeepMaxRounds      int    `json:"deep_max_rounds"`
+	HeartbeatSeconds   int    `json:"heartbeat_seconds"`
+	FastTimeoutSeconds int    `json:"fast_timeout_seconds"`
+	DeepTimeoutSeconds int    `json:"deep_timeout_seconds"`
+	Language           string `json:"language"` // "auto", "zh", "en"
 }
 
 // Defaults returns the built-in zero-touch defaults.
 func Defaults() Config {
 	return Config{
-		Provider:         "auto",
-		Mode:             selector.ModeFast,
-		Preset:           selector.PresetArchitecture,
-		CostPreference:   selector.CostBalanced,
-		FastMaxRounds:    3,
-		DeepMaxRounds:    5,
-		HeartbeatSeconds: 12,
-		Language:         "auto",
+		Provider:           "auto",
+		Mode:               selector.ModeFast,
+		Preset:             selector.PresetArchitecture,
+		CostPreference:     selector.CostBalanced,
+		FastMaxRounds:      3,
+		DeepMaxRounds:      5,
+		HeartbeatSeconds:   12,
+		FastTimeoutSeconds: 60,
+		DeepTimeoutSeconds: 150,
+		Language:           "auto",
 	}
 }
 
@@ -55,6 +59,12 @@ func (c Config) Normalize() Config {
 	}
 	if c.HeartbeatSeconds < 0 || c.HeartbeatSeconds > 120 {
 		c.HeartbeatSeconds = d.HeartbeatSeconds
+	}
+	if c.FastTimeoutSeconds < 5 || c.FastTimeoutSeconds > 900 {
+		c.FastTimeoutSeconds = d.FastTimeoutSeconds
+	}
+	if c.DeepTimeoutSeconds < 5 || c.DeepTimeoutSeconds > 900 {
+		c.DeepTimeoutSeconds = d.DeepTimeoutSeconds
 	}
 	switch strings.ToLower(strings.TrimSpace(c.Language)) {
 	case "zh", "zh-cn", "zh-hans", "chinese":

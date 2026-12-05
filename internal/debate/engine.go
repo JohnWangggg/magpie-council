@@ -593,7 +593,7 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 	failAndPersist := func(runErr error) (*Session, error) {
 		progressMu.Lock()
 		session.Status = SessionFailed
-		session.Error = truncateRunes(runErr.Error(), maxStoredErrorRunes)
+		session.Error = truncateRunes(redactSecrets(runErr.Error()), maxStoredErrorRunes)
 		session.ProgressMessage = "Failed: " + session.Error
 		session.TotalDurationMs += e.nowFn().Sub(runStarted).Milliseconds()
 		session.UpdatedAt = e.nowFn().UTC()
@@ -904,8 +904,10 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 	session.TotalPromptTokens += judgeUsage.PromptTokens
 	session.TotalCompletionTokens += judgeUsage.CompletionTokens
 	session.EstimatedCostUSD += judgeCost
+	session.JudgeCostUSD = judgeCost
 	session.TotalDurationMs += e.nowFn().Sub(runStarted).Milliseconds()
 	session.Verdict = verdict
+	enrichVerdict(session, verdict, judgeCost)
 	session.Status = SessionCompleted
 	session.CompletedAt = &now
 	session.UpdatedAt = now
@@ -958,7 +960,7 @@ func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.S
 
 	if err != nil {
 		st.Absent = true
-		st.Error = truncateRunes(err.Error(), maxStoredErrorRunes)
+		st.Error = truncateRunes(formatCallError(err, callTimeout), maxStoredErrorRunes)
 		st.Status = StatusAbsent
 		return st
 	}
@@ -976,7 +978,8 @@ func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.S
 
 	st.PromptTokens = resp.Usage.PromptTokens
 	st.CompletionTokens = resp.Usage.CompletionTokens
-	if cost, ok := seat.Pricing.EstimatedCostUSD(st.PromptTokens, st.CompletionTokens); ok {
+	st.CachedPromptTokens = resp.Usage.CacheReadTokens()
+	if cost, ok := seat.Pricing.EstimatedCostUSDWithCache(st.PromptTokens, st.CachedPromptTokens, st.CompletionTokens); ok {
 		st.EstimatedCostUSD = cost
 	}
 
@@ -1026,7 +1029,7 @@ func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopRe
 		totalUsage.PromptTokens += resp.Usage.PromptTokens
 		totalUsage.CompletionTokens += resp.Usage.CompletionTokens
 		totalUsage.TotalTokens += resp.Usage.TotalTokens
-		if cost, ok := cand.Pricing.EstimatedCostUSD(resp.Usage.PromptTokens, resp.Usage.CompletionTokens); ok {
+		if cost, ok := cand.Pricing.EstimatedCostUSDWithCache(resp.Usage.PromptTokens, resp.Usage.CacheReadTokens(), resp.Usage.CompletionTokens); ok {
 			totalCost += cost
 		}
 
@@ -1175,6 +1178,59 @@ func isLabelBoundary(b byte) bool {
 	}
 	// Non-ASCII byte (e.g. Chinese punctuation like （、：、—).
 	return b >= 0x80
+}
+
+// preferNonSeatCandidates tries independent judges before falling back to a seat model,
+// avoiding self-judging whenever an external judge is available.
+func preferNonSeatCandidates(session *Session, candidates []selector.JudgeConfig) []selector.JudgeConfig {
+	if len(candidates) < 2 {
+		return candidates
+	}
+	out := make([]selector.JudgeConfig, 0, len(candidates))
+	for _, c := range candidates {
+		if !isSeatModel(session, c.ModelID) {
+			out = append(out, c)
+		}
+	}
+	for _, c := range candidates {
+		if isSeatModel(session, c.ModelID) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func isSeatModel(session *Session, modelID string) bool {
+	for _, seat := range session.Seats {
+		if strings.EqualFold(strings.TrimSpace(seat.ModelID), strings.TrimSpace(modelID)) {
+			return true
+		}
+	}
+	return false
+}
+
+func assessDegradation(session *Session) (bool, int) {
+	absent := 0
+	for _, r := range session.Rounds {
+		for _, st := range r.Statements {
+			if st.Absent {
+				absent++
+			}
+		}
+	}
+	degraded := absent > 0 || (session.Verdict != nil && session.Verdict.FallbackUsed)
+	return degraded, absent
+}
+
+// enrichVerdict records observability metadata that the judge itself cannot know.
+func enrichVerdict(session *Session, v *Verdict, judgeCost float64) {
+	if v == nil {
+		return
+	}
+	v.JudgeCostUSD = judgeCost
+	v.Degraded, v.AbsentSeats = assessDegradation(session)
+	v.SelfJudged = isSeatModel(session, v.JudgeModel)
+	v.JudgeFallback = session.Judge.ModelID != "" && !strings.EqualFold(v.JudgeModel, session.Judge.ModelID)
 }
 
 func buildJudgeCandidates(session *Session) []selector.JudgeConfig {

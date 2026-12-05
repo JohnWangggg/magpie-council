@@ -43,6 +43,9 @@ type Server struct {
 	bgCtx    context.Context
 	bgCancel context.CancelFunc
 	wg       sync.WaitGroup
+
+	runMu      sync.Mutex
+	runCancels map[string]context.CancelFunc
 }
 
 // New creates a new Web UI & API server.
@@ -66,6 +69,7 @@ func NewWithConfig(version, magpieURL, configPath string, gw magpie.Gateway, st 
 		engine:     engine,
 		bgCtx:      bgCtx,
 		bgCancel:   bgCancel,
+		runCancels: make(map[string]context.CancelFunc),
 	}
 }
 
@@ -123,7 +127,7 @@ func isLoopbackHost(rawHost string) bool {
 }
 
 func (s *Server) withAPIAuth(next http.HandlerFunc) http.HandlerFunc {
-	return s.withAuth(false, "GET, POST, PUT, OPTIONS", true, next)
+	return s.withAuth(false, "GET, POST, PUT, PATCH, DELETE, OPTIONS", true, next)
 }
 
 func (s *Server) withReportAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -332,6 +336,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, _ *http.Request) {
 		Orphaned         bool      `json:"orphaned,omitempty"`
 		StopReason       string    `json:"stop_reason,omitempty"`
 		Topic            string    `json:"topic"`
+		Title            string    `json:"title,omitempty"`
 		Provider         string    `json:"provider"`
 		Mode             string    `json:"mode"`
 		Preset           string    `json:"preset"`
@@ -357,6 +362,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, _ *http.Request) {
 			Orphaned:         orphaned,
 			StopReason:       stopReason,
 			Topic:            sess.Topic,
+			Title:            sess.Title,
 			Provider:         sess.Provider,
 			Mode:             sess.Mode,
 			Preset:           sess.Preset,
@@ -423,19 +429,78 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 		})(w, r)
 		return
 	}
-	s.withAPIAuth(func(w http.ResponseWriter, _ *http.Request) {
-		sess, err := s.store.Load(id)
-		if err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return
+	if len(parts) == 2 && parts[1] == "cancel" {
+		s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.handleCancelSession(w, r, id)
+		})(w, r)
+		return
+	}
+	if len(parts) == 2 && parts[1] == "retry" {
+		s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.handleRetrySeat(w, r, id)
+		})(w, r)
+		return
+	}
+	s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPatch:
+			s.handleRenameSession(w, r, id)
+		case http.MethodDelete:
+			s.handleDeleteSession(w, id)
+		default:
+			sess, err := s.store.Load(id)
+			if err != nil {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+				return
+			}
+			runnerActive, orphaned := s.sessionLiveness(sess)
+			writeJSON(w, http.StatusOK, sessionDetailResponse{
+				Session:      sess,
+				RunnerActive: runnerActive,
+				Orphaned:     orphaned,
+			})
 		}
-		runnerActive, orphaned := s.sessionLiveness(sess)
-		writeJSON(w, http.StatusOK, sessionDetailResponse{
-			Session:      sess,
-			RunnerActive: runnerActive,
-			Orphaned:     orphaned,
-		})
 	})(w, r)
+}
+
+func (s *Server) handleRenameSession(w http.ResponseWriter, r *http.Request, id string) {
+	if s.store.IsSessionLocked(id) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "session is running"})
+		return
+	}
+	var body struct {
+		Title string `json:"title"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
+		return
+	}
+	sess, err := s.store.Rename(id, body.Title)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, os.ErrNotExist) {
+			status = http.StatusNotFound
+		}
+		writeJSON(w, status, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, sessionDetailResponse{Session: sess})
+}
+
+func (s *Server) handleDeleteSession(w http.ResponseWriter, id string) {
+	if s.store.IsSessionLocked(id) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "session is running"})
+		return
+	}
+	if err := s.store.Delete(id); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, os.ErrNotExist) {
+			status = http.StatusNotFound
+		}
+		writeJSON(w, status, map[string]any{"error": err.Error()})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, id string) {
@@ -647,18 +712,94 @@ func (s *Server) handleDebates(w http.ResponseWriter, r *http.Request) {
 
 	sessionID := sess.ID
 	timeout := s.engine.AsyncRunTimeout(sess)
+	runCtx, cancel := context.WithTimeout(s.bgCtx, timeout)
+	s.runMu.Lock()
+	s.runCancels[sessionID] = cancel
+	s.runMu.Unlock()
 	s.wg.Add(1)
-	go func(active *debate.Session, release func(), runTimeout time.Duration) {
+	go func(active *debate.Session, release func(), ctx context.Context, cancelRun context.CancelFunc) {
 		defer s.wg.Done()
 		defer release()
-		runCtx, cancel := context.WithTimeout(s.bgCtx, runTimeout)
-		defer cancel()
-		_, _ = s.engine.RunSessionLocked(runCtx, active, nil)
-	}(sess, unlock, timeout)
+		defer cancelRun()
+		defer func() {
+			s.runMu.Lock()
+			delete(s.runCancels, active.ID)
+			s.runMu.Unlock()
+		}()
+		_, _ = s.engine.RunSessionLocked(ctx, active, nil)
+	}(sess, unlock, runCtx, cancel)
 
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"session_id": sessionID,
 		"status":     debate.SessionRunning,
+	})
+}
+
+func (s *Server) handleCancelSession(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
+		return
+	}
+	s.runMu.Lock()
+	cancel := s.runCancels[id]
+	s.runMu.Unlock()
+	if cancel == nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "session is not running"})
+		return
+	}
+	cancel()
+	writeJSON(w, http.StatusAccepted, map[string]any{"session_id": id, "status": "cancelling"})
+}
+
+func (s *Server) handleRetrySeat(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
+		return
+	}
+	var body struct {
+		SeatLabel string `json:"seat_label"`
+		Round     int    `json:"round"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
+		return
+	}
+	if strings.TrimSpace(body.SeatLabel) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "seat_label is required"})
+		return
+	}
+	unlock, lockErr := s.store.TryLockSession(id)
+	if lockErr != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(lockErr, store.ErrSessionLocked) {
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]any{"error": lockErr.Error()})
+		return
+	}
+	defer unlock()
+
+	sess, err := s.store.Load(id)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+		return
+	}
+	runTimeout := s.engine.AsyncRunTimeout(sess)
+	ctx, cancel := context.WithTimeout(s.bgCtx, runTimeout)
+	defer cancel()
+	retried, err := s.engine.RetrySeat(ctx, sess, body.SeatLabel, body.Round)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			status = http.StatusGatewayTimeout
+		}
+		writeJSON(w, status, map[string]any{"error": err.Error(), "session": retried})
+		return
+	}
+	writeJSON(w, http.StatusOK, sessionDetailResponse{
+		Session:      retried,
+		RunnerActive: false,
+		Orphaned:     false,
 	})
 }
 

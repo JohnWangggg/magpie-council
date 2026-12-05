@@ -120,6 +120,9 @@ magpie-council config set mode=deep language=zh
 
 # 独立启动本地观战与归档面板（默认 127.0.0.1:3497）
 magpie-council ui --addr 127.0.0.1:3497
+
+# 为慢速推理模型放宽单次调用预算（秒；0 表示沿用配置/默认值）
+magpie-council run -m deep --deep-timeout 300 --fast-timeout 120 "审计调度器实现"
 ```
 
 ## MCP 工具与评审场景
@@ -142,6 +145,18 @@ magpie-council ui --addr 127.0.0.1:3497
 | `code_review` | 缺陷与边界 · 可维护性 · 性能与并发 |
 | `security` | 红队攻击面 · 权限与隔离 · 容灾与审计 |
 | `product` | 用户价值 · 商业与反例 · MVP 与 ROI |
+
+超时预算是默认值而非硬限制：可在 `config.json` 持久化 `fast_timeout_seconds` /
+`deep_timeout_seconds`（5–900 秒），或对 `run`、`ui`、`mcp` 传 `--fast-timeout` /
+`--deep-timeout`。超时与限流错误会附带可操作提示；供应商回显的密钥在写入会话前会被脱敏。
+
+## 可靠性与公平性
+
+- **单席重试**：会议结束后只重试某个缺席或失败的席位（`POST /api/sessions/{id}/retry`），无需整场重跑。
+- **取消运行**：面板或 `POST /api/sessions/{id}/cancel` 可中止进行中的会议；会话以失败状态保留取消原因。
+- **降级可见**：裁决记录缺席席位、裁判回退、本地降级汇总，以及裁判是否本身是参会席位（`self_judged`），并单独记录裁判费用。
+- **偏见控制**：不同读取者看到的发言顺序不同且确定；优先使用独立裁判，席位模型只作兜底；裁判提示词要求按证据质量而非篇幅评分。
+- **缓存感知成本**：供应商返回缓存命中时，按缓存价格折算费用。
 
 ## Magpie 原生侧栏插件
 
