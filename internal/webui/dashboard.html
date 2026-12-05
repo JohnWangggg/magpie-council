@@ -331,6 +331,19 @@
   }
   .claim-empty { font-size:12px; color:var(--muted); padding:8px 2px; }
   .claim-return { font-size:11px; padding:3px 8px; margin-bottom:8px; }
+  .claim-rail { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:2px 0 8px; }
+  .claim-rail-label { font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .claim-rail-btn {
+    border:1px solid var(--line-strong); border-radius:999px; background:transparent;
+    color:var(--muted); font-size:11px; padding:3px 8px; cursor:pointer;
+  }
+  .claim-rail-btn:hover { color:var(--fg); border-color:var(--accent); }
+  .claim-rail-btn.hold { border-color:color-mix(in srgb, var(--warn) 60%, var(--line-strong)); color:var(--warn-fg); }
+  .claim-link {
+    border:1px solid var(--line-strong); border-radius:999px; background:transparent;
+    color:var(--muted); font-size:10px; padding:2px 7px; cursor:pointer; white-space:nowrap;
+  }
+  .claim-link:hover { color:var(--fg); border-color:var(--accent); }
   .claim-card {
     border:1px solid var(--line); border-left:3px solid var(--claim-color, var(--line-strong));
     border-radius:10px; padding:11px 13px; background:var(--subtle);
@@ -701,6 +714,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimNoQuestion: "裁判未给出具体问题",
       claimJump: "跳到该席位原发言",
       claimBack: (id) => `返回 ${id}`,
+      claimRailLabel: "结论锚点",
+      claimLink: "跳到此结论",
       claimFilterLabel: "按决策或引用状态筛选",
       claimFilterAll: "全部",
       claimUnmatched: "含未命中引用",
@@ -905,6 +920,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimNoQuestion: "The judge did not state a concrete question",
       claimJump: "Jump to this seat's statement",
       claimBack: (id) => `Back to ${id}`,
+      claimRailLabel: "Claim anchors",
+      claimLink: "Jump to this claim",
       claimFilterLabel: "Filter by decision or citation state",
       claimFilterAll: "All",
       claimUnmatched: "Unmatched quotes",
@@ -1048,6 +1065,18 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   document.documentElement.dataset.theme = theme;
 
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+  const normText = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+  function statementCorpus(st) {
+    return normText([st.core_position, st.key_risks, st.assumptions, st.critique, st.revision, st.raw_content].join(" "));
+  }
+  function claimsForStatement(st, claims) {
+    const seat = String(st.seat_label || "").toLowerCase();
+    const corpus = statementCorpus(st);
+    if (!seat || !corpus) return [];
+    return (claims || []).map((c, ci) => ({ c, ci })).filter(({ c }) =>
+      (c.evidence || []).some(e => e.verified && String(e.seat_label || "").toLowerCase() === seat &&
+        normText(e.quote) && corpus.includes(normText(e.quote))));
+  }
   const T = () => I18N[lang];
   const seatName = (lbl) => String(lbl || "").replace(/^Participant\s+/i, T().seatPrefix);
   const personaName = (p, fb) => T().persona[p] || (lang === "zh" ? (fb || p) : p);
@@ -2192,6 +2221,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const priority = { hold: 0, revise: 1, approve: 2 };
     const ordered = claims.map((c, ci) => ({ c, ci, dec: counts[c.decision] === undefined ? "hold" : c.decision }))
       .sort((a, b) => priority[a.dec] - priority[b.dec] || a.ci - b.ci);
+    const rail = ordered.length > 1 ? `
+      <div class="claim-rail" role="group" aria-label="${esc(t.claimRailLabel)}">
+        <span class="claim-rail-label">${esc(t.claimRailLabel)}</span>
+        ${ordered.map(({ c, ci, dec }) => {
+          const id = c.id || "C" + (ci + 1);
+          return `<button type="button" class="claim-rail-btn ${dec}" data-claim-jump="${ci}"
+            aria-label="${esc(t.claimLink + " " + id + " · " + t.claimDecision[dec])}">${esc(id)} · ${esc(t.claimDecision[dec])}</button>`;
+        }).join("")}
+      </div>` : "";
     const cards = ordered.map(({ c, ci, dec }) => {
       const evidence = (c.evidence || []).map((e, ei) => {
         const seat = seatName(e.seat_label);
@@ -2212,7 +2250,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       }).join("");
       const operator = dec === "hold" ? `
         <div class="operator-question"><strong>${esc(t.claimQuestion)}</strong>${c.operator_question ? ": " + esc(c.operator_question) : " — " + esc(t.claimNoQuestion)}</div>` : "";
-      return `<div class="claim-card ${dec}">
+      return `<div class="claim-card ${dec}" data-claim-idx="${ci}">
         <div class="claim-top">
           <span class="claim-id">${esc(c.id || "C" + (ci + 1))}</span>
           <span class="claim-pill ${dec}">${esc(t.claimDecision[dec])}</span>
@@ -2233,6 +2271,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         <h3>${esc(t.claimLedger)}</h3>
         <span class="pm-summary">${esc(t.claimSummary(claims.length, verifiedEvidence, unverifiedEvidence))}${parts.length ? " · " + esc(parts.join(" · ")) : ""}</span>
       </div>
+      ${rail}
       ${filters}
       ${cards}
       <div class="claim-empty" hidden></div>
@@ -2301,6 +2340,17 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const t = T();
     focusJumpTarget(target, t.jumpTo(seatName(ev.seat_label)));
     addClaimReturn(target, claimIdx, evidenceIdx, claim.id || "C" + (claimIdx + 1));
+  }
+
+  function jumpToClaim(claimIdx) {
+    const claims = activeSession && activeSession.verdict ? (activeSession.verdict.claims || []) : [];
+    const claim = claims[claimIdx];
+    const ledger = document.querySelector(".claim-ledger");
+    if (!claim || !ledger) return;
+    claimFilter = "all";
+    applyClaimFilter(ledger, "all", false);
+    const card = ledger.querySelector(`.claim-card[data-claim-idx="${claimIdx}"]`);
+    if (card) focusJumpTarget(card, T().jumpTo(claim.id || "C" + (claimIdx + 1)));
   }
 
   function addClaimReturn(target, claimIdx, evidenceIdx, claimId) {
@@ -2643,6 +2693,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           const fail = st.failover_tries ? ` · ${esc(t.failover(st.failover_tries))}` : "";
           const voteBadge = st.status ? ` <span class="pill ${statusTone(st.status)}">${esc(t.vote[st.status] || st.status)}</span>` : "";
           const retriedBadge = st.retried ? ` <span class="pill">${esc(t.processRetried)}</span>` : "";
+          const verdictClaims = activeSession && activeSession.verdict ? (activeSession.verdict.claims || []) : [];
+          const claimLinks = claimsForStatement(st, verdictClaims).map(({ c, ci }) => {
+            const id = c.id || "C" + (ci + 1);
+            return `<button type="button" class="claim-link" data-claim-jump="${ci}"
+              aria-label="${esc(t.claimLink + " " + id)}">↳ ${esc(id)}</button>`;
+          }).join("");
           const conf = st.confidence ? ` · ${esc(t.confidence(st.confidence))}` : "";
           let body = "";
           if (pending) {
@@ -2667,7 +2723,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           }
           return `<div class="seat-card ${pending ? "thinking" : ""}" id="stmt-${r.number}-${si}" data-stmt-key="${r.number}:${si}" data-seat-label="${esc(st.seat_label)}" style="--seat-color:${seatColor(st.seat_label)}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
-              <span style="display:inline-flex;align-items:center;gap:7px">${seatAvatar(st.seat_label)}<strong>${esc(seatName(st.seat_label))} · ${esc(personaName(st.persona, st.persona_title))}</strong></span>${voteBadge}${retriedBadge}
+              <span style="display:inline-flex;align-items:center;gap:7px">${seatAvatar(st.seat_label)}<strong>${esc(seatName(st.seat_label))} · ${esc(personaName(st.persona, st.persona_title))}</strong></span><span style="display:inline-flex;gap:4px;flex-wrap:wrap">${claimLinks}</span>${voteBadge}${retriedBadge}
             </div>
             <div class="muted" style="margin-bottom:8px"><code>${esc(st.model_id)}</code>${served}${fail}${conf}</div>
             ${body}
@@ -2707,6 +2763,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     });
     stageEl.querySelectorAll("[data-cite-claim]").forEach(btn => {
       btn.onclick = () => jumpToCitation(Number(btn.dataset.citeClaim), Number(btn.dataset.citeEvidence));
+    });
+    stageEl.querySelectorAll("[data-claim-jump]").forEach(btn => {
+      btn.onclick = () => jumpToClaim(Number(btn.dataset.claimJump));
     });
     stageEl.querySelectorAll('[data-jump="verdict"]').forEach(btn => {
       btn.onclick = () => {

@@ -167,7 +167,7 @@ are redacted before they reach the session log.
 - **Decision evidence ledger**: the judge marks each claim adopt / revise / needs-decision and
   supplies proposed wording plus verbatim quotes. The dashboard flags whether each quote can be
   matched in the named seat's statement and jumps back to it; needs-decision items carry the
-  operator question. Hold items sort first; filter by decision or unmatched quotes, and quotes lay out in two columns on wide screens.
+  operator question. Hold items sort first; filter by decision or unmatched quotes, and quotes lay out in two columns on wide screens. An anchor rail and ↳ badges on source statements link each claim back to the turn that supports it.
 - **Bias controls**: each viewer sees statements in a distinct deterministic order; an independent
   judge is preferred over seat models; the judge prompt asks for evidence quality, not verbosity.
 - **Cache-aware cost**: prompt-cache discounts are applied when the provider reports cache reads.
