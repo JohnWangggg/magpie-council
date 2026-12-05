@@ -160,3 +160,21 @@ Do not ask the owner. Do not post publicly.
   `<code>magpie-council sign stale-session-1</code>` in both zh and en, with no
   `ERROR:CONSOLE`/uncaught errors. A second valid-signed fixture rendered no hint.
 - Next: T3 — one reliable CI quality-gate job.
+
+## 2026-12-06 00:57 — T3 macOS CI job (P1)
+
+- Commit: `6f0d768` ci: run vet and race tests on macOS
+- Change: added a second CI job `macos` (`macos-latest`, `timeout-minutes: 15`)
+  running `go vet ./...` and `go test -race -count=1 ./...`. The existing `verify`
+  job is unchanged. Chose macOS over govulncheck/staticcheck: no new toolchain or
+  vulnerability-DB dependency, no risk of a pre-existing red backlog, and it covers
+  a platform we ship (darwin/arm64).
+- Files: `.github/workflows/ci.yml` (+18 lines).
+- Gate: `go test ./...` 110 passed / 10 packages; `go test -race ./...` 110 passed;
+  `go vet ./...` clean; `gofmt -l .` empty. (Dashboard JS untouched.)
+- CI: workflow YAML parsed locally with two jobs (`verify`, `macos`); the real
+  GitHub Actions run for `6f0d768` (run `47544753945`) is green — `macOS (race
+  tests)` 1m46s, `verify` green, total run well under the ~10 min budget. Only
+  annotations are the pre-existing Node 20 action deprecation notices (recorded as
+  a P3 follow-up).
+- Next: T4 — `docs/research/2026-12-06-market.md` + README comparison accuracy.

@@ -4,7 +4,7 @@ Updated by the overnight worker after every task. Do not ask the owner.
 
 - [x] T1 P0 — `verify --expect-fingerprint` / `--expect-public-key` + tests + docs (9bdc6da)
 - [x] T2 P0 — stale-signature dashboard hint with the exact re-sign command (c368025)
-- [ ] T3 P1 — CI quality gate (one reliable new job; no guaranteed-red job)
+- [x] T3 P1 — CI quality gate: macOS race-test job added and green (6f0d768)
 - [ ] T4 P1 — 2026-12-06 market/positioning doc + README table accuracy
 - [ ] T5 P0 — release 0.2.18 (only after T1–T4 + full gate)
 
@@ -14,6 +14,8 @@ Updated by the overnight worker after every task. Do not ask the owner.
 - P1: `council_verify` MCP tool or a `signature_status` health check in CI
 - P2: GitHub Action PR comment / Magpie marketplace listing
 - P2: URL source fetching for evidence (security-sensitive; do not rush)
+- P3: GitHub Actions pins still target Node 20 (runner deprecation annotation on
+  `checkout@v4` / `setup-go@v5` / `setup-node@v4`); bump action majors when time permits.
 
 ## Status notes
 
@@ -27,4 +29,10 @@ Updated by the overnight worker after every task. Do not ask the owner.
   and the `--key`/`--data-dir` caveat) only when `present && !valid`. Verified in
   headless Chrome on a real stale signature (zh + en), no console errors; a valid
   signature shows no hint. 110 tests pass, race + vet clean. Next: T3.
+- 2026-12-06 00:57 — T3 done in 6f0d768. New `macos` CI job (macos-latest,
+  `timeout-minutes: 15`) runs `go vet ./...` + `go test -race -count=1 ./...`.
+  Local equivalent (this macOS arm64 machine) 110 tests pass, race + vet clean;
+  the real GitHub Actions run for 6f0d768 is green (`macOS (race tests)` 1m46s,
+  `verify` green). Chose macOS over govulncheck/staticcheck: no new toolchain,
+  no pre-existing backlog risk, and it covers a platform we ship to. Next: T4.
 - X/HN were not posted; X draft was closed without publishing.
