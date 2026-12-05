@@ -5,7 +5,7 @@ Updated by the overnight worker after every task. Do not ask the owner.
 - [x] T1 P0 — `verify --expect-fingerprint` / `--expect-public-key` + tests + docs (9bdc6da)
 - [x] T2 P0 — stale-signature dashboard hint with the exact re-sign command (c368025)
 - [x] T3 P1 — CI quality gate: macOS race-test job added and green (6f0d768)
-- [ ] T4 P1 — 2026-12-06 market/positioning doc + README table accuracy
+- [x] T4 P1 — 2026-12-06 market/positioning doc + README comparison rows (e8f074a)
 - [ ] T5 P0 — release 0.2.18 (only after T1–T4 + full gate)
 
 ## Follow-ups (not blocking release)
@@ -35,4 +35,10 @@ Updated by the overnight worker after every task. Do not ask the owner.
   the real GitHub Actions run for 6f0d768 is green (`macOS (race tests)` 1m46s,
   `verify` green). Chose macOS over govulncheck/staticcheck: no new toolchain,
   no pre-existing backlog risk, and it covers a platform we ship to. Next: T4.
+- 2026-12-06 01:02 — T4 done in e8f074a. Added `docs/research/2026-12-06-market.md`
+  (GitHub metadata re-verified via `gh api`, both READMEs of the two focus competitors
+  read, X scan + reply draft marked owner-approval-only). README EN/ZH each gained an
+  "Other open-source councils" table with `hex/claude-council` and `the-ai-counsel`,
+  plus the distribution fact: no hosted mode. 110 tests pass, race + vet clean.
+  Next: T5 release 0.2.18.
 - X/HN were not posted; X draft was closed without publishing.

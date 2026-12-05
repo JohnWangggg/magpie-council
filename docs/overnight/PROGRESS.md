@@ -178,3 +178,25 @@ Do not ask the owner. Do not post publicly.
   annotations are the pre-existing Node 20 action deprecation notices (recorded as
   a P3 follow-up).
 - Next: T4 — `docs/research/2026-12-06-market.md` + README comparison accuracy.
+
+## 2026-12-06 01:02 — T4 market scan + README comparison rows (P1)
+
+- Commit: `e8f074a` docs: add 2026-12-06 market scan and competitor comparison rows
+- Change: new `docs/research/2026-12-06-market.md` with the full scan: GitHub
+  metadata re-verified via `gh api` (karpathy/llm-council 27,295★ / last push
+  2025-11-22; aiwithremy 3,471★; tenfoldmarc 1,117★; hex/claude-council 975★ /
+  last push 2026-11-30; jacob-bd/the-ai-counsel 167★ / 2026-11-25;
+  autopus-ai/autopus-adk 109★; spranab/brainstorm-mcp 74★), both focus competitors'
+  READMEs read for capability claims, audit-adjacent products, X signals, and a
+  reply draft for `@UnusExUno` marked “owner approval only — do not post overnight”.
+  `README.md` / `README.zh-CN.md` each gained an “Other open-source councils” table
+  with `hex/claude-council` and `the-ai-counsel` rows (form / strength / gap) and a
+  note that distribution is local binary + MCP + Magpie sidebar + `npx skills add`,
+  with **no hosted mode**. No claim of a Claude Code marketplace listing anywhere.
+- Files: `docs/research/2026-12-06-market.md` (new), `README.md`, `README.zh-CN.md`,
+  `docs/overnight/STATE.md`, `docs/overnight/PROGRESS.md`.
+- Gate: `go test ./...` 110 passed / 10 packages; `go test -race ./...` 110 passed;
+  `go vet ./...` clean; `gofmt -l .` empty. Dashboard JS untouched, so `node --check`
+  not applicable this cycle.
+- Push: `dc5f8ae..e8f074a main -> main` on the first attempt.
+- Next: T5 — release 0.2.18 per `docs/overnight/RELEASE.md` (T1–T4 all done).
