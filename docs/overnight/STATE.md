@@ -6,7 +6,7 @@ Updated by the overnight worker after every task. Do not ask the owner.
 - [x] T2 P0 — stale-signature dashboard hint with the exact re-sign command (c368025)
 - [x] T3 P1 — CI quality gate: macOS race-test job added and green (6f0d768)
 - [x] T4 P1 — 2026-12-06 market/positioning doc + README comparison rows (e8f074a)
-- [ ] T5 P0 — release 0.2.18 (only after T1–T4 + full gate)
+- [x] T5 P0 — release 0.2.18: tag `v0.2.18` (commit b989954), 7-asset GitHub Release, npm latest 0.2.18 ×2, MCP registry 0.2.18 active, local binary 0.2.18 (checksum-matched)
 
 ## Follow-ups (not blocking release)
 
@@ -42,3 +42,5 @@ Updated by the overnight worker after every task. Do not ask the owner.
   plus the distribution fact: no hosted mode. 110 tests pass, race + vet clean.
   Next: T5 release 0.2.18.
 - X/HN were not posted; X draft was closed without publishing.
+
+ALL_DONE

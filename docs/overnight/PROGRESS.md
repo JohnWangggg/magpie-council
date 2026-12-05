@@ -200,3 +200,65 @@ Do not ask the owner. Do not post publicly.
   not applicable this cycle.
 - Push: `dc5f8ae..e8f074a main -> main` on the first attempt.
 - Next: T5 — release 0.2.18 per `docs/overnight/RELEASE.md` (T1–T4 all done).
+
+## 2026-12-06 01:14 — T5 release 0.2.18 (P0, final gate)
+
+- Commit: `b989954` release: v0.2.18 (9 files, 10 insertions / 10 deletions); annotated
+  tag `v0.2.18` (`c2f603f`, message “v0.2.18: signed verdicts, approval history,
+  fingerprint pinning”).
+- Preconditions: `git status` clean; T1–T4 all `[x]`; pre-bump gate green
+  (`go test ./...` 110 passed / 10 packages, `go test -race ./...` 110 passed,
+  `go vet ./...` clean, `gofmt -l .` empty).
+- Version bump: `cmd/magpie-council/main.go`, `server.json` (both version fields),
+  `README.md` + `README.zh-CN.md` badges (2 occurrences each), `npm/package.json`,
+  `magpie-plugin/package.json`, `.claude-plugin/plugin.json`, root `package.json`,
+  `site/index.html` eyebrow (`0.2.18-dev` → `0.2.18`). `node
+  scripts/sync-root-manifest.mjs --check` exit 0; `go build` binary prints
+  `magpie-council 0.2.18`; no `0.2.17` left outside `docs/`.
+- GitHub Release: https://github.com/JohnWangggg/magpie-council/releases/tag/v0.2.18
+  — `isDraft:false`, 7 assets (`checksums.txt` + darwin/linux/windows ×
+  amd64/arm64). Release workflow run `47545540975` green in 1m7s (vet + race tests +
+  GoReleaser). Post-release CI runs on the release commit are green. Only annotation
+  is the pre-existing Node 20 action deprecation notice (P3 follow-up, unchanged).
+- npm: `magpie-council@0.2.18` and `magpie-council-plugin@0.2.18` published to
+  `https://registry.npmjs.org/` on the first attempt; both `dist-tags.latest` are
+  `0.2.18`. Plugin `latest` propagated in ~2 min, CLI `latest` in ~2.5 min (polled
+  8×20s; the version list already had 0.2.18 while `latest` still read 0.2.17).
+  End-to-end: `npx -y --registry=https://registry.npmjs.org/ magpie-council@0.2.18
+  version` → `magpie-council 0.2.18`.
+- MCP Registry: `mcp-publisher login github` (token from `gh auth token`, never
+  printed) and `mcp-publisher publish` both succeeded first try; registry query
+  returns `0.2.18 active` (older 0.2.9–0.2.17 still `active`).
+- Local binary: downloaded `magpie-council_darwin_arm64.tar.gz` from the release,
+  sha256 `3ccb6cfa7d63c6dc4005c2ec9991660cb8812dcdd88d686392428901f11b995f` matches
+  `checksums.txt`; installed to `/opt/homebrew/bin/magpie-council` (0.2.17 → 0.2.18).
+- Smoke on the released binary: `verify 20261205-161425-3bb4f954` → valid, fingerprint
+  `SHA256:7935897c6f204348`, exit 0; `--expect-fingerprint SHA256:7935897c6f204348`
+  exit 0; wrong pin exits 1 with `error: fingerprint mismatch: session is signed by
+  ..., expected ...`; `export --lang en` prints a `## Signature` section whose
+  “Verify with” line is the pinned command.
+- Network/retry notes: `git push origin main` attempt 1 died with
+  `RPC failed; curl 16 Error in the HTTP2 framing layer` / `send-pack: unexpected
+  disconnect`; attempt 2 reported `Everything up-to-date`, and a `git fetch` confirmed
+  `origin/main == b989954`, so the ref had landed. Tag push, all npm steps, and both
+  MCP steps succeeded on the first attempt. No force-push, no tag rewrite, no secrets
+  printed.
+- Follow-ups: unchanged (per-operator approval identity; `council_verify` MCP tool /
+  signature health check in CI; GitHub Action PR comment; URL source fetching;
+  Node 20 action pins). None block this release.
+- Final gate after the bump: `go test ./...` 110 passed / 10 packages;
+  `go test -race ./...` 110 passed; `go vet ./...` clean; `gofmt -l .` empty.
+  Dashboard JS untouched this cycle, so `node --check` not applicable.
+- Next: none — `STATE.md` ends with `ALL_DONE`.
+
+### Morning summary
+
+0.2.18 is shipped end to end: T1 fingerprint pinning, T2 stale-signature re-sign
+hint, T3 macOS CI job, T4 market/positioning doc + README comparison rows, then a
+signed, checksum-verified release. GitHub Release `v0.2.18` (7 assets, not a draft)
+built by a green workflow; both npm packages are `latest` at 0.2.18 and `npx`
+installs 0.2.18; MCP Registry shows 0.2.18 `active`; `/opt/homebrew/bin/magpie-council`
+is 0.2.18 and verifies + pins correctly on a real signed session. Suite stays at 110
+tests, race and vet clean. Nothing is blocked; the only open items are the
+non-blocking follow-ups listed above (top one: per-operator authenticated approval
+identity).
