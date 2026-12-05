@@ -441,6 +441,12 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 		})(w, r)
 		return
 	}
+	if len(parts) == 3 && parts[1] == "claims" {
+		s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.handleClaimDecision(w, r, id, parts[2])
+		})(w, r)
+		return
+	}
 	s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodPatch:
@@ -485,6 +491,43 @@ func (s *Server) handleRenameSession(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	writeJSON(w, http.StatusOK, sessionDetailResponse{Session: sess})
+}
+
+// handleClaimDecision records a human decision (approve/revise/hold) on one
+// claim in a session's verdict ledger. An empty decision clears the override.
+func (s *Server) handleClaimDecision(w http.ResponseWriter, r *http.Request, id, claimRef string) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	var body struct {
+		Decision string  `json:"decision"`
+		Note     *string `json:"note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
+		return
+	}
+	decision, ok := debate.ParseClaimDecision(body.Decision)
+	if !ok && strings.TrimSpace(body.Decision) != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "decision must be approve, revise, or hold"})
+		return
+	}
+	sess, err := s.store.SetClaimDecision(id, claimRef, decision, body.Note)
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, store.ErrClaimNotFound), errors.Is(err, os.ErrNotExist):
+			status = http.StatusNotFound
+		case errors.Is(err, store.ErrSessionLocked):
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]any{"error": err.Error()})
+		return
+	}
+	runnerActive, orphaned := s.sessionLiveness(sess)
+	writeJSON(w, http.StatusOK, sessionDetailResponse{Session: sess, RunnerActive: runnerActive, Orphaned: orphaned})
 }
 
 func (s *Server) handleDeleteSession(w http.ResponseWriter, id string) {

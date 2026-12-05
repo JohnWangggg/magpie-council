@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"magpie-council/internal/debate"
 )
@@ -150,5 +151,53 @@ func TestClaimEvidenceLineMissingRound(t *testing.T) {
 	}
 	if got := claimEvidenceLine(debate.ClaimEvidence{SeatLabel: "A", Quote: "q", Verified: true, Round: 3}); got != "[ok] A r3: q" {
 		t.Fatalf("verified line = %q", got)
+	}
+}
+
+func TestFormatClaimsMarkdownOperatorOverride(t *testing.T) {
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	sess := &debate.Session{
+		ID: "sess-op",
+		Verdict: &debate.Verdict{Claims: []debate.ClaimVerdict{
+			{
+				ID:                "C1",
+				Claim:             "Ship the migration",
+				Decision:          debate.ClaimHold,
+				OperatorQuestion:  "judge wanted a human call",
+				OperatorDecision:  debate.ClaimApprove,
+				OperatorNote:      "manual review passed",
+				OperatorDecidedAt: &now,
+			},
+		}},
+	}
+	out := formatClaimsMarkdown(sess, "en")
+	checks := []string{
+		"- Claims: 1 (hold 0 · revise 0 · approve 1)",
+		"## C1 · approve · operator",
+		"**Judge recommendation:** hold",
+		"**Operator note:** manual review passed",
+	}
+	for _, want := range checks {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Operator question") {
+		t.Errorf("operator override should not keep the hold question:\n%s", out)
+	}
+}
+
+func TestFormatClaimsMarkdownZhOperatorLabels(t *testing.T) {
+	sess := &debate.Session{
+		ID: "sess-zh",
+		Verdict: &debate.Verdict{Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "上线迁移", Decision: debate.ClaimHold, OperatorDecision: debate.ClaimRevise, OperatorNote: "需补充回滚方案"},
+		}},
+	}
+	out := formatClaimsMarkdown(sess, "zh")
+	for _, want := range []string{"## C1 · 改写 · 人工", "**裁判建议:** 待定", "**人工备注:** 需补充回滚方案"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
 	}
 }

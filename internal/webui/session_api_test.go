@@ -137,3 +137,69 @@ func TestCancelRunningSession(t *testing.T) {
 		t.Fatalf("cancel finished session = %d, want 409", rec.Code)
 	}
 }
+
+func TestClaimDecisionAPI(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	sess := &debate.Session{
+		ID:        "claim-api-session",
+		Status:    debate.SessionCompleted,
+		Topic:     "claim api",
+		Provider:  "auto",
+		Mode:      "fast",
+		MaxRounds: 1,
+		Verdict: &debate.Verdict{Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "adopt the ledger", Decision: debate.ClaimHold},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/claim-api-session/claims/C1",
+		bytes.NewBufferString(`{"decision":"approve","note":"  looks right  "}`), srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("resolve claim: %d %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		Verdict struct {
+			Claims []debate.ClaimVerdict `json:"claims"`
+		} `json:"verdict"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(got.Verdict.Claims) != 1 || got.Verdict.Claims[0].OperatorDecision != debate.ClaimApprove {
+		t.Fatalf("operator decision not applied: %+v", got.Verdict.Claims)
+	}
+	if note := got.Verdict.Claims[0].OperatorNote; note != "looks right" {
+		t.Fatalf("operator note = %q, want trimmed", note)
+	}
+	if judge := got.Verdict.Claims[0].Decision; judge != debate.ClaimHold {
+		t.Fatalf("judge decision overwritten: %q", judge)
+	}
+
+	// Bad payloads and unknown claims must not mutate the ledger.
+	bad := httptest.NewRecorder()
+	h.ServeHTTP(bad, authedReq(http.MethodPost, "/api/sessions/claim-api-session/claims/C1",
+		bytes.NewBufferString(`{"decision":"maybe"}`), srv.APIToken()))
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("invalid decision status = %d, want 400", bad.Code)
+	}
+
+	missing := httptest.NewRecorder()
+	h.ServeHTTP(missing, authedReq(http.MethodPost, "/api/sessions/claim-api-session/claims/C9",
+		bytes.NewBufferString(`{"decision":"approve"}`), srv.APIToken()))
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("unknown claim status = %d, want 404", missing.Code)
+	}
+
+	// The route stays behind the API token.
+	unauth := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3497/api/sessions/claim-api-session/claims/C1",
+		bytes.NewBufferString(`{"decision":"approve"}`))
+	h.ServeHTTP(unauth, req)
+	if unauth.Code != http.StatusForbidden {
+		t.Fatalf("unauthenticated status = %d, want 403", unauth.Code)
+	}
+}

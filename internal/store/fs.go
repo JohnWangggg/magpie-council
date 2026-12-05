@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,8 @@ var (
 	validSessionIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 	// ErrSessionLocked is returned when another runner already holds a session's execution lock.
 	ErrSessionLocked = errors.New("session locked by active runner")
+	// ErrClaimNotFound is returned when a session's verdict ledger has no such claim.
+	ErrClaimNotFound = errors.New("claim not found")
 )
 
 type cachedSessionEntry struct {
@@ -237,6 +240,86 @@ func (s *FSStore) Rename(sessionID, title string) (*debate.Session, error) {
 	}
 	sess.Title = title
 	sess.UpdatedAt = time.Now().UTC()
+	if _, err := s.Save(sess); err != nil {
+		return nil, err
+	}
+	return sess, nil
+}
+
+// claimRefID is the claim's stored ID, or its 1-based fallback (C1, C2, …) when
+// the ledger entry has no ID — matching what the CLI and dashboard display.
+func claimRefID(c debate.ClaimVerdict, index int) string {
+	if id := strings.TrimSpace(c.ID); id != "" {
+		return id
+	}
+	return "C" + strconv.Itoa(index+1)
+}
+
+// findClaim resolves a claim reference by its exact ID before falling back to a
+// positional C<n> alias. IDs win so a ledger with explicit IDs is unambiguous.
+func findClaim(claims []debate.ClaimVerdict, ref string) (int, bool) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return 0, false
+	}
+	for i, c := range claims {
+		if strings.EqualFold(claimRefID(c, i), ref) {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// SetClaimDecision records a human decision on one claim without overwriting the
+// judge's original recommendation. A nil note preserves the existing note, an
+// empty note clears it; an empty decision clears the override and returns the
+// claim to the judge's call.
+func (s *FSStore) SetClaimDecision(sessionID, claimRef string, decision debate.ClaimDecision, note *string) (*debate.Session, error) {
+	if err := validateSessionID(sessionID); err != nil {
+		return nil, err
+	}
+	if s.IsSessionLocked(sessionID) {
+		return nil, ErrSessionLocked
+	}
+	rawDecision := strings.TrimSpace(string(decision))
+	decision, hasDecision := debate.ParseClaimDecision(rawDecision)
+	if !hasDecision && rawDecision != "" {
+		return nil, fmt.Errorf("invalid claim decision %q", rawDecision)
+	}
+	if note != nil {
+		trimmed := strings.Join(strings.Fields(*note), " ")
+		if len([]rune(trimmed)) > 300 {
+			return nil, fmt.Errorf("claim note must be at most 300 characters")
+		}
+		note = &trimmed
+	}
+
+	sess, err := s.Load(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if sess.Verdict == nil || len(sess.Verdict.Claims) == 0 {
+		return nil, fmt.Errorf("session %q: %w", sessionID, ErrClaimNotFound)
+	}
+	idx, ok := findClaim(sess.Verdict.Claims, claimRef)
+	if !ok {
+		return nil, fmt.Errorf("session %q claim %q: %w", sessionID, claimRef, ErrClaimNotFound)
+	}
+
+	now := time.Now().UTC()
+	claim := &sess.Verdict.Claims[idx]
+	if hasDecision {
+		claim.OperatorDecision = decision
+		if note != nil {
+			claim.OperatorNote = *note
+		}
+		claim.OperatorDecidedAt = &now
+	} else {
+		claim.OperatorDecision = ""
+		claim.OperatorNote = ""
+		claim.OperatorDecidedAt = nil
+	}
+	sess.UpdatedAt = now
 	if _, err := s.Save(sess); err != nil {
 		return nil, err
 	}

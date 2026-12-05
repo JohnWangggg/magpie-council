@@ -55,14 +55,37 @@ func cleanClaims(in []ClaimVerdict) []ClaimVerdict {
 	return out
 }
 
-func normalizeClaimDecision(raw string) ClaimDecision {
+// ParseClaimDecision parses an explicit decision value. Unlike judge output,
+// unknown operator input is rejected instead of silently becoming "hold".
+func ParseClaimDecision(raw string) (ClaimDecision, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "approve", "approved", "accept", "accepted", "采纳", "通过":
-		return ClaimApprove
+		return ClaimApprove, true
 	case "revise", "revised", "rewrite", "amend", "修改", "改写", "需修改":
-		return ClaimRevise
+		return ClaimRevise, true
 	case "hold", "held", "defer", "pending", "待定", "暂缓", "保留":
-		return ClaimHold
+		return ClaimHold, true
+	default:
+		return "", false
+	}
+}
+
+func normalizeClaimDecision(raw string) ClaimDecision {
+	if decision, ok := ParseClaimDecision(raw); ok {
+		return decision
+	}
+	return ClaimHold
+}
+
+// EffectiveClaimDecision returns the operator's decision when one is recorded,
+// otherwise the judge's normalized recommendation.
+func EffectiveClaimDecision(c ClaimVerdict) ClaimDecision {
+	if decision, ok := ParseClaimDecision(string(c.OperatorDecision)); ok {
+		return decision
+	}
+	switch c.Decision {
+	case ClaimApprove, ClaimRevise, ClaimHold:
+		return c.Decision
 	default:
 		return ClaimHold
 	}

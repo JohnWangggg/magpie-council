@@ -139,6 +139,12 @@ type ClaimVerdict struct {
 	ProposedCopy     string          `json:"proposed_copy,omitempty"`
 	Evidence         []ClaimEvidence `json:"evidence,omitempty"`
 	OperatorQuestion string          `json:"operator_question,omitempty"`
+
+	// OperatorDecision is a human override of the judge's recommendation. It is
+	// kept beside Decision so the original recommendation stays auditable.
+	OperatorDecision  ClaimDecision `json:"operator_decision,omitempty"`
+	OperatorNote      string        `json:"operator_note,omitempty"`
+	OperatorDecidedAt *time.Time    `json:"operator_decided_at,omitempty"`
 }
 
 // Session represents the complete persisted state of a council debate.

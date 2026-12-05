@@ -353,6 +353,20 @@
   .claim-pill.approve { color:var(--ok-fg); border-color:color-mix(in srgb, var(--ok) 34%, var(--line)); background:color-mix(in srgb, var(--ok) 9%, transparent); }
   .claim-pill.revise { color:var(--revise); border-color:color-mix(in srgb, var(--revise) 34%, var(--line)); background:color-mix(in srgb, var(--revise) 9%, transparent); }
   .claim-pill.hold { color:var(--warn-fg); border-color:color-mix(in srgb, var(--warn) 38%, var(--line)); background:color-mix(in srgb, var(--warn) 10%, transparent); }
+  .claim-actions { display:flex; gap:5px; margin:0 0 7px; flex-wrap:wrap; align-items:center; }
+  .claim-action {
+    font:inherit; font-size:11px; line-height:1.4; padding:2px 9px; border-radius:999px;
+    border:1px solid var(--line-strong); background:transparent; color:var(--muted); cursor:pointer;
+  }
+  .claim-action:hover { color:var(--fg); border-color:var(--accent); }
+  .claim-action:disabled { opacity:.55; cursor:default; }
+  .claim-action[aria-pressed="true"].approve { color:var(--ok-fg); border-color:var(--ok); background:color-mix(in srgb, var(--ok) 10%, transparent); }
+  .claim-action[aria-pressed="true"].revise { color:var(--revise); border-color:var(--revise); background:color-mix(in srgb, var(--revise) 10%, transparent); }
+  .claim-action[aria-pressed="true"].hold { color:var(--warn-fg); border-color:var(--warn); background:color-mix(in srgb, var(--warn) 10%, transparent); }
+  .claim-operator { font-size:10px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); border:1px dashed var(--line-strong); border-radius:999px; padding:1px 6px; }
+  .claim-judge-note { font-size:10.5px; color:var(--muted); }
+  .claim-note { margin:6px 0; padding:7px 9px; border-radius:7px; background:var(--card); border:1px solid var(--line); font-size:12px; }
+  .claim-note strong { display:block; font-size:10.5px; color:var(--muted); margin-bottom:2px; }
   .claim-text { margin:5px 0 7px; font-weight:600; }
   .claim-copy { font-size:12px; margin:6px 0; padding:7px 9px; border-radius:7px; background:var(--card); border:1px dashed var(--line-strong); }
   .claim-copy-label { display:block; font-size:10.5px; color:var(--muted); margin-bottom:2px; }
@@ -702,6 +716,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimLedger: "裁决证据台账",
       claimSummary: (total, verified, unverified) => `${total} 条主张 · ${verified} 条引用可逐字核对${unverified ? ` · ${unverified} 条未命中` : ""}`,
       claimDecision: { approve: "采纳", revise: "改写", hold: "待定" },
+      claimOperator: "人工",
+      claimJudge: "裁判建议",
+      claimOperatorNote: "人工备注",
+      claimResolveLabel: "人工裁决",
+      claimResolved: (d) => `已记录人工裁决：${d}`,
+      claimResolveFailed: "人工裁决保存失败",
       claimProposed: "建议措辞",
       claimVerified: "原文逐字命中",
       claimUnverified: "原文未逐字命中",
@@ -906,6 +926,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimLedger: "Decision Evidence Ledger",
       claimSummary: (total, verified, unverified) => `${total} claims · ${verified} quotes verified verbatim${unverified ? ` · ${unverified} unmatched` : ""}`,
       claimDecision: { approve: "Adopt", revise: "Revise", hold: "Hold" },
+      claimOperator: "operator",
+      claimJudge: "Judge recommendation",
+      claimOperatorNote: "Operator note",
+      claimResolveLabel: "Operator decision",
+      claimResolved: (d) => `Operator decision recorded: ${d}`,
+      claimResolveFailed: "Could not save the operator decision",
       claimProposed: "Proposed wording",
       claimVerified: "Verbatim match",
       claimUnverified: "Not found verbatim",
@@ -1910,6 +1936,36 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     }
   });
 
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-claim-resolve]");
+    if (!btn || !activeSession) return;
+    const idx = Number(btn.dataset.claimIdx);
+    const claims = activeSession.verdict ? (activeSession.verdict.claims || []) : [];
+    const claim = claims[idx];
+    if (!claim) return;
+    const decision = btn.dataset.claimResolve;
+    if (!CLAIM_DECISIONS.includes(decision) || claim.operator_decision === decision) return;
+    const group = btn.closest(".claim-actions");
+    if (group) group.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    try {
+      const data = await apiFetch("./api/sessions/" + encodeURIComponent(activeSession.id) +
+        "/claims/" + encodeURIComponent(claim.id || "C" + (idx + 1)), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      activeSession = data.session || data;
+      lastRenderSig = "";
+      renderStage(true);
+      renderRail();
+      announce(T().claimResolved(T().claimDecision[decision]));
+    } catch (err) {
+      if (group) group.querySelectorAll("button").forEach(b => { b.disabled = false; });
+      announce(T().claimResolveFailed);
+      console.warn(T().actionFailed, err);
+    }
+  });
+
   const RAIL_COLLAPSED_KEY = "magpie-council.rail-collapsed";
   const railWideMq = window.matchMedia("(min-width: 821px)");
   try {
@@ -2193,7 +2249,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     });
   }
 
-  function renderClaimLedger(v, t) {
+  const CLAIM_DECISIONS = ["approve", "revise", "hold"];
+  function claimEffectiveDecision(c) {
+    if (c && CLAIM_DECISIONS.includes(c.operator_decision)) return c.operator_decision;
+    return c && CLAIM_DECISIONS.includes(c.decision) ? c.decision : "hold";
+  }
+
+  function renderClaimLedger(v, t, editable) {
     const claims = v.claims || [];
     if (!claims.length) return "";
     let verifiedEvidence = 0;
@@ -2201,7 +2263,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     let unmatchedClaims = 0;
     const counts = { approve: 0, revise: 0, hold: 0 };
     claims.forEach(c => {
-      const dec = counts[c.decision] === undefined ? "hold" : c.decision;
+      const dec = claimEffectiveDecision(c);
       counts[dec]++;
       (c.evidence || []).forEach(e => {
         if (e.verified) verifiedEvidence++;
@@ -2216,7 +2278,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       <button type="button" class="claim-filter" data-claim-filter="${f.key}" aria-pressed="${claimFilter === f.key}">${esc(f.label)} ${f.count}</button>`).join("")}
     </div>`;
     const priority = { hold: 0, revise: 1, approve: 2 };
-    const ordered = claims.map((c, ci) => ({ c, ci, dec: counts[c.decision] === undefined ? "hold" : c.decision }))
+    const ordered = claims.map((c, ci) => ({ c, ci, dec: claimEffectiveDecision(c) }))
       .sort((a, b) => priority[a.dec] - priority[b.dec] || a.ci - b.ci);
     const rail = ordered.length > 1 ? `
       <div class="claim-rail" role="group" aria-label="${esc(t.claimRailLabel)}">
@@ -2228,6 +2290,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         }).join("")}
       </div>` : "";
     const cards = ordered.map(({ c, ci, dec }) => {
+      const operatorSet = CLAIM_DECISIONS.includes(c.operator_decision);
+      const judgeDec = CLAIM_DECISIONS.includes(c.decision) ? c.decision : "hold";
       const evidence = (c.evidence || []).map((e, ei) => {
         const seat = seatName(e.seat_label);
         if (!e.verified) return `
@@ -2247,16 +2311,27 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       }).join("");
       const operator = dec === "hold" ? `
         <div class="operator-question"><strong>${esc(t.claimQuestion)}</strong>${c.operator_question ? ": " + esc(c.operator_question) : " — " + esc(t.claimNoQuestion)}</div>` : "";
+      const actions = editable ? `
+        <div class="claim-actions" role="group" aria-label="${esc(t.claimResolveLabel)}">
+          ${CLAIM_DECISIONS.map(k => `<button type="button" class="claim-action ${k}"
+            data-claim-resolve="${k}" data-claim-idx="${ci}" aria-pressed="${dec === k}">${esc(t.claimDecision[k])}</button>`).join("")}
+          ${operatorSet && judgeDec !== dec ? `<span class="claim-judge-note">${esc(t.claimJudge)}: ${esc(t.claimDecision[judgeDec])}</span>` : ""}
+        </div>` : "";
+      const note = c.operator_note ? `
+        <div class="claim-note"><strong>${esc(t.claimOperatorNote)}</strong>${esc(c.operator_note)}</div>` : "";
       return `<div class="claim-card ${dec}" data-claim-idx="${ci}">
         <div class="claim-top">
           <span class="claim-id">${esc(c.id || "C" + (ci + 1))}</span>
-          <span class="claim-pill ${dec}">${esc(t.claimDecision[dec])}</span>
+          <span class="claim-pill ${dec}" title="${esc(t.claimJudge + ": " + t.claimDecision[judgeDec])}">${esc(t.claimDecision[dec])}</span>
+          ${operatorSet ? `<span class="claim-operator">${esc(t.claimOperator)}</span>` : ""}
           <span class="muted" style="font-size:10.5px">${esc(t.claimEvidenceCount((c.evidence || []).length))}</span>
         </div>
+        ${actions}
         <div class="claim-text">${esc(c.claim)}</div>
         ${operator}
         ${evidence ? `<div class="claim-evidence">${evidence}</div>` : ""}
         ${c.proposed_copy ? `<div class="claim-copy"><span class="claim-copy-label">${esc(t.claimProposed)}</span>${esc(c.proposed_copy)}</div>` : ""}
+        ${note}
       </div>`;
     }).join("");
     const parts = [];
@@ -2633,7 +2708,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       const judgeCost = v.judge_cost_usd > 0 ? ` · ${esc(t.judgeCostLabel(v.judge_cost_usd.toFixed(4)))}` : "";
       html += `<section class="card verdict-card" id="verdictCard">
         <h3>${esc(t.verdict)}${badges} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop}${judgeCost})</span></h3>
-        <p class="summary-text">${esc(v.summary)}</p>${renderClaimLedger(v, t)}`;
+        <p class="summary-text">${esc(v.summary)}</p>${renderClaimLedger(v, t, !isLiveRunning)}`;
       if (v.consensus && v.consensus.length) {
         html += `<h3>${esc(t.consensus)}</h3><ul class="check-list">${v.consensus.map(c => `<li><span class="check-mark">✓</span><span>${esc(c)}</span></li>`).join("")}</ul>`;
       }

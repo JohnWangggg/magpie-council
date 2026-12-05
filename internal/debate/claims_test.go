@@ -165,3 +165,35 @@ func TestParseJudgeVerdictKeepsClaimsUnverified(t *testing.T) {
 		t.Fatalf("evidence should verify against session: %+v", v.Claims[0].Evidence)
 	}
 }
+
+func TestParseClaimDecisionRejectsUnknownOperatorInput(t *testing.T) {
+	for _, raw := range []string{"approve", " Approved ", "采纳", "revise", "改写", "hold", "待定"} {
+		if _, ok := ParseClaimDecision(raw); !ok {
+			t.Errorf("ParseClaimDecision(%q) rejected a known value", raw)
+		}
+	}
+	for _, raw := range []string{"", "maybe", "approve-ish"} {
+		if decision, ok := ParseClaimDecision(raw); ok {
+			t.Errorf("ParseClaimDecision(%q) = %q, want rejection", raw, decision)
+		}
+	}
+}
+
+func TestEffectiveClaimDecisionPrefersOperator(t *testing.T) {
+	cases := []struct {
+		claim ClaimVerdict
+		want  ClaimDecision
+	}{
+		{ClaimVerdict{Decision: ClaimHold}, ClaimHold},
+		{ClaimVerdict{Decision: "unknown"}, ClaimHold},
+		{ClaimVerdict{Decision: ClaimHold, OperatorDecision: ClaimApprove}, ClaimApprove},
+		{ClaimVerdict{Decision: ClaimApprove, OperatorDecision: ClaimHold}, ClaimHold},
+		{ClaimVerdict{Decision: ClaimRevise, OperatorDecision: "bogus"}, ClaimRevise},
+	}
+	for _, tc := range cases {
+		if got := EffectiveClaimDecision(tc.claim); got != tc.want {
+			t.Errorf("EffectiveClaimDecision(judge=%q operator=%q) = %q, want %q",
+				tc.claim.Decision, tc.claim.OperatorDecision, got, tc.want)
+		}
+	}
+}

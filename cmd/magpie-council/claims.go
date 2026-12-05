@@ -39,6 +39,9 @@ type claimLabels struct {
 	Hold       string
 	Revise     string
 	Approve    string
+	Operator   string
+	Judge      string
+	Note       string
 }
 
 func claimLabelsFor(lang string) claimLabels {
@@ -54,6 +57,9 @@ func claimLabelsFor(lang string) claimLabels {
 			Hold:       "待定",
 			Revise:     "改写",
 			Approve:    "采纳",
+			Operator:   "人工",
+			Judge:      "裁判建议",
+			Note:       "人工备注",
 		}
 	}
 	return claimLabels{
@@ -67,6 +73,9 @@ func claimLabelsFor(lang string) claimLabels {
 		Hold:       "hold",
 		Revise:     "revise",
 		Approve:    "approve",
+		Operator:   "operator",
+		Judge:      "Judge recommendation",
+		Note:       "Operator note",
 	}
 }
 
@@ -104,13 +113,14 @@ func claimDecisionRank(d debate.ClaimDecision) int {
 }
 
 // orderedClaims returns claims in hold → revise → approve order, stable within a
-// decision, while retaining each claim's original index.
+// decision, while retaining each claim's original index. An operator decision
+// overrides the judge's recommendation for ordering, matching the dashboard.
 func orderedClaims(claims []debate.ClaimVerdict) []claimEntry {
 	entries := make([]claimEntry, 0, len(claims))
 	for i, c := range claims {
 		entries = append(entries, claimEntry{
 			Index:    i,
-			Decision: claimDisplayDecision(c.Decision),
+			Decision: debate.EffectiveClaimDecision(c),
 			Claim:    c,
 		})
 	}
@@ -129,7 +139,7 @@ func claimDisplayID(c debate.ClaimVerdict, index int) string {
 
 func claimCounts(claims []debate.ClaimVerdict) (hold, revise, approve int) {
 	for _, c := range claims {
-		switch claimDisplayDecision(c.Decision) {
+		switch debate.EffectiveClaimDecision(c) {
 		case debate.ClaimApprove:
 			approve++
 		case debate.ClaimRevise:
@@ -207,10 +217,22 @@ func formatClaimsMarkdown(sess *debate.Session, lang string) string {
 
 	for _, entry := range orderedClaims(claims) {
 		c := entry.Claim
-		fmt.Fprintf(&b, "\n## %s · %s\n\n%s\n",
-			claimDisplayID(c, entry.Index), l.decision(entry.Decision), c.Claim)
+		_, hasOperator := debate.ParseClaimDecision(string(c.OperatorDecision))
+		if hasOperator {
+			fmt.Fprintf(&b, "\n## %s · %s · %s\n\n%s\n",
+				claimDisplayID(c, entry.Index), l.decision(entry.Decision), l.Operator, c.Claim)
+		} else {
+			fmt.Fprintf(&b, "\n## %s · %s\n\n%s\n",
+				claimDisplayID(c, entry.Index), l.decision(entry.Decision), c.Claim)
+		}
 		if proposed := strings.TrimSpace(c.ProposedCopy); proposed != "" {
 			fmt.Fprintf(&b, "\n**%s:** %s\n", l.Proposed, proposed)
+		}
+		if hasOperator {
+			fmt.Fprintf(&b, "\n**%s:** %s\n", l.Judge, l.decision(claimDisplayDecision(c.Decision)))
+			if note := strings.TrimSpace(c.OperatorNote); note != "" {
+				fmt.Fprintf(&b, "\n**%s:** %s\n", l.Note, note)
+			}
 		}
 		if entry.Decision == debate.ClaimHold {
 			question := strings.TrimSpace(c.OperatorQuestion)
@@ -229,6 +251,16 @@ func formatClaimsMarkdown(sess *debate.Session, lang string) string {
 	return b.String()
 }
 
+// repeatedFlag collects a repeatable flag such as --decide C1=approve --decide C2=hold.
+type repeatedFlag []string
+
+func (f *repeatedFlag) String() string { return strings.Join(*f, ",") }
+
+func (f *repeatedFlag) Set(value string) error {
+	*f = append(*f, value)
+	return nil
+}
+
 func runClaimsCLI(args []string) error {
 	userCfg, _ := config.Load("")
 	fs := flag.NewFlagSet("claims", flag.ContinueOnError)
@@ -236,9 +268,18 @@ func runClaimsCLI(args []string) error {
 	dataDir := fs.String("data-dir", "", "Session storage directory")
 	asJSON := fs.Bool("json", false, "Output session id, title, and raw claims as JSON")
 	langFlag := fs.String("lang", userCfg.EffectiveLanguage(), "Output language: zh or en")
+	var decides repeatedFlag
+	fs.Var(&decides, "decide", "Record an operator decision as CLAIM=approve|revise|hold, or CLAIM= to clear (repeatable)")
+	note := fs.String("note", "", "Note stored with every --decide entry (max 300 characters)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
+	noteSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "note" {
+			noteSet = true
+		}
+	})
 
 	st, err := store.NewFSStore(*dataDir)
 	if err != nil {
@@ -260,6 +301,29 @@ func runClaimsCLI(args []string) error {
 			return fmt.Errorf("no saved sessions found in %s", st.BaseDir())
 		}
 		sess = sessions[0]
+	}
+
+	for _, spec := range decides {
+		ref, raw, found := strings.Cut(spec, "=")
+		ref = strings.TrimSpace(ref)
+		if !found || ref == "" {
+			return fmt.Errorf("--decide expects CLAIM=approve|revise|hold, got %q", spec)
+		}
+		var decision debate.ClaimDecision
+		if strings.TrimSpace(raw) != "" {
+			parsed, ok := debate.ParseClaimDecision(raw)
+			if !ok {
+				return fmt.Errorf("--decide %q: unknown decision %q (use approve, revise, or hold; empty clears)", ref, strings.TrimSpace(raw))
+			}
+			decision = parsed
+		}
+		var notePtr *string
+		if noteSet {
+			notePtr = note
+		}
+		if sess, err = st.SetClaimDecision(sess.ID, ref, decision, notePtr); err != nil {
+			return err
+		}
 	}
 
 	claims := claimsOf(sess)

@@ -158,3 +158,80 @@ func TestFSStoreSessionLockAndCheckpoint(t *testing.T) {
 		t.Fatalf("List #2 did not invalidate stat cache: %+v err=%v", list2, err)
 	}
 }
+
+func TestFSStoreSetClaimDecision(t *testing.T) {
+	st, err := NewFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID:        "claims-session",
+		Status:    debate.SessionCompleted,
+		Topic:     "claim decisions",
+		Provider:  "auto",
+		Mode:      selector.ModeFast,
+		MaxRounds: 1,
+		Verdict: &debate.Verdict{Claims: []debate.ClaimVerdict{
+			{ID: "A1", Claim: "keep the cache", Decision: debate.ClaimHold},
+			{Claim: "ship the migration", Decision: debate.ClaimHold},
+		}},
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+
+	notePtr := func(v string) *string { return &v }
+	updated, err := st.SetClaimDecision(sess.ID, "C2", debate.ClaimApprove, notePtr("  verified \n by hand  "))
+	if err != nil {
+		t.Fatalf("SetClaimDecision: %v", err)
+	}
+	if got := updated.Verdict.Claims[1].OperatorDecision; got != debate.ClaimApprove {
+		t.Fatalf("operator decision = %q, want approve", got)
+	}
+	if got := updated.Verdict.Claims[1].OperatorNote; got != "verified by hand" {
+		t.Fatalf("operator note = %q, want normalized note", got)
+	}
+	if updated.Verdict.Claims[1].OperatorDecidedAt == nil {
+		t.Fatal("operator decided_at was not recorded")
+	}
+	if got := updated.Verdict.Claims[1].Decision; got != debate.ClaimHold {
+		t.Fatalf("judge decision was overwritten: %q", got)
+	}
+
+	reloaded, err := st.Load(sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reloaded.Verdict.Claims[1].OperatorDecision; got != debate.ClaimApprove {
+		t.Fatalf("reloaded operator decision = %q, want approve", got)
+	}
+	if reloaded.UpdatedAt.IsZero() {
+		t.Fatal("session UpdatedAt was not refreshed")
+	}
+
+	// Explicit IDs resolve before positional aliases, even when case differs.
+	revised, err := st.SetClaimDecision(sess.ID, "a1", debate.ClaimRevise, nil)
+	if err != nil {
+		t.Fatalf("case-insensitive ID lookup: %v", err)
+	}
+	if got := revised.Verdict.Claims[0].OperatorNote; got != "" {
+		t.Fatalf("nil note changed an empty note: %q", got)
+	}
+	if _, err := st.SetClaimDecision(sess.ID, "C9", debate.ClaimApprove, nil); !errors.Is(err, ErrClaimNotFound) {
+		t.Fatalf("unknown claim error = %v, want ErrClaimNotFound", err)
+	}
+	if _, err := st.SetClaimDecision(sess.ID, "A1", "maybe", nil); err == nil || !strings.Contains(err.Error(), "invalid claim decision") {
+		t.Fatalf("invalid decision error = %v", err)
+	}
+
+	cleared, err := st.SetClaimDecision(sess.ID, "A1", "", nil)
+	if err != nil {
+		t.Fatalf("clear decision: %v", err)
+	}
+	if got := cleared.Verdict.Claims[0].OperatorDecision; got != "" {
+		t.Fatalf("cleared operator decision = %q, want empty", got)
+	}
+	if cleared.Verdict.Claims[0].OperatorDecidedAt != nil {
+		t.Fatal("cleared operator decided_at should be nil")
+	}
+}
