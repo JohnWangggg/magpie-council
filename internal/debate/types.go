@@ -102,6 +102,7 @@ type Verdict struct {
 	Consensus        []string       `json:"consensus"`
 	Disagreements    []Disagreement `json:"disagreements"`
 	Recommendations  []string       `json:"recommendations"`
+	Claims           []ClaimVerdict `json:"claims,omitempty"`
 	BordaScores      map[string]int `json:"borda_scores,omitempty"`
 	StopReason       string         `json:"stop_reason"`
 	FallbackUsed     bool           `json:"fallback_used,omitempty"`
@@ -110,6 +111,32 @@ type Verdict struct {
 	SelfJudged       bool           `json:"self_judged,omitempty"`
 	JudgeFallback    bool           `json:"judge_fallback,omitempty"`
 	JudgeCostUSD     float64        `json:"judge_cost_usd,omitempty"`
+}
+
+// ClaimDecision is how the judge resolved a claim.
+type ClaimDecision string
+
+const (
+	ClaimApprove ClaimDecision = "approve"
+	ClaimRevise  ClaimDecision = "revise"
+	ClaimHold    ClaimDecision = "hold"
+)
+
+// ClaimEvidence is one seat's verbatim support for a claim.
+type ClaimEvidence struct {
+	SeatLabel string `json:"seat_label"`
+	Quote     string `json:"quote"`
+	Verified  bool   `json:"verified,omitempty"`
+}
+
+// ClaimVerdict is one auditable decision in the verdict ledger.
+type ClaimVerdict struct {
+	ID               string          `json:"id,omitempty"`
+	Claim            string          `json:"claim"`
+	Decision         ClaimDecision   `json:"decision"`
+	ProposedCopy     string          `json:"proposed_copy,omitempty"`
+	Evidence         []ClaimEvidence `json:"evidence,omitempty"`
+	OperatorQuestion string          `json:"operator_question,omitempty"`
 }
 
 // Session represents the complete persisted state of a council debate.

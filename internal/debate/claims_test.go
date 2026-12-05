@@ -1,0 +1,123 @@
+package debate
+
+import "testing"
+
+func claimsTestSession() *Session {
+	return &Session{
+		Seats: nil,
+		Rounds: []RoundRecord{
+			{
+				Number: 1,
+				Phase:  PhaseBlindOpening,
+				Statements: []Statement{
+					{SeatLabel: "Participant A", CorePosition: "使用 SQLite 作为本地持久层，写入放大可控。"},
+					{SeatLabel: "Participant B", CorePosition: "改用 Postgres 才能支撑并发写入。"},
+				},
+			},
+			{
+				Number: 2,
+				Phase:  PhaseCrossExamination,
+				Statements: []Statement{
+					{SeatLabel: "Participant A", Critique: "Postgres 运维成本被低估。", Revision: "先 SQLite，预留迁移接口。"},
+					{SeatLabel: "Participant B", Absent: true},
+				},
+			},
+		},
+	}
+}
+
+func TestVerifyClaimEvidenceMatchesSeatTranscript(t *testing.T) {
+	s := claimsTestSession()
+	claims := []ClaimVerdict{
+		{
+			ID:       "C1",
+			Claim:    "先采用 SQLite",
+			Decision: ClaimApprove,
+			Evidence: []ClaimEvidence{
+				{SeatLabel: "Participant A", Quote: "先 SQLite，预留迁移接口。"},
+				{SeatLabel: " participant b ", Quote: "改用 Postgres 才能支撑并发写入。"},
+			},
+		},
+		{
+			ID:       "C2",
+			Claim:    "并发写入是硬需求",
+			Decision: ClaimRevise,
+			Evidence: []ClaimEvidence{
+				{SeatLabel: "Participant B", Quote: "Postgres 的并发写入更强"},
+				{SeatLabel: "Participant C", Quote: "任意原话"},
+			},
+		},
+	}
+	verifyClaimEvidence(s, claims)
+
+	got := claims[0].Evidence
+	if !got[0].Verified || !got[1].Verified {
+		t.Fatalf("expected verbatim quotes to verify, got %+v", got)
+	}
+	got = claims[1].Evidence
+	if got[0].Verified {
+		t.Fatalf("paraphrased quote must stay unverified: %+v", got[0])
+	}
+	if got[1].Verified {
+		t.Fatalf("unknown seat must stay unverified: %+v", got[1])
+	}
+}
+
+func TestCleanClaimsNormalizesAndLimits(t *testing.T) {
+	in := []ClaimVerdict{
+		{Claim: "  采纳方案  ", Decision: "采纳", OperatorQuestion: "should be dropped"},
+		{Claim: "", Decision: "approve"},
+		{Claim: "需要改写", Decision: "revise", ProposedCopy: "  改成这样  ", Evidence: []ClaimEvidence{{SeatLabel: " A ", Quote: " 原话 "}, {SeatLabel: "", Quote: "x"}}},
+		{Claim: "等人拍板", Decision: "defer", OperatorQuestion: "  预算上限是多少？ "},
+	}
+	out := cleanClaims(in)
+	if len(out) != 3 {
+		t.Fatalf("expected 3 usable claims, got %d: %+v", len(out), out)
+	}
+	if out[0].ID != "C1" || out[0].Decision != ClaimApprove || out[0].OperatorQuestion != "" {
+		t.Fatalf("approve claim not normalized: %+v", out[0])
+	}
+	if out[1].Decision != ClaimRevise || out[1].ProposedCopy != "改成这样" {
+		t.Fatalf("revise claim not normalized: %+v", out[1])
+	}
+	if len(out[1].Evidence) != 1 || out[1].Evidence[0].SeatLabel != "A" {
+		t.Fatalf("empty evidence should be dropped: %+v", out[1].Evidence)
+	}
+	if out[2].Decision != ClaimHold || out[2].OperatorQuestion != "预算上限是多少？" {
+		t.Fatalf("hold claim not normalized: %+v", out[2])
+	}
+
+	tooMany := make([]ClaimVerdict, 0, maxClaims+3)
+	for range maxClaims + 3 {
+		tooMany = append(tooMany, ClaimVerdict{Claim: "claim", Decision: ClaimApprove})
+	}
+	if got := cleanClaims(tooMany); len(got) != maxClaims {
+		t.Fatalf("expected claim cap %d, got %d", maxClaims, len(got))
+	}
+}
+
+func TestParseJudgeVerdictKeepsClaimsUnverified(t *testing.T) {
+	raw := `{
+	  "summary": "先 SQLite",
+	  "consensus": ["本地优先"],
+	  "recommendations": ["保留迁移接口"],
+	  "disagreements": [],
+	  "claims": [{
+	    "id": "C1",
+	    "claim": "先采用 SQLite",
+	    "decision": "approve",
+	    "evidence": [{"seat_label": "Participant A", "quote": "先 SQLite，预留迁移接口。"}]
+	  }]
+	}`
+	v, ok := parseJudgeVerdict(raw, "judge", "", "max_rounds", nil)
+	if !ok || v == nil {
+		t.Fatal("expected judge verdict to parse")
+	}
+	if len(v.Claims) != 1 || v.Claims[0].Evidence[0].Verified {
+		t.Fatalf("parse must not pre-verify evidence: %+v", v.Claims)
+	}
+	verifyClaimEvidence(claimsTestSession(), v.Claims)
+	if !v.Claims[0].Evidence[0].Verified {
+		t.Fatalf("evidence should verify against session: %+v", v.Claims[0].Evidence)
+	}
+}

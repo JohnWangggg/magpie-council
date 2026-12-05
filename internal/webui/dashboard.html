@@ -288,6 +288,45 @@
   .pm-judge .pm-meta { font-size: 11px; }
   .pm-summary { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
   @media (max-width: 620px) { .pm-grid { min-width: 560px; --pm-label: 64px; } }
+  .claim-ledger { margin-top:18px; border-top:1px dashed var(--line); padding-top:14px; display:grid; gap:10px; }
+  .claim-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  .claim-head h3 { margin:0; }
+  .claim-card {
+    border:1px solid var(--line); border-left:3px solid var(--claim-color, var(--line-strong));
+    border-radius:10px; padding:11px 13px; background:var(--subtle);
+  }
+  .claim-card.approve { --claim-color: var(--ok); }
+  .claim-card.revise { --claim-color: var(--accent); }
+  .claim-card.hold { --claim-color: var(--warn); }
+  .claim-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .claim-id { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; letter-spacing:.04em; }
+  .claim-pill { font-size:10.5px; padding:2px 7px; border-radius:999px; border:1px solid var(--line-strong); }
+  .claim-pill.approve { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 34%, var(--line)); background:color-mix(in srgb, var(--ok) 9%, transparent); }
+  .claim-pill.revise { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 34%, var(--line)); background:color-mix(in srgb, var(--accent) 9%, transparent); }
+  .claim-pill.hold { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 38%, var(--line)); background:color-mix(in srgb, var(--warn) 10%, transparent); }
+  .claim-text { margin:5px 0 7px; font-weight:600; }
+  .claim-copy { font-size:12px; margin:6px 0; padding:7px 9px; border-radius:7px; background:var(--card); border:1px dashed var(--line-strong); }
+  .claim-copy-label { display:block; font-size:10.5px; color:var(--muted); margin-bottom:2px; }
+  .claim-evidence { display:grid; gap:5px; margin-top:6px; }
+  .evidence-item {
+    display:grid; grid-template-columns:auto 1fr auto; gap:7px; align-items:start; width:100%;
+    font:inherit; font-size:12px; color:var(--fg); text-align:left; cursor:pointer;
+    border:1px solid var(--line); border-radius:7px; padding:6px 8px; background:var(--card);
+  }
+  .evidence-item:hover { border-color:var(--line-strong); }
+  .evidence-item[data-cite-verified="false"] { cursor:default; }
+  .evidence-item:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .ev-seat { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; color:var(--muted); font-size:11px; }
+  .ev-quote { border-left:2px solid var(--seat-color, var(--line-strong)); padding-left:7px; line-height:1.5; }
+  .ev-status { font-size:10px; white-space:nowrap; }
+  .ev-status.ok { color:var(--ok); }
+  .ev-status.miss { color:var(--warn); }
+  .operator-question { margin-top:8px; padding:8px 10px; border:1px dashed color-mix(in srgb, var(--warn) 46%, var(--line)); border-radius:8px; background:color-mix(in srgb, var(--warn) 7%, transparent); font-size:12px; }
+  .operator-question strong { color:var(--warn); }
+  @media (max-width:620px) {
+    .evidence-item { grid-template-columns:1fr auto; }
+    .ev-seat { grid-column:1/-1; }
+  }
   .skel-line {
     height: 10px; border-radius: 6px; margin: 8px 0;
     background: linear-gradient(90deg, var(--line) 25%, var(--line-strong) 50%, var(--line) 75%);
@@ -606,6 +645,16 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       pro: "正方论据",
       con: "反方论据",
       recommendations: "推荐行动项",
+      claimLedger: "裁决证据台账",
+      claimSummary: (total, verified) => `${total} 条主张 · ${verified} 条引用可逐字核对`,
+      claimDecision: { approve: "采纳", revise: "改写", hold: "待人工裁决" },
+      claimProposed: "建议措辞",
+      claimVerified: "原文已核对",
+      claimUnverified: "未核对",
+      claimEvidenceCount: (n) => `${n} 条证据`,
+      claimQuestion: "待人工裁决",
+      claimNoQuestion: "裁判未给出具体问题",
+      claimJump: "跳到该席位原发言",
       borda: "匿名同行评分",
       roster: "参会席位",
       timeline: "逐轮交锋记录",
@@ -793,6 +842,16 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       pro: "Arguments For",
       con: "Arguments Against",
       recommendations: "Actionable Recommendations",
+      claimLedger: "Decision Evidence Ledger",
+      claimSummary: (total, verified) => `${total} claims · ${verified} quotes verified verbatim`,
+      claimDecision: { approve: "Adopt", revise: "Revise", hold: "Needs decision" },
+      claimProposed: "Proposed wording",
+      claimVerified: "Quote verified",
+      claimUnverified: "Unverified",
+      claimEvidenceCount: (n) => `${n} evidence item${n === 1 ? "" : "s"}`,
+      claimQuestion: "Needs a human decision",
+      claimNoQuestion: "The judge did not state a concrete question",
+      claimJump: "Jump to this seat's statement",
       borda: "Anonymous Peer Ranking (Borda)",
       roster: "Council Roster",
       timeline: "Round-by-Round Timeline",
@@ -991,6 +1050,17 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (v.recommendations && v.recommendations.length) {
       lines.push(`### ${t.recommendations}`);
       v.recommendations.forEach((r, i) => lines.push(`${i + 1}. ${r}`));
+      lines.push(``);
+    }
+    if (v.claims && v.claims.length) {
+      lines.push(`### ${t.claimLedger}`);
+      v.claims.forEach(c => {
+        const dec = t.claimDecision[c.decision] || c.decision;
+        lines.push(`- **${c.id || "C"} · ${dec}** ${c.claim}`);
+        if (c.proposed_copy) lines.push(`  - ${t.claimProposed}${t.colon}${c.proposed_copy}`);
+        (c.evidence || []).forEach(e => lines.push(`  - ${e.seat_label}${t.colon}「${e.quote}」${e.verified ? "✓" : `（${t.claimUnverified}）`}`));
+        if (c.operator_question) lines.push(`  - ${t.claimQuestion}${t.colon}${c.operator_question}`);
+      });
     }
     return lines.join("\n").trim();
   }
@@ -2037,6 +2107,78 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     });
   }
 
+  function renderClaimLedger(v, t) {
+    const claims = v.claims || [];
+    if (!claims.length) return "";
+    let verifiedEvidence = 0;
+    const counts = { approve: 0, revise: 0, hold: 0 };
+    claims.forEach(c => {
+      const dec = counts[c.decision] === undefined ? "hold" : c.decision;
+      counts[dec]++;
+      (c.evidence || []).forEach(e => {
+        if (e.verified) verifiedEvidence++;
+      });
+    });
+    const cards = claims.map((c, ci) => {
+      const dec = counts[c.decision] === undefined ? "hold" : c.decision;
+      const evidence = (c.evidence || []).map((e, ei) => `
+        <button type="button" class="evidence-item" style="--seat-color:${seatColor(e.seat_label)}"
+          data-cite-claim="${ci}" data-cite-evidence="${ei}" data-cite-verified="${e.verified ? "true" : "false"}" title="${esc(e.verified ? t.claimJump : t.claimUnverified)}">
+          <span class="ev-seat">${seatAvatar(e.seat_label)}${esc(seatName(e.seat_label))}</span>
+          <span class="ev-quote">${esc(e.quote)}</span>
+          <span class="ev-status ${e.verified ? "ok" : "miss"}">${e.verified ? "✓ " + esc(t.claimVerified) : "? " + esc(t.claimUnverified)}</span>
+        </button>`).join("");
+      const operator = dec === "hold" ? `
+        <div class="operator-question"><strong>${esc(t.claimQuestion)}</strong>${c.operator_question ? ": " + esc(c.operator_question) : " — " + esc(t.claimNoQuestion)}</div>` : "";
+      return `<div class="claim-card ${dec}">
+        <div class="claim-top">
+          <span class="claim-id">${esc(c.id || "C" + (ci + 1))}</span>
+          <span class="claim-pill ${dec}">${esc(t.claimDecision[dec])}</span>
+          <span class="muted" style="font-size:10.5px">${esc(t.claimEvidenceCount((c.evidence || []).length))}</span>
+        </div>
+        <div class="claim-text">${esc(c.claim)}</div>
+        ${c.proposed_copy ? `<div class="claim-copy"><span class="claim-copy-label">${esc(t.claimProposed)}</span>${esc(c.proposed_copy)}</div>` : ""}
+        ${evidence ? `<div class="claim-evidence">${evidence}</div>` : ""}
+        ${operator}
+      </div>`;
+    }).join("");
+    const parts = [];
+    if (counts.approve) parts.push(t.claimDecision.approve + " " + counts.approve);
+    if (counts.revise) parts.push(t.claimDecision.revise + " " + counts.revise);
+    if (counts.hold) parts.push(t.claimDecision.hold + " " + counts.hold);
+    return `<div class="claim-ledger">
+      <div class="claim-head">
+        <h3>${esc(t.claimLedger)}</h3>
+        <span class="pm-summary">${esc(t.claimSummary(claims.length, verifiedEvidence))}${parts.length ? " · " + esc(parts.join(" · ")) : ""}</span>
+      </div>
+      ${cards}
+    </div>`;
+  }
+
+  function jumpToCitation(claimIdx, evidenceIdx) {
+    const claim = activeSession && activeSession.verdict && activeSession.verdict.claims
+      ? activeSession.verdict.claims[claimIdx] : null;
+    const ev = claim && claim.evidence ? claim.evidence[evidenceIdx] : null;
+    if (!ev || !ev.verified) return;
+    const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+    const quote = norm(ev.quote);
+    if (!quote) return;
+    const seat = String(ev.seat_label || "").toLowerCase();
+    const cards = Array.from(document.querySelectorAll(".seat-card[data-seat-label]"));
+    const sameSeat = cards.filter(card => String(card.dataset.seatLabel || "").toLowerCase() === seat);
+    // Verified quotes may come from the raw transcript, which the card can summarize;
+    // fall back to the seat's card so the jump still lands on the source speaker.
+    const target = sameSeat.find(card => norm(card.textContent).includes(quote)) || sameSeat[0];
+    if (!target) return;
+    const round = target.closest("details.round");
+    if (round) round.open = true;
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.classList.remove("jump-highlight");
+    void target.offsetWidth;
+    target.classList.add("jump-highlight");
+    setTimeout(() => target.classList.remove("jump-highlight"), 1700);
+  }
+
   function renderProcessMap(s, t, isJudging) {
     const rounds = s.rounds || [];
     if (!rounds.length) return "";
@@ -2293,7 +2435,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       const judgeCost = v.judge_cost_usd > 0 ? ` · ${esc(t.judgeCostLabel(v.judge_cost_usd.toFixed(4)))}` : "";
       html += `<section class="card verdict-card" id="verdictCard">
         <h3>${esc(t.verdict)}${badges} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop}${judgeCost})</span></h3>
-        <p class="summary-text">${esc(v.summary)}</p>`;
+        <p class="summary-text">${esc(v.summary)}</p>${renderClaimLedger(v, t)}`;
       if (v.consensus && v.consensus.length) {
         html += `<h3>${esc(t.consensus)}</h3><ul class="check-list">${v.consensus.map(c => `<li><span class="check-mark">✓</span><span>${esc(c)}</span></li>`).join("")}</ul>`;
       }
@@ -2378,7 +2520,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
               body += `<div class="muted">${esc(t.ranking)}${esc(t.colon)}${st.peer_ranking.map(x => esc(seatName(x))).join(" > ")}</div>`;
             }
           }
-          return `<div class="seat-card ${pending ? "thinking" : ""}" id="stmt-${r.number}-${si}" data-stmt-key="${r.number}:${si}" style="--seat-color:${seatColor(st.seat_label)}">
+          return `<div class="seat-card ${pending ? "thinking" : ""}" id="stmt-${r.number}-${si}" data-stmt-key="${r.number}:${si}" data-seat-label="${esc(st.seat_label)}" style="--seat-color:${seatColor(st.seat_label)}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
               <span style="display:inline-flex;align-items:center;gap:7px">${seatAvatar(st.seat_label)}<strong>${esc(seatName(st.seat_label))} · ${esc(personaName(st.persona, st.persona_title))}</strong></span>${voteBadge}${retriedBadge}
             </div>
@@ -2414,6 +2556,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         target.classList.add("jump-highlight");
         setTimeout(() => target.classList.remove("jump-highlight"), 1700);
       };
+    });
+    stageEl.querySelectorAll("[data-cite-claim]").forEach(btn => {
+      btn.onclick = () => jumpToCitation(Number(btn.dataset.citeClaim), Number(btn.dataset.citeEvidence));
     });
     stageEl.querySelectorAll('[data-jump="verdict"]').forEach(btn => {
       btn.onclick = () => {

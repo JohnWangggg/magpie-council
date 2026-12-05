@@ -1036,6 +1036,7 @@ func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopRe
 		served, _ := e.inspectRoute(ctx, judgeSessID, resp.Model)
 		content := resp.FirstContent()
 		if v, ok := parseJudgeVerdict(content, cand.ModelID, served, stopReason, borda); ok {
+			verifyClaimEvidence(session, v.Claims)
 			return v, totalUsage, totalCost
 		}
 		if rawFallback == nil && strings.TrimSpace(content) != "" {

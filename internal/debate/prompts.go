@@ -254,7 +254,8 @@ func buildJudgeMessages(s *Session, ctxText, stopReason string, finalBorda map[s
 2. 只保留真正成立的共识、无法消除的核心分歧（必须客观列出正反论据），以及具体可执行的推荐行动项。
 3. 回答语言与议题语言保持一致。
 4. 按证据质量、可验证性与可执行性评价，不因篇幅更长或措辞更强势而加分；同等信息量下优先简洁。
-5. 必须且只能输出一个合法 JSON 对象，格式严格如下：
+5. 对每个关键结论给出可核对台账 claims（1～6 条）：claim 是要落地的具体主张；decision 只能是 approve（可直接采纳）、revise（需改写）或 hold（缺少事实/授权，暂不能定）；proposed_copy 仅在 revise 时给最终替代措辞；evidence 每条必须包含 seat_label（如 Participant A）和 quote——quote 必须是该席位在交锋记录中逐字出现的原话片段（不要改写、不要拼接），否则该证据视为未验证；hold 时 operator_question 必须是只能由人回答的具体问题。
+6. 必须且只能输出一个合法 JSON 对象，格式严格如下：
 {
   "summary": "1-2 句话总览最终拍板方向与核心权衡",
   "consensus": ["各方收敛的核心共识1", "核心共识2"],
@@ -265,7 +266,19 @@ func buildJudgeMessages(s *Session, ctxText, stopReason string, finalBorda map[s
       "con": "反对方最有力的风险或反例"
     }
   ],
-  "recommendations": ["具体可执行的落地建议1", "落地建议2", "落地建议3"]
+  "recommendations": ["具体可执行的落地建议1", "落地建议2", "落地建议3"],
+  "claims": [
+    {
+      "id": "C1",
+      "claim": "一条可执行的具体主张",
+      "decision": "approve",
+      "proposed_copy": "",
+      "evidence": [
+        {"seat_label": "Participant A", "quote": "该席位原话中的连续片段"}
+      ],
+      "operator_question": ""
+    }
+  ]
 }`
 
 	var userPrompt strings.Builder
@@ -337,6 +350,7 @@ type verdictPayload struct {
 	Consensus       []string       `json:"consensus"`
 	Disagreements   []Disagreement `json:"disagreements"`
 	Recommendations []string       `json:"recommendations"`
+	Claims          []ClaimVerdict `json:"claims"`
 }
 
 func parseOpeningStatement(raw string, st *Statement) {
@@ -398,6 +412,7 @@ func parseJudgeVerdict(raw, judgeModel, judgeServed, stopReason string, borda ma
 				Consensus:        cleanStringSlice(payload.Consensus),
 				Disagreements:    cleanDisagreements(payload.Disagreements),
 				Recommendations:  cleanStringSlice(payload.Recommendations),
+				Claims:           cleanClaims(payload.Claims),
 				BordaScores:      cloneScoreMap(borda),
 				StopReason:       stopReason,
 			}, true
