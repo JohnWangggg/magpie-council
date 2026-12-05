@@ -376,6 +376,11 @@
   .claim-note-edit input { width:100%; box-sizing:border-box; padding:7px 9px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--fg); font-family:inherit; font-size:12px; }
   .claim-note-edit input:focus { outline:none; border-color:var(--accent); }
   .claim-note-edit input::placeholder { color:var(--muted); }
+  .claim-history { margin:6px 0; font-size:11.5px; color:var(--muted); }
+  .claim-history summary { cursor:pointer; user-select:none; }
+  .claim-history ol { margin:6px 0 0; padding-left:18px; }
+  .claim-history li { margin:3px 0; }
+  .claim-history .who { color:var(--fg); font-weight:600; }
   .claim-text { margin:5px 0 7px; font-weight:600; }
   .claim-copy { font-size:12px; margin:6px 0; padding:7px 9px; border-radius:7px; background:var(--card); border:1px dashed var(--line-strong); }
   .claim-copy-label { display:block; font-size:10.5px; color:var(--muted); margin-bottom:2px; }
@@ -785,6 +790,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       signedPill: "已签名",
       signatureInvalidPill: "签名无效",
       signatureTitle: "Ed25519 裁决签名",
+      approvalHistory: "审批记录",
+      approvalCleared: "清除裁决",
+      approvalNote: "备注",
+      operatorPrompt: "你的名字（写入审批记录）",
       stepRound: (n) => `第 ${n} 轮`,
       stepJudge: "裁判",
       filterAll: (n) => `全部 (${n})`,
@@ -1010,6 +1019,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       signedPill: "Signed",
       signatureInvalidPill: "Signature invalid",
       signatureTitle: "Ed25519 verdict signature",
+      approvalHistory: "Approval history",
+      approvalCleared: "Cleared decision",
+      approvalNote: "Note",
+      operatorPrompt: "Your name (recorded in the approval history)",
       stepRound: (n) => `R${n}`,
       stepJudge: "Judge",
       filterAll: (n) => `All (${n})`,
@@ -1992,7 +2005,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     try {
       const card = btn.closest(".claim-card");
       const noteInput = card ? card.querySelector("[data-claim-note]") : null;
-      const payload = noteInput ? { decision, note: noteInput.value.trim() } : { decision };
+      const payload = noteInput
+        ? { decision, note: noteInput.value.trim(), operator: operatorName() }
+        : { decision, operator: operatorName() };
       const data = await apiFetch("./api/sessions/" + encodeURIComponent(activeSession.id) +
         "/claims/" + encodeURIComponent(claim.id || "C" + (idx + 1)), {
         method: "POST",
@@ -2026,7 +2041,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         "/claims/" + encodeURIComponent(claim.id || "C" + (idx + 1)) + "/note", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ note }),
+        body: JSON.stringify({ note, operator: operatorName() }),
       });
       activeSession = data.session || data;
       // Keep the focused input alive: re-rendering here would steal the click
@@ -2353,6 +2368,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   }
 
   const CLAIM_DECISIONS = ["approve", "revise", "hold"];
+  function operatorName() {
+    let name = "";
+    try { name = localStorage.getItem("council_operator") || ""; } catch (e) {}
+    if (!name) {
+      name = (window.prompt(T().operatorPrompt) || "").trim() || "dashboard";
+      try { localStorage.setItem("council_operator", name); } catch (e) {}
+    }
+    return name;
+  }
   function claimEffectiveDecision(c) {
     if (c && CLAIM_DECISIONS.includes(c.operator_decision)) return c.operator_decision;
     return c && CLAIM_DECISIONS.includes(c.decision) ? c.decision : "hold";
@@ -2420,6 +2444,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
             data-claim-resolve="${k}" data-claim-idx="${ci}" aria-pressed="${dec === k}">${esc(t.claimDecision[k])}</button>`).join("")}
           ${operatorSet && judgeDec !== dec ? `<span class="claim-judge-note">${esc(t.claimJudge)}: ${esc(t.claimDecision[judgeDec])}</span>` : ""}
         </div>` : "";
+      const approvals = c.approvals || [];
+      const approvalLabel = (a) => a.action === "decide"
+        ? (t.claimDecision[a.decision] || a.decision)
+        : (a.action === "clear" ? t.approvalCleared : t.approvalNote);
+      const history = approvals.length ? `
+        <details class="claim-history">
+          <summary>${esc(t.approvalHistory)} (${approvals.length})</summary>
+          <ol>${approvals.map(a => `<li><span class="who">${esc(a.operator || "unknown")}</span> · ${esc(approvalLabel(a))} · ${esc(new Date(a.at).toLocaleString())}${a.note ? ` · ${esc(a.note)}` : ""}</li>`).join("")}</ol>
+        </details>` : "";
       const note = editable ? `
         <div class="claim-note-edit">
           <input type="text" maxlength="300" data-claim-note="${ci}" value="${esc(c.operator_note || "")}"
@@ -2439,6 +2472,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         ${evidence ? `<div class="claim-evidence">${evidence}</div>` : ""}
         ${c.proposed_copy ? `<div class="claim-copy"><span class="claim-copy-label">${esc(t.claimProposed)}</span>${esc(c.proposed_copy)}</div>` : ""}
         ${note}
+        ${history}
       </div>`;
     }).join("");
     const parts = [];

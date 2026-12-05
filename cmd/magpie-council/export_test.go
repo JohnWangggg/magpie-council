@@ -111,3 +111,17 @@ func TestRenderADRSigned(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderADRApprovalHistory(t *testing.T) {
+	sess := adrSession()
+	sess.Verdict.Claims[0].Approvals = []debate.ClaimApproval{
+		{Operator: "alice", Action: "decide", Decision: debate.ClaimApprove, Note: "looks right", At: time.Date(2026, 12, 5, 12, 30, 0, 0, time.UTC), Source: "cli"},
+		{Operator: "bob", Action: "note", Note: "add rollback", At: time.Date(2026, 12, 5, 13, 0, 0, 0, time.UTC), Source: "dashboard"},
+	}
+	out := report.RenderADR(sess, "en")
+	for _, want := range []string{"**Approval history**", "alice · adopt · 2026-12-05 12:30 · looks right", "bob · note · 2026-12-05 13:00 · add rollback"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("ADR missing %q:\n%s", want, out)
+		}
+	}
+}

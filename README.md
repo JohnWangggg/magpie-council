@@ -34,7 +34,7 @@ Every request goes strictly through your local Magpie gateway (`http://127.0.0.1
 - **Rubric-scored verdicts** — pass `--criteria "security=40,performance=30,maintainability=30"` (or the MCP `criteria` field); the judge must score every criterion 0–10 with a rationale, and the scores ship with the ledger, transcript, report, and ADR.
 - **Ed25519 verdict signatures** — `--sign-key` (or `MAGPIE_COUNCIL_SIGN_KEY`) signs the completed session; `magpie-council verify <id>` re-checks the canonical JSON and reports the key fingerprint. Sign after final claim sign-off; any later edit invalidates the signature instead of silently passing.
 - **Hard cost budget** — pass `--max-cost 0.25` (or MCP `max_cost_usd`) to cap a run in USD. Every paid call reserves a conservative upper bound before it starts; unpriced models are excluded from selection, and if the next call cannot be reserved the run stops and persists the partial session instead of overspending.
-- **Auditable decision ledger** — every claim carries verbatim evidence, verified against the named seat's statement and tagged with the earliest round that supports it. The judge marks adopt / revise / hold, a human can override any claim, and the ledger is rendered into `transcript.md`, `report.html`, and the `claims` CLI.
+- **Auditable decision ledger** — every claim carries verbatim evidence, verified against the named seat's statement and tagged with the earliest round that supports it. The judge marks adopt / revise / hold, a human can override any claim, and every decision/note is appended to an approval history with operator, timestamp, and source. The ledger is rendered into `transcript.md`, `report.html`, and the `claims` CLI.
 - **Unleash each model's full capacity** — Session ingestion scales to the **strongest** participating model's `context_window` (up to 160k runes in `deep` mode); only smaller-window seats get per-call 70%/30% head+tail smart slicing instead of dragging down the entire council.
 - **Deep Magpie-native integration** — Zero-config gateway discovery (`MAGPIE_BASE_URL` → `MAGPIE_ADDR` → `~/.config/magpie/gateway.json`), quota-pacing smart selection (`/v1/magpie/quotas?kept=1`), custom Chinese/English provider display-name matching (e.g. `自建中转`), `all_models` (up to 12 seats), per-seat `X-Magpie-Session` route/failover tracing, and automatic compatibility retries (`400/422` params & `502` reasoning-budget exhaustion).
 - **Live SSE spectator & 2x PNG share cards** — Debates launched from any terminal or MCP agent appear automatically in the built-in dark/light dashboard and native Magpie sidebar page (`Council / 议会`), complete with sub-second SSE progress, live interim Borda leaderboard, inline operator notes, one-click ADR download, provider right-click quick launch, and zero-dependency Canvas 2D **2x Retina PNG** export.
@@ -154,7 +154,7 @@ magpie-council session <session_id> --report
 magpie-council claims <session_id>
 
 # Record a human decision on claims; it is persisted beside the judge's call
-magpie-council claims <session_id> --decide C2=approve --decide C3=hold --note "verified in staging"
+magpie-council claims <session_id> --operator alice --decide C2=approve --decide C3=hold --note "verified in staging"
 magpie-council claims <session_id> --decide C2=          # clear an operator override
 
 magpie-council claims <session_id> --json
@@ -268,6 +268,7 @@ The native page plugin in [`magpie-plugin/`](magpie-plugin) follows Magpie's `ki
 | `MAGPIE_COUNCIL_LANG` | `auto` | Output language override (`zh` or `en`); takes precedence over `config.json` |
 | `MAGPIE_COUNCIL_ALLOWED_ROOTS` | *(unrestricted)* | Optional colon-separated allowlist restricting which root directories `context_files` may read |
 | `MAGPIE_COUNCIL_SIGN_KEY` | *(unset)* | Optional Ed25519 key file; completed sessions are signed automatically |
+| `MAGPIE_COUNCIL_OPERATOR` | `$USER` | Default operator name recorded in claim approval history |
 | `MAGPIE_COUNCIL_BIN` | Auto-resolved | Explicit path to the `magpie-council` binary used by `magpie-plugin/index.mjs` |
 
 ## Data and Security

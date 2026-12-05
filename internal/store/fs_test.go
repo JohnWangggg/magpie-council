@@ -321,3 +321,66 @@ func TestFSStoreSetClaimNotePreservesDecision(t *testing.T) {
 		t.Fatalf("long note error = %v, want length error", err)
 	}
 }
+
+func TestFSStoreClaimApprovalHistory(t *testing.T) {
+	st, err := NewFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID:        "approval-history",
+		Status:    debate.SessionCompleted,
+		Topic:     "approval history",
+		Provider:  "auto",
+		Mode:      selector.ModeFast,
+		MaxRounds: 1,
+		Verdict: &debate.Verdict{Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "sign it", Decision: debate.ClaimHold},
+		}},
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+
+	note := "looks right"
+	updated, err := st.SetClaimDecision(sess.ID, "C1", debate.ClaimApprove, &note,
+		ClaimActionMeta{Operator: "alice", Source: "cli"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err = st.SetClaimNote(sess.ID, "C1", &note,
+		ClaimActionMeta{Operator: "bob", Source: "dashboard"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err = st.SetClaimDecision(sess.ID, "C1", "", nil,
+		ClaimActionMeta{Operator: "carol", Source: "cli"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	history := updated.Verdict.Claims[0].Approvals
+	if len(history) != 3 {
+		t.Fatalf("history len = %d, want 3: %+v", len(history), history)
+	}
+	want := []struct {
+		operator, action, source, note string
+		decision                       debate.ClaimDecision
+	}{
+		{"alice", "decide", "cli", "looks right", debate.ClaimApprove},
+		{"bob", "note", "dashboard", "looks right", debate.ClaimApprove},
+		{"carol", "clear", "cli", "", ""},
+	}
+	for i, w := range want {
+		got := history[i]
+		if got.Operator != w.operator || got.Action != w.action || got.Source != w.source || got.Note != w.note || got.Decision != w.decision {
+			t.Fatalf("history[%d] = %+v, want %+v", i, got, w)
+		}
+		if got.At.IsZero() {
+			t.Fatalf("history[%d].At is zero", i)
+		}
+	}
+	if updated.Verdict.Claims[0].OperatorDecision != "" || updated.Verdict.Claims[0].OperatorNote != "" {
+		t.Fatalf("latest fields not cleared: %+v", updated.Verdict.Claims[0])
+	}
+}

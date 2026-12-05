@@ -274,7 +274,43 @@ func findClaim(claims []debate.ClaimVerdict, ref string) (int, bool) {
 // judge's original recommendation. A nil note preserves the existing note, an
 // empty note clears it; an empty decision clears the override and returns the
 // claim to the judge's call.
-func (s *FSStore) SetClaimDecision(sessionID, claimRef string, decision debate.ClaimDecision, note *string) (*debate.Session, error) {
+// ClaimActionMeta identifies who performed a claim action and where it came from.
+type ClaimActionMeta struct {
+	Operator string
+	Source   string
+}
+
+const maxClaimApprovals = 50
+
+func claimActionMeta(meta []ClaimActionMeta) (operator, source string) {
+	operator, source = "unknown", "api"
+	if len(meta) > 0 {
+		if v := strings.TrimSpace(meta[0].Operator); v != "" {
+			operator = truncateMeta(v, 80)
+		}
+		if v := strings.TrimSpace(meta[0].Source); v != "" {
+			source = truncateMeta(v, 20)
+		}
+	}
+	return operator, source
+}
+
+func truncateMeta(v string, max int) string {
+	r := []rune(v)
+	if len(r) > max {
+		return string(r[:max])
+	}
+	return v
+}
+
+func appendClaimApproval(claim *debate.ClaimVerdict, entry debate.ClaimApproval) {
+	claim.Approvals = append(claim.Approvals, entry)
+	if len(claim.Approvals) > maxClaimApprovals {
+		claim.Approvals = claim.Approvals[len(claim.Approvals)-maxClaimApprovals:]
+	}
+}
+
+func (s *FSStore) SetClaimDecision(sessionID, claimRef string, decision debate.ClaimDecision, note *string, meta ...ClaimActionMeta) (*debate.Session, error) {
 	if err := validateSessionID(sessionID); err != nil {
 		return nil, err
 	}
@@ -325,6 +361,19 @@ func (s *FSStore) SetClaimDecision(sessionID, claimRef string, decision debate.C
 		claim.OperatorNoteAt = nil
 		claim.OperatorDecidedAt = nil
 	}
+	operator, source := claimActionMeta(meta)
+	action := "decide"
+	if !hasDecision {
+		action = "clear"
+	}
+	appendClaimApproval(claim, debate.ClaimApproval{
+		Operator: operator,
+		Action:   action,
+		Decision: claim.OperatorDecision,
+		Note:     claim.OperatorNote,
+		At:       now,
+		Source:   source,
+	})
 	sess.UpdatedAt = now
 	if _, err := s.Save(sess); err != nil {
 		return nil, err
@@ -334,7 +383,7 @@ func (s *FSStore) SetClaimDecision(sessionID, claimRef string, decision debate.C
 
 // SetClaimNote updates only the human note on a claim, preserving the judge's
 // decision and any existing operator override. A nil note clears the note.
-func (s *FSStore) SetClaimNote(sessionID, claimRef string, note *string) (*debate.Session, error) {
+func (s *FSStore) SetClaimNote(sessionID, claimRef string, note *string, meta ...ClaimActionMeta) (*debate.Session, error) {
 	if err := validateSessionID(sessionID); err != nil {
 		return nil, err
 	}
@@ -369,6 +418,15 @@ func (s *FSStore) SetClaimNote(sessionID, claimRef string, note *string) (*debat
 		claim.OperatorNote = *normalized
 		claim.OperatorNoteAt = &now
 	}
+	operator, source := claimActionMeta(meta)
+	appendClaimApproval(claim, debate.ClaimApproval{
+		Operator: operator,
+		Action:   "note",
+		Decision: claim.OperatorDecision,
+		Note:     claim.OperatorNote,
+		At:       now,
+		Source:   source,
+	})
 	sess.UpdatedAt = now
 	if _, err := s.Save(sess); err != nil {
 		return nil, err

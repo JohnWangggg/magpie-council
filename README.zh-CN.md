@@ -34,7 +34,7 @@
 - **按评分标准裁决**：传入 `--criteria "security=40,performance=30,maintainability=30"`（或 MCP `criteria` 字段），裁判必须逐项打 0–10 分并给出依据，分数随台账、纪要、战报与 ADR 一起输出。
 - **Ed25519 裁决签名**：传入 `--sign-key`（或 `MAGPIE_COUNCIL_SIGN_KEY`）在会话完成时自动签名；`magpie-council verify <id>` 重新校验规范化 JSON 并显示公钥指纹。建议在最终人工签核后再签；之后任何修改都会使签名失效，而不是悄悄通过。
 - **硬费用预算**：传入 `--max-cost 0.25`（或 MCP `max_cost_usd`）给整场运行设美元上限。每次付费调用前先按保守上界预留额度；无定价的模型会被排除出选型；下一次调用预留不到额度时立即停止，并落盘已完成的部分，而不是继续超支。
-- **可审计裁决台账**：每条主张都带逐字引用，回查指定席位原话并标注最早支撑轮次；裁判给出采纳 / 改写 / 待定，人工可逐条覆盖，台账同步写入 `transcript.md`、`report.html` 与 `claims` CLI。
+- **可审计裁决台账**：每条主张都带逐字引用，回查指定席位原话并标注最早支撑轮次；裁判给出采纳 / 改写 / 待定，人工可逐条覆盖。每次裁决 / 备注都会追加一条审批记录，包含操作人、时间与来源；台账同步写入 `transcript.md`、`report.html` 与 `claims` CLI。
 - **释放每个模型的最强实力**：会话级上下文按**参会最大窗口模型**放开（`deep` 模式最高支持 16 万字符），仅对小窗口席位在单席调用时做 70%/30% 首尾智能裁剪，绝不因木桶效应拖累 1M 大上下文模型。
 - **深度原生融入 Magpie**：支持供应商 ID（如 `my-relay`、`workbuddy`、`group`）与**自定义中文显示名**（如 `自建中转`、`商汤小浣熊`）精准匹配；支持 `all_models` 一键拉齐该供应商全部健康模型（最多 12 席）；按席位隔离 `X-Magpie-Session` 并记录 `/v1/magpie/route` 实际路由与故障转移；内置 `400/422` 参数兼容与 `502` 思考预算耗尽自动降档重试。
 - **SSE 实时观战台 + 2x 高清长图导出**：在终端或任意 Agent（OMP / Claude Code / Codex / Devin 等）发起的会议，自动出现在 Magpie 侧栏 **议会 / Council** 页面中实时直播每轮进展；支持逐条人工备注与一键下载 ADR，支持在 Magpie 供应商列表**右键直接召开多模型议会**，并内置零外链 Canvas 2D **2x Retina PNG 分享长图**生成器（精简裁决卡 / 完整战报长图，深色 / 浅色海报）。
@@ -149,7 +149,7 @@ magpie-council session <session_id> --report
 magpie-council claims <session_id>
 
 # 记录人工裁决；与裁判建议并存持久化
-magpie-council claims <session_id> --decide C2=approve --decide C3=hold --note "已在预发环境核对"
+magpie-council claims <session_id> --operator alice --decide C2=approve --decide C3=hold --note "已在预发环境核对"
 magpie-council claims <session_id> --decide C2=          # 清除某条人工裁决
 
 magpie-council claims <session_id> --json
@@ -254,6 +254,7 @@ magpie-council verify <session_id>
 | `MAGPIE_COUNCIL_LANG` | `auto` | 输出语言强制覆盖（`zh` / `en`），优先于 `config.json` |
 | `MAGPIE_COUNCIL_ALLOWED_ROOTS` | *(不限)* | 可选冒号分隔允许根目录列表，用于限制 `context_files` 可读取范围 |
 | `MAGPIE_COUNCIL_SIGN_KEY` | *(未设置)* | 可选 Ed25519 私钥文件；会话完成后自动签名 |
+| `MAGPIE_COUNCIL_OPERATOR` | `$USER` | 审批记录中默认的操作人名称 |
 | `MAGPIE_COUNCIL_BIN` | 自动探测 | 显式指定供 `magpie-plugin/index.mjs` 启动的可执行文件路径 |
 
 ## 数据隐私与安全边界

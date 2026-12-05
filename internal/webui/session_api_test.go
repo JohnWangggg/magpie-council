@@ -180,6 +180,9 @@ func TestClaimDecisionAPI(t *testing.T) {
 	if judge := got.Verdict.Claims[0].Decision; judge != debate.ClaimHold {
 		t.Fatalf("judge decision overwritten: %q", judge)
 	}
+	if len(got.Verdict.Claims[0].Approvals) != 1 || got.Verdict.Claims[0].Approvals[0].Operator != "dashboard" {
+		t.Fatalf("approval history = %+v", got.Verdict.Claims[0].Approvals)
+	}
 
 	// Bad payloads and unknown claims must not mutate the ledger.
 	bad := httptest.NewRecorder()
@@ -262,6 +265,9 @@ func TestSessionClaimNoteOnly(t *testing.T) {
 	}
 	if claim.OperatorDecision != debate.ClaimApprove {
 		t.Fatalf("note-only update changed decision: %q", claim.OperatorDecision)
+	}
+	if len(claim.Approvals) != 1 || claim.Approvals[0].Action != "note" || claim.Approvals[0].Operator != "dashboard" {
+		t.Fatalf("note approval history = %+v", claim.Approvals)
 	}
 }
 

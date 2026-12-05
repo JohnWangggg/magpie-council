@@ -379,6 +379,22 @@ func formatClaimsLedgerMarkdown(claims []ClaimVerdict, lang string) string {
 		if note := strings.TrimSpace(c.OperatorNote); note != "" {
 			fmt.Fprintf(&b, "  - %s%s%s\n", text("人工备注", "Operator note"), colon, note)
 		}
+		if len(c.Approvals) > 0 {
+			fmt.Fprintf(&b, "  - %s:\n", text("审批记录", "Approval history"))
+			for _, a := range c.Approvals {
+				action := text("备注", "note")
+				if a.Action == "decide" {
+					action = decisionLabel(a.Decision)
+				} else if a.Action == "clear" {
+					action = text("清除裁决", "cleared")
+				}
+				line := fmt.Sprintf("    - %s · %s · %s", a.Operator, action, a.At.Format("2006-01-02 15:04"))
+				if n := strings.TrimSpace(a.Note); n != "" {
+					line += " · " + n
+				}
+				fmt.Fprintln(&b, line)
+			}
+		}
 		if proposed := strings.TrimSpace(c.ProposedCopy); proposed != "" {
 			fmt.Fprintf(&b, "  - %s%s%s\n", text("建议措辞", "Proposed wording"), colon, proposed)
 		}

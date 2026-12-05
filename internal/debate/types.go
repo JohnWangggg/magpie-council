@@ -158,6 +158,17 @@ type CriterionScore struct {
 	Rationale string `json:"rationale,omitempty"`
 }
 
+// ClaimApproval is one append-only operator action on a claim. It preserves
+// who acted, what they did, and when, instead of only the latest value.
+type ClaimApproval struct {
+	Operator string        `json:"operator,omitempty"`
+	Action   string        `json:"action"` // decide, note, clear
+	Decision ClaimDecision `json:"decision,omitempty"`
+	Note     string        `json:"note,omitempty"`
+	At       time.Time     `json:"at"`
+	Source   string        `json:"source,omitempty"` // cli, dashboard, api
+}
+
 // ClaimVerdict is one auditable decision in the verdict ledger.
 type ClaimVerdict struct {
 	ID               string          `json:"id,omitempty"`
@@ -169,10 +180,11 @@ type ClaimVerdict struct {
 
 	// OperatorDecision is a human override of the judge's recommendation. It is
 	// kept beside Decision so the original recommendation stays auditable.
-	OperatorDecision  ClaimDecision `json:"operator_decision,omitempty"`
-	OperatorNote      string        `json:"operator_note,omitempty"`
-	OperatorNoteAt    *time.Time    `json:"operator_note_at,omitempty"`
-	OperatorDecidedAt *time.Time    `json:"operator_decided_at,omitempty"`
+	OperatorDecision  ClaimDecision   `json:"operator_decision,omitempty"`
+	OperatorNote      string          `json:"operator_note,omitempty"`
+	OperatorNoteAt    *time.Time      `json:"operator_note_at,omitempty"`
+	Approvals         []ClaimApproval `json:"approvals,omitempty"`
+	OperatorDecidedAt *time.Time      `json:"operator_decided_at,omitempty"`
 }
 
 // Session represents the complete persisted state of a council debate.
@@ -331,6 +343,15 @@ func (s *Session) Clone() *Session {
 		}
 		if len(s.Verdict.BordaScores) > 0 {
 			v.BordaScores = cloneScoreMap(s.Verdict.BordaScores)
+		}
+		if len(s.Verdict.Claims) > 0 {
+			v.Claims = make([]ClaimVerdict, len(s.Verdict.Claims))
+			for i, c := range s.Verdict.Claims {
+				if len(c.Approvals) > 0 {
+					c.Approvals = append([]ClaimApproval(nil), c.Approvals...)
+				}
+				v.Claims[i] = c
+			}
 		}
 		cp.Verdict = &v
 	}

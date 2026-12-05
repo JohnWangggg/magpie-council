@@ -523,6 +523,7 @@ func (s *Server) handleClaimDecision(w http.ResponseWriter, r *http.Request, id,
 	var body struct {
 		Decision string  `json:"decision"`
 		Note     *string `json:"note"`
+		Operator string  `json:"operator"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
@@ -533,7 +534,12 @@ func (s *Server) handleClaimDecision(w http.ResponseWriter, r *http.Request, id,
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "decision must be approve, revise, or hold"})
 		return
 	}
-	sess, err := s.store.SetClaimDecision(id, claimRef, decision, body.Note)
+	operator := strings.TrimSpace(body.Operator)
+	if operator == "" {
+		operator = "dashboard"
+	}
+	sess, err := s.store.SetClaimDecision(id, claimRef, decision, body.Note,
+		store.ClaimActionMeta{Operator: operator, Source: "dashboard"})
 	if err != nil {
 		status := http.StatusInternalServerError
 		switch {
@@ -558,13 +564,19 @@ func (s *Server) handleClaimNote(w http.ResponseWriter, r *http.Request, id, cla
 		return
 	}
 	var body struct {
-		Note *string `json:"note"`
+		Note     *string `json:"note"`
+		Operator string  `json:"operator"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 		return
 	}
-	sess, err := s.store.SetClaimNote(id, claimRef, body.Note)
+	operator := strings.TrimSpace(body.Operator)
+	if operator == "" {
+		operator = "dashboard"
+	}
+	sess, err := s.store.SetClaimNote(id, claimRef, body.Note,
+		store.ClaimActionMeta{Operator: operator, Source: "dashboard"})
 	if err != nil {
 		status := http.StatusInternalServerError
 		switch {

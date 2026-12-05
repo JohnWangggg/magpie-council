@@ -270,6 +270,16 @@ func (f *repeatedFlag) Set(value string) error {
 	return nil
 }
 
+func claimOperatorDefault() string {
+	if v := strings.TrimSpace(os.Getenv("MAGPIE_COUNCIL_OPERATOR")); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(os.Getenv("USER")); v != "" {
+		return v
+	}
+	return "cli"
+}
+
 func runClaimsCLI(args []string) error {
 	userCfg, _ := config.Load("")
 	fs := flag.NewFlagSet("claims", flag.ContinueOnError)
@@ -280,6 +290,7 @@ func runClaimsCLI(args []string) error {
 	var decides repeatedFlag
 	fs.Var(&decides, "decide", "Record an operator decision as CLAIM=approve|revise|hold, or CLAIM= to clear (repeatable)")
 	note := fs.String("note", "", "Note stored with every --decide entry (max 300 characters)")
+	operator := fs.String("operator", claimOperatorDefault(), "Operator name recorded in the approval history")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
@@ -330,7 +341,8 @@ func runClaimsCLI(args []string) error {
 		if noteSet {
 			notePtr = note
 		}
-		if sess, err = st.SetClaimDecision(sess.ID, ref, decision, notePtr); err != nil {
+		if sess, err = st.SetClaimDecision(sess.ID, ref, decision, notePtr,
+			store.ClaimActionMeta{Operator: *operator, Source: "cli"}); err != nil {
 			return err
 		}
 	}

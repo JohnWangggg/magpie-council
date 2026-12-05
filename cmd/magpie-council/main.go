@@ -112,7 +112,8 @@ Environment Variables:
   MAGPIE_COUNCIL_CONFIG        Config file path (default: ~/.config/magpie-council/config.json)
   MAGPIE_COUNCIL_LANG          Output language override: zh or en (default: auto)
   MAGPIE_COUNCIL_ALLOWED_ROOTS Optional colon-separated allowed root directories for context_files
-MAGPIE_COUNCIL_SIGN_KEY      Optional Ed25519 key file; signs completed sessions automatically
+  MAGPIE_COUNCIL_SIGN_KEY      Optional Ed25519 key file; signs completed sessions automatically
+  MAGPIE_COUNCIL_OPERATOR      Default operator name recorded in claim approval history
 `, version)
 }
 
