@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"magpie-council/internal/debate"
 )
@@ -36,6 +37,14 @@ type adrLabels struct {
 	OperatorNote string
 	JudgeCall    string
 	NoClaims     string
+	Signature    string
+	Signed       string
+	Unsigned     string
+	SignatureOK  string
+	SignatureBad string
+	Fingerprint  string
+	SignedAt     string
+	VerifyWith   string
 }
 
 func adrLabelsFor(lang string) adrLabels {
@@ -48,6 +57,10 @@ func adrLabelsFor(lang string) adrLabels {
 			Pro: "正方", Con: "反方", Ledger: "主张与证据", Provenance: "溯源",
 			Transcript: "完整纪要", Report: "离线战报", OperatorNote: "人工备注",
 			JudgeCall: "裁判建议", NoClaims: "本次裁决没有可执行主张。",
+			Signature: "签名", Signed: "已签名", Unsigned: "未签名",
+			SignatureOK: "签名有效", SignatureBad: "签名无效",
+			Fingerprint: "指纹", SignedAt: "签名时间",
+			VerifyWith: "验证命令",
 		}
 	}
 	return adrLabels{
@@ -58,6 +71,10 @@ func adrLabelsFor(lang string) adrLabels {
 		Pro: "Pro", Con: "Con", Ledger: "Claims and evidence", Provenance: "Provenance",
 		Transcript: "Transcript", Report: "Visual report", OperatorNote: "Operator note",
 		JudgeCall: "Judge recommendation", NoClaims: "This verdict has no actionable claims.",
+		Signature: "Signature", Signed: "Signed", Unsigned: "Unsigned",
+		SignatureOK: "Signature valid", SignatureBad: "Signature invalid",
+		Fingerprint: "Fingerprint", SignedAt: "Signed at",
+		VerifyWith: "Verify with",
 	}
 }
 
@@ -173,6 +190,22 @@ func RenderADR(sess *debate.Session, lang string) string {
 			}
 		}
 	}
+
+	fmt.Fprintf(&b, "\n## %s\n\n", l.Signature)
+	status := debate.VerifySession(sess)
+	switch {
+	case !status.Present:
+		fmt.Fprintf(&b, "- **%s**: %s\n", l.Status, l.Unsigned)
+	case status.Valid:
+		fmt.Fprintf(&b, "- **%s**: %s\n", l.Status, l.SignatureOK)
+		fmt.Fprintf(&b, "- **%s**: `%s`\n", l.Fingerprint, status.Fingerprint)
+		if !status.SignedAt.IsZero() {
+			fmt.Fprintf(&b, "- **%s**: %s\n", l.SignedAt, status.SignedAt.Format(time.RFC3339))
+		}
+	default:
+		fmt.Fprintf(&b, "- **%s**: %s (%s)\n", l.Status, l.SignatureBad, status.Error)
+	}
+	fmt.Fprintf(&b, "- **%s**: `magpie-council verify %s`\n", l.VerifyWith, sess.ID)
 
 	fmt.Fprintf(&b, "\n## %s\n\n", l.Provenance)
 	if sess.TranscriptPath != "" {

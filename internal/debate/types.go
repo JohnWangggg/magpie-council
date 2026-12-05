@@ -210,6 +210,7 @@ type Session struct {
 	BudgetExceeded        bool                  `json:"budget_exceeded,omitempty"`
 	TotalDurationMs       int64                 `json:"total_duration_ms,omitempty"`
 	Error                 string                `json:"error,omitempty"`
+	Signature             *Signature            `json:"signature,omitempty"`
 	TranscriptPath        string                `json:"transcript_path,omitempty"`
 	ReportHTMLPath        string                `json:"report_html_path,omitempty"`
 	CreatedAt             time.Time             `json:"created_at"`
@@ -254,6 +255,10 @@ func (s *Session) Clone() *Session {
 	}
 	cp := *s
 	cp.budget = nil // run-local state; snapshots must not share it
+	if s.Signature != nil {
+		sig := *s.Signature
+		cp.Signature = &sig
+	}
 	if len(s.ContextFiles) > 0 {
 		cp.ContextFiles = append([]string(nil), s.ContextFiles...)
 	}
@@ -505,7 +510,7 @@ func FormatVerdictSummaryLocalized(s *Session, lang string) string {
 			}
 		}
 	}
-	if s.TotalDurationMs > 0 || s.TotalPromptTokens > 0 || s.TotalCompletionTokens > 0 || s.EstimatedCostUSD > 0 || s.MaxCostUSD > 0 {
+	if s.TotalDurationMs > 0 || s.TotalPromptTokens > 0 || s.TotalCompletionTokens > 0 || s.EstimatedCostUSD > 0 || s.MaxCostUSD > 0 || s.Signature != nil {
 		var stats []string
 		if s.TotalDurationMs > 0 {
 			if en {
@@ -519,6 +524,22 @@ func FormatVerdictSummaryLocalized(s *Session, lang string) string {
 				stats = append(stats, fmt.Sprintf("%d in / %d out tokens", s.TotalPromptTokens, s.TotalCompletionTokens))
 			} else {
 				stats = append(stats, fmt.Sprintf("输入 %d / 输出 %d 词元", s.TotalPromptTokens, s.TotalCompletionTokens))
+			}
+		}
+		if s.Signature != nil {
+			status := VerifySession(s)
+			if en {
+				if status.Valid {
+					stats = append(stats, fmt.Sprintf("signed %s", status.Fingerprint))
+				} else {
+					stats = append(stats, "signature invalid")
+				}
+			} else {
+				if status.Valid {
+					stats = append(stats, fmt.Sprintf("已签名 %s", status.Fingerprint))
+				} else {
+					stats = append(stats, "签名无效")
+				}
 			}
 		}
 		if s.EstimatedCostUSD > 0 || s.MaxCostUSD > 0 {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -23,6 +24,7 @@ import (
 	"magpie-council/internal/magpie"
 	"magpie-council/internal/mcpserver"
 	"magpie-council/internal/selector"
+	"magpie-council/internal/signing"
 	"magpie-council/internal/store"
 	"magpie-council/internal/webui"
 )
@@ -61,6 +63,12 @@ func run(args []string) error {
 		return runExportCLI(args[1:])
 	case "diff":
 		return runDiffCLI(args[1:])
+	case "keygen":
+		return runKeygenCLI(args[1:])
+	case "sign":
+		return runSignCLI(args[1:])
+	case "verify":
+		return runVerifyCLI(args[1:])
 	case "config":
 		return runConfigCLI(args[1:])
 	case "ui":
@@ -89,6 +97,9 @@ Usage:
   magpie-council mcp-config [flags]          Print a ready-to-paste MCP client config
   magpie-council export [flags] <id>         Export a session as an ADR Markdown document
   magpie-council diff [flags] <old> <new>    Compare two verdicts (claims, decisions, evidence)
+  magpie-council keygen [flags]               Create an Ed25519 signing key
+  magpie-council sign [flags] <id>            Sign a session's current verdict/ledger
+  magpie-council verify [flags] <id>          Verify a session signature
   magpie-council config [show|set|reset]     View or update default preferences (~/.config/magpie-council/config.json)
   magpie-council ui [flags]                  Serve local spectator & archive panel (used by Magpie page plugin)
   magpie-council version                     Print version
@@ -101,19 +112,36 @@ Environment Variables:
   MAGPIE_COUNCIL_CONFIG        Config file path (default: ~/.config/magpie-council/config.json)
   MAGPIE_COUNCIL_LANG          Output language override: zh or en (default: auto)
   MAGPIE_COUNCIL_ALLOWED_ROOTS Optional colon-separated allowed root directories for context_files
+MAGPIE_COUNCIL_SIGN_KEY      Optional Ed25519 key file; signs completed sessions automatically
 `, version)
 }
 
-func newEngineWithConfig(client magpie.Gateway, st *store.FSStore, cfg config.Config) *debate.Engine {
-	return debate.NewEngine(
-		client,
-		st,
-		debate.WithHeartbeatInterval(time.Duration(cfg.HeartbeatSeconds)*time.Second),
+func newEngineWithConfig(client magpie.Gateway, st *store.FSStore, cfg config.Config, signKeys ...ed25519.PrivateKey) *debate.Engine {
+	opts := []debate.EngineOption{
+		debate.WithHeartbeatInterval(time.Duration(cfg.HeartbeatSeconds) * time.Second),
 		debate.WithCallTimeouts(
 			time.Duration(cfg.FastTimeoutSeconds)*time.Second,
 			time.Duration(cfg.DeepTimeoutSeconds)*time.Second,
 		),
-	)
+	}
+	var key ed25519.PrivateKey
+	if len(signKeys) > 0 {
+		key = signKeys[0]
+	}
+	if len(key) == 0 {
+		if path := strings.TrimSpace(os.Getenv("MAGPIE_COUNCIL_SIGN_KEY")); path != "" {
+			loaded, err := signing.LoadPrivateKey(path)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "[council] warning: %v; sessions will not be signed\n", err)
+			} else {
+				key = loaded
+			}
+		}
+	}
+	if len(key) > 0 {
+		opts = append(opts, debate.WithSigningKey(key))
+	}
+	return debate.NewEngine(client, st, opts...)
 }
 
 func runMCP(ctx context.Context, args []string) error {
@@ -365,6 +393,7 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	judgeModel := fs.String("judge", "", "Optional explicit judge model ID")
 	criteriaSpec := fs.String("criteria", "", "Rubric criteria with weights, e.g. \"security=40,performance=30,maintainability=30\"")
 	drafts := fs.Int("drafts", 1, "Best-of-N opening drafts per seat (1-3; multiplies calls and cost)")
+	signKey := fs.String("sign-key", os.Getenv("MAGPIE_COUNCIL_SIGN_KEY"), "Ed25519 private key file; signs the completed session")
 	maxCost := fs.Float64("max-cost", 0, "Hard USD budget for this run (0 = unlimited); each call reserves a conservative upper bound before running")
 	contextText := fs.String("context", "", "Background context string")
 	contextFile := fs.String("context-file", "", "Read background context from file (comma-separated; supports :start-end line ranges)")
@@ -395,7 +424,15 @@ func runDebateCLI(ctx context.Context, args []string) error {
 		userCfg.DeepTimeoutSeconds = *deepTimeout
 	}
 	client := magpie.NewClient(magpie.Config{BaseURL: *baseURL, APIKey: *apiKey})
-	engine := newEngineWithConfig(client, st, userCfg)
+	var signingKey ed25519.PrivateKey
+	if path := strings.TrimSpace(*signKey); path != "" {
+		loaded, keyErr := signing.LoadPrivateKey(path)
+		if keyErr != nil {
+			return keyErr
+		}
+		signingKey = loaded
+	}
+	engine := newEngineWithConfig(client, st, userCfg, signingKey)
 
 	progressCb := func(ev debate.ProgressEvent) {
 		fmt.Fprintf(os.Stderr, "[progress %g/%g] %s\n", ev.Progress, ev.Total, ev.Message)

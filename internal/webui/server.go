@@ -383,8 +383,18 @@ const orphanGracePeriod = 15 * time.Second
 
 type sessionDetailResponse struct {
 	*debate.Session
-	RunnerActive bool `json:"runner_active,omitempty"`
-	Orphaned     bool `json:"orphaned,omitempty"`
+	RunnerActive    bool                    `json:"runner_active,omitempty"`
+	Orphaned        bool                    `json:"orphaned,omitempty"`
+	SignatureStatus *debate.SignatureStatus `json:"signature_status,omitempty"`
+}
+
+func (s *Server) sessionDetail(sess *debate.Session, runnerActive, orphaned bool) sessionDetailResponse {
+	resp := sessionDetailResponse{Session: sess, RunnerActive: runnerActive, Orphaned: orphaned}
+	if sess != nil && sess.Signature != nil {
+		status := debate.VerifySession(sess)
+		resp.SignatureStatus = &status
+	}
+	return resp
 }
 
 func (s *Server) sessionLiveness(sess *debate.Session) (runnerActive bool, orphaned bool) {
@@ -473,11 +483,7 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			runnerActive, orphaned := s.sessionLiveness(sess)
-			writeJSON(w, http.StatusOK, sessionDetailResponse{
-				Session:      sess,
-				RunnerActive: runnerActive,
-				Orphaned:     orphaned,
-			})
+			writeJSON(w, http.StatusOK, s.sessionDetail(sess, runnerActive, orphaned))
 		}
 	})(w, r)
 }
@@ -503,7 +509,7 @@ func (s *Server) handleRenameSession(w http.ResponseWriter, r *http.Request, id 
 		writeJSON(w, status, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, sessionDetailResponse{Session: sess})
+	writeJSON(w, http.StatusOK, s.sessionDetail(sess, false, false))
 }
 
 // handleClaimDecision records a human decision (approve/revise/hold) on one
@@ -540,7 +546,7 @@ func (s *Server) handleClaimDecision(w http.ResponseWriter, r *http.Request, id,
 		return
 	}
 	runnerActive, orphaned := s.sessionLiveness(sess)
-	writeJSON(w, http.StatusOK, sessionDetailResponse{Session: sess, RunnerActive: runnerActive, Orphaned: orphaned})
+	writeJSON(w, http.StatusOK, s.sessionDetail(sess, runnerActive, orphaned))
 }
 
 // handleClaimNote updates only the operator note for a claim. Unlike a
@@ -571,7 +577,7 @@ func (s *Server) handleClaimNote(w http.ResponseWriter, r *http.Request, id, cla
 		return
 	}
 	runnerActive, orphaned := s.sessionLiveness(sess)
-	writeJSON(w, http.StatusOK, sessionDetailResponse{Session: sess, RunnerActive: runnerActive, Orphaned: orphaned})
+	writeJSON(w, http.StatusOK, s.sessionDetail(sess, runnerActive, orphaned))
 }
 
 // handleSessionADR returns the ADR Markdown for a session, using the same
@@ -634,11 +640,7 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, id 
 
 	sendSnapshot := func(cur *debate.Session, eventID string) bool {
 		runnerActive, orphaned := s.sessionLiveness(cur)
-		payload, mErr := json.Marshal(sessionDetailResponse{
-			Session:      cur,
-			RunnerActive: runnerActive,
-			Orphaned:     orphaned,
-		})
+		payload, mErr := json.Marshal(s.sessionDetail(cur, runnerActive, orphaned))
 		if mErr != nil {
 			return false
 		}
@@ -908,11 +910,7 @@ func (s *Server) handleRetrySeat(w http.ResponseWriter, r *http.Request, id stri
 		writeJSON(w, status, map[string]any{"error": err.Error(), "session": retried})
 		return
 	}
-	writeJSON(w, http.StatusOK, sessionDetailResponse{
-		Session:      retried,
-		RunnerActive: false,
-		Orphaned:     false,
-	})
+	writeJSON(w, http.StatusOK, s.sessionDetail(retried, false, false))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +50,9 @@ func TestRenderADRStructureAndStatus(t *testing.T) {
 		"**Judge recommendation**: adopt",
 		"**Operator note**: reviewed",
 		"**Operator note**: needs review",
+		"## Signature",
+		"**Status**: Unsigned",
+		"magpie-council verify sess-adr",
 		"internal/store/fs.go:120",
 	} {
 		if !strings.Contains(out, want) {
@@ -86,6 +91,23 @@ func TestRenderADRZh(t *testing.T) {
 	for _, want := range []string{"# ADR: Storage choice", "**状态**: 部分签核 (1/3)", "### 评分标准", "| Security | 50 | 8 | strong |", "## 主张与证据", "裁判建议", "人工备注", "internal/store/fs.go:120"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("zh ADR missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestRenderADRSigned(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := adrSession()
+	if err := debate.SignSession(sess, key); err != nil {
+		t.Fatal(err)
+	}
+	out := report.RenderADR(sess, "en")
+	for _, want := range []string{"## Signature", "**Status**: Signature valid", "**Fingerprint**: `SHA256:", "magpie-council verify sess-adr"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("signed ADR missing %q:\n%s", want, out)
 		}
 	}
 }

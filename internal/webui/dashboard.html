@@ -782,6 +782,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       openReport: "独立战报",
       exportAdr: "导出 ADR",
       adrExportFailed: "ADR 导出失败",
+      signedPill: "已签名",
+      signatureInvalidPill: "签名无效",
+      signatureTitle: "Ed25519 裁决签名",
       stepRound: (n) => `第 ${n} 轮`,
       stepJudge: "裁判",
       filterAll: (n) => `全部 (${n})`,
@@ -1004,6 +1007,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       openReport: "HTML Report",
       exportAdr: "Export ADR",
       adrExportFailed: "Failed to export ADR",
+      signedPill: "Signed",
+      signatureInvalidPill: "Signature invalid",
+      signatureTitle: "Ed25519 verdict signature",
       stepRound: (n) => `R${n}`,
       stepJudge: "Judge",
       filterAll: (n) => `All (${n})`,
@@ -2682,6 +2688,11 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (s.total_duration_ms > 0) pills.push(`<span class="pill">${esc(t.duration((s.total_duration_ms / 1000).toFixed(1)))}</span>`);
     if (s.total_prompt_tokens > 0 || s.total_completion_tokens > 0) pills.push(`<span class="pill">${esc(t.tokens(s.total_prompt_tokens || 0, s.total_completion_tokens || 0))}</span>`);
     if (s.estimated_cost_usd > 0 || s.max_cost_usd > 0) pills.push(`<span class="pill">${esc(t.costText((s.estimated_cost_usd || 0).toFixed(4), (s.max_cost_usd || 0).toFixed(4)))}</span>`);
+    if (s.signature_status && s.signature_status.present) {
+      const sigOK = s.signature_status.valid;
+      const sigTitle = t.signatureTitle + (s.signature_status.fingerprint ? " · " + s.signature_status.fingerprint : "");
+      pills.push(`<span class="pill" title="${esc(sigTitle)}" style="${sigOK ? "" : "color:var(--warn-fg);border-color:var(--warn);"}">${sigOK ? "✓ " : "⚠ "}${esc(sigOK ? t.signedPill : t.signatureInvalidPill)}</span>`);
+    }
     pills.push(`<button class="pill id-pill" id="copySessionIdBtn" type="button" title="${esc(t.copyIdTitle)}"><code>${esc(s.id)}</code></button>`);
 
     let html = `

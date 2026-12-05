@@ -2,6 +2,7 @@ package debate
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,10 +59,16 @@ type Engine struct {
 	maxContextRunes   int
 	customMaxContext  bool
 	nowFn             func() time.Time
+	signingKey        ed25519.PrivateKey
 }
 
 // EngineOption customizes Engine behavior (primarily timeouts/clock for testing).
 type EngineOption func(*Engine)
+
+// WithSigningKey enables automatic Ed25519 signing of completed sessions.
+func WithSigningKey(key ed25519.PrivateKey) EngineOption {
+	return func(e *Engine) { e.signingKey = key }
+}
 
 // WithCallTimeouts overrides per-model-call timeouts for fast and deep modes.
 func WithCallTimeouts(fast, deep time.Duration) EngineOption {
@@ -944,6 +951,15 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 	session.ProgressMessage = fmt.Sprintf("Completed in %d round(s) (%s)", len(session.Rounds), stopReason)
 	finalMsg := session.ProgressMessage
 	progressMu.Unlock()
+
+	if len(e.signingKey) > 0 {
+		if err := SignSession(session, e.signingKey); err != nil {
+			return failAndPersist(err)
+		}
+	} else if session.Signature != nil {
+		// A continuation changed the payload; an old signature is no longer valid.
+		session.Signature = nil
+	}
 
 	if err := persistSnapshot(true); err != nil {
 		return session, fmt.Errorf("persist completed session %s: %w", session.ID, err)

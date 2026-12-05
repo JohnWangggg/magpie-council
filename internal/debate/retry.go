@@ -150,6 +150,13 @@ func (e *Engine) RetrySeat(ctx context.Context, session *Session, seatLabel stri
 		enrichVerdict(session, verdict, cost)
 	}
 
+	if len(e.signingKey) > 0 {
+		if err := SignSession(session, e.signingKey); err != nil {
+			return session, err
+		}
+	} else if session.Signature != nil {
+		session.Signature = nil
+	}
 	session.UpdatedAt = e.nowFn().UTC()
 	if e.store != nil {
 		if _, err := e.store.Save(session); err != nil {

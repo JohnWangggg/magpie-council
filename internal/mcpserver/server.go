@@ -74,24 +74,25 @@ type DebateInput struct {
 
 // DebateOutput is the structured output of council_debate.
 type DebateOutput struct {
-	SessionID        string                `json:"session_id"`
-	Status           string                `json:"status"`
-	Mode             string                `json:"mode"`
-	Preset           string                `json:"preset,omitempty"`
-	Provider         string                `json:"provider"`
-	RoundsCompleted  int                   `json:"rounds_completed"`
-	MaxRounds        int                   `json:"max_rounds"`
-	Seats            []selector.SeatConfig `json:"seats"`
-	JudgeModel       string                `json:"judge_model"`
-	Verdict          *debate.Verdict       `json:"verdict,omitempty"`
-	BordaScores      map[string]int        `json:"borda_scores,omitempty"`
-	EstimatedCostUSD float64               `json:"estimated_cost_usd,omitempty"`
-	MaxCostUSD       float64               `json:"max_cost_usd,omitempty"`
-	BudgetExceeded   bool                  `json:"budget_exceeded,omitempty"`
-	TranscriptPath   string                `json:"transcript_path"`
-	ReportHTMLPath   string                `json:"report_html_path,omitempty"`
-	ProgressMessage  string                `json:"progress_message,omitempty"`
-	ReusedFallback   bool                  `json:"reused_fallback,omitempty"`
+	SessionID        string                  `json:"session_id"`
+	Status           string                  `json:"status"`
+	Mode             string                  `json:"mode"`
+	Preset           string                  `json:"preset,omitempty"`
+	Provider         string                  `json:"provider"`
+	RoundsCompleted  int                     `json:"rounds_completed"`
+	MaxRounds        int                     `json:"max_rounds"`
+	Seats            []selector.SeatConfig   `json:"seats"`
+	JudgeModel       string                  `json:"judge_model"`
+	Verdict          *debate.Verdict         `json:"verdict,omitempty"`
+	BordaScores      map[string]int          `json:"borda_scores,omitempty"`
+	EstimatedCostUSD float64                 `json:"estimated_cost_usd,omitempty"`
+	MaxCostUSD       float64                 `json:"max_cost_usd,omitempty"`
+	BudgetExceeded   bool                    `json:"budget_exceeded,omitempty"`
+	SignatureStatus  *debate.SignatureStatus `json:"signature_status,omitempty"`
+	TranscriptPath   string                  `json:"transcript_path"`
+	ReportHTMLPath   string                  `json:"report_html_path,omitempty"`
+	ProgressMessage  string                  `json:"progress_message,omitempty"`
+	ReusedFallback   bool                    `json:"reused_fallback,omitempty"`
 }
 
 // SessionInput defines parameters for council_session.
@@ -103,25 +104,26 @@ type SessionInput struct {
 
 // SessionOutput is the structured output of council_session.
 type SessionOutput struct {
-	SessionID        string                `json:"session_id"`
-	Status           string                `json:"status"`
-	Topic            string                `json:"topic"`
-	Mode             string                `json:"mode"`
-	Preset           string                `json:"preset,omitempty"`
-	Provider         string                `json:"provider"`
-	CurrentRound     int                   `json:"current_round"`
-	RoundsCompleted  int                   `json:"rounds_completed"`
-	MaxRounds        int                   `json:"max_rounds"`
-	ProgressMessage  string                `json:"progress_message,omitempty"`
-	Seats            []selector.SeatConfig `json:"seats"`
-	Verdict          *debate.Verdict       `json:"verdict,omitempty"`
-	EstimatedCostUSD float64               `json:"estimated_cost_usd,omitempty"`
-	MaxCostUSD       float64               `json:"max_cost_usd,omitempty"`
-	BudgetExceeded   bool                  `json:"budget_exceeded,omitempty"`
-	Error            string                `json:"error,omitempty"`
-	TranscriptPath   string                `json:"transcript_path"`
-	ReportHTMLPath   string                `json:"report_html_path,omitempty"`
-	Transcript       string                `json:"transcript,omitempty"`
+	SessionID        string                  `json:"session_id"`
+	Status           string                  `json:"status"`
+	Topic            string                  `json:"topic"`
+	Mode             string                  `json:"mode"`
+	Preset           string                  `json:"preset,omitempty"`
+	Provider         string                  `json:"provider"`
+	CurrentRound     int                     `json:"current_round"`
+	RoundsCompleted  int                     `json:"rounds_completed"`
+	MaxRounds        int                     `json:"max_rounds"`
+	ProgressMessage  string                  `json:"progress_message,omitempty"`
+	Seats            []selector.SeatConfig   `json:"seats"`
+	Verdict          *debate.Verdict         `json:"verdict,omitempty"`
+	EstimatedCostUSD float64                 `json:"estimated_cost_usd,omitempty"`
+	MaxCostUSD       float64                 `json:"max_cost_usd,omitempty"`
+	BudgetExceeded   bool                    `json:"budget_exceeded,omitempty"`
+	SignatureStatus  *debate.SignatureStatus `json:"signature_status,omitempty"`
+	Error            string                  `json:"error,omitempty"`
+	TranscriptPath   string                  `json:"transcript_path"`
+	ReportHTMLPath   string                  `json:"report_html_path,omitempty"`
+	Transcript       string                  `json:"transcript,omitempty"`
 }
 
 // New creates a pure-tool MCP Server registered with council_providers, council_debate, and council_session.
@@ -444,6 +446,7 @@ func (s *Server) handleSession(_ context.Context, _ *mcp.CallToolRequest, in Ses
 		EstimatedCostUSD: sess.EstimatedCostUSD,
 		MaxCostUSD:       sess.MaxCostUSD,
 		BudgetExceeded:   sess.BudgetExceeded,
+		SignatureStatus:  signatureStatus(sess),
 		Error:            sess.Error,
 		TranscriptPath:   sess.TranscriptPath,
 		ReportHTMLPath:   sess.ReportHTMLPath,
@@ -522,11 +525,20 @@ func sessionToDebateOutput(sess *debate.Session) DebateOutput {
 		EstimatedCostUSD: sess.EstimatedCostUSD,
 		MaxCostUSD:       sess.MaxCostUSD,
 		BudgetExceeded:   sess.BudgetExceeded,
+		SignatureStatus:  signatureStatus(sess),
 		TranscriptPath:   sess.TranscriptPath,
 		ReportHTMLPath:   sess.ReportHTMLPath,
 		ProgressMessage:  sess.ProgressMessage,
 		ReusedFallback:   sess.ReusedFallback,
 	}
+}
+
+func signatureStatus(sess *debate.Session) *debate.SignatureStatus {
+	if sess == nil || sess.Signature == nil {
+		return nil
+	}
+	status := debate.VerifySession(sess)
+	return &status
 }
 
 func formatSeatsInline(seats []selector.SeatConfig) string {

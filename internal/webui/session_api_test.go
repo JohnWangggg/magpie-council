@@ -2,6 +2,8 @@ package webui
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -260,5 +262,42 @@ func TestSessionClaimNoteOnly(t *testing.T) {
 	}
 	if claim.OperatorDecision != debate.ClaimApprove {
 		t.Fatalf("note-only update changed decision: %q", claim.OperatorDecision)
+	}
+}
+
+func TestSessionDetailSignatureStatus(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID:        "signed-session",
+		Status:    debate.SessionCompleted,
+		Topic:     "signed",
+		Provider:  "auto",
+		Mode:      "fast",
+		MaxRounds: 1,
+		Verdict:   &debate.Verdict{Summary: "signed verdict", Claims: []debate.ClaimVerdict{{ID: "C1", Claim: "sign", Decision: debate.ClaimApprove}}},
+	}
+	if err := debate.SignSession(sess, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/signed-session", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detail: %d %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		SignatureStatus debate.SignatureStatus `json:"signature_status"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.SignatureStatus.Present || !got.SignatureStatus.Valid || got.SignatureStatus.Fingerprint == "" {
+		t.Fatalf("signature status = %+v", got.SignatureStatus)
 	}
 }
