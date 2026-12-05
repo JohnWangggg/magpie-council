@@ -105,7 +105,7 @@ func TestRenderADRSigned(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := report.RenderADR(sess, "en")
-	for _, want := range []string{"## Signature", "**Status**: Signature valid", "**Fingerprint**: `SHA256:", "magpie-council verify sess-adr"} {
+	for _, want := range []string{"## Signature", "**Status**: Signature valid", "**Fingerprint**: `SHA256:", "magpie-council verify sess-adr", "--expect-fingerprint SHA256:"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("signed ADR missing %q:\n%s", want, out)
 		}

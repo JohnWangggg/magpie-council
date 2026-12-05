@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -76,5 +77,47 @@ func TestSignVerifyAndRejectTamper(t *testing.T) {
 	decodedSig, err := DecodeSignature(hex.EncodeToString(sig))
 	if err != nil || !Verify(pub, payload, decodedSig) {
 		t.Fatalf("decode signature: %v", err)
+	}
+}
+
+func TestParseFingerprint(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical := Fingerprint(pub)
+	valid := []struct {
+		in   string
+		want string
+	}{
+		{canonical, canonical},
+		{"  " + canonical + "  ", canonical},
+		{strings.TrimPrefix(canonical, "SHA256:"), canonical},
+		{strings.ToUpper(canonical), canonical},
+		{"sha256:" + strings.ToUpper(strings.TrimPrefix(canonical, "SHA256:")), canonical},
+	}
+	for _, tc := range valid {
+		got, err := ParseFingerprint(tc.in)
+		if err != nil {
+			t.Fatalf("ParseFingerprint(%q) error: %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Fatalf("ParseFingerprint(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	invalid := []struct {
+		in      string
+		wantErr string
+	}{
+		{"", "empty"},
+		{"not-a-fingerprint", "16 hex characters"},
+		{"SHA256:1234", "16 hex characters"},
+		{"SHA256:zzzzzzzzzzzzzzzz", "non-hex"},
+		{"MD5:0123456789abcdef", "unsupported fingerprint algorithm"},
+	}
+	for _, tc := range invalid {
+		if _, err := ParseFingerprint(tc.in); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			t.Fatalf("ParseFingerprint(%q) error = %v, want containing %q", tc.in, err, tc.wantErr)
+		}
 	}
 }

@@ -99,7 +99,7 @@ Usage:
   magpie-council diff [flags] <old> <new>    Compare two verdicts (claims, decisions, evidence)
   magpie-council keygen [flags]               Create an Ed25519 signing key
   magpie-council sign [flags] <id>            Sign a session's current verdict/ledger
-  magpie-council verify [flags] <id>          Verify a session signature
+  magpie-council verify [flags] <id>          Verify a session signature (--expect-fingerprint pins the signer)
   magpie-council config [show|set|reset]     View or update default preferences (~/.config/magpie-council/config.json)
   magpie-council ui [flags]                  Serve local spectator & archive panel (used by Magpie page plugin)
   magpie-council version                     Print version

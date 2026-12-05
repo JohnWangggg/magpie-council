@@ -96,10 +96,39 @@ func PublicKeyBase64(key ed25519.PrivateKey) string {
 	return base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
 }
 
+// fingerprintHexLen is the number of hex characters in a fingerprint: the
+// first 8 bytes of SHA-256 over the public key.
+const fingerprintHexLen = 16
+
 // Fingerprint is a short stable identifier for a public key.
 func Fingerprint(pub ed25519.PublicKey) string {
 	sum := sha256.Sum256(pub)
 	return "SHA256:" + hex.EncodeToString(sum[:8])
+}
+
+// ParseFingerprint validates an operator-supplied fingerprint pin and returns
+// it in the canonical "SHA256:<16 hex>" form printed by keygen and verify.
+// The SHA256: prefix is optional and matching is case-insensitive; the hex
+// digest must be exactly the 16 characters Fingerprint emits.
+func ParseFingerprint(text string) (string, error) {
+	raw := strings.TrimSpace(text)
+	if raw == "" {
+		return "", errors.New("fingerprint is empty")
+	}
+	if i := strings.IndexByte(raw, ':'); i >= 0 {
+		algo := strings.TrimSpace(raw[:i])
+		if !strings.EqualFold(algo, "SHA256") {
+			return "", fmt.Errorf("unsupported fingerprint algorithm %q (only SHA256 is supported)", algo)
+		}
+		raw = strings.TrimSpace(raw[i+1:])
+	}
+	if len(raw) != fingerprintHexLen {
+		return "", fmt.Errorf("fingerprint must be %d hex characters (the SHA256: digest printed by keygen), got %d", fingerprintHexLen, len(raw))
+	}
+	if _, err := hex.DecodeString(raw); err != nil {
+		return "", errors.New("fingerprint contains non-hex characters")
+	}
+	return "SHA256:" + strings.ToLower(raw), nil
 }
 
 // Sign returns a detached Ed25519 signature.

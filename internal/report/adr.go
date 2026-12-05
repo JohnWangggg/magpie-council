@@ -226,7 +226,13 @@ func RenderADR(sess *debate.Session, lang string) string {
 	default:
 		fmt.Fprintf(&b, "- **%s**: %s (%s)\n", l.Status, l.SignatureBad, status.Error)
 	}
-	fmt.Fprintf(&b, "- **%s**: `magpie-council verify %s`\n", l.VerifyWith, sess.ID)
+	verifyCmd := fmt.Sprintf("magpie-council verify %s", sess.ID)
+	if status.Valid && status.Fingerprint != "" {
+		// Pinning the fingerprint out of band stops a rewritten session.json
+		// from swapping in a different signing key.
+		verifyCmd += " --expect-fingerprint " + status.Fingerprint
+	}
+	fmt.Fprintf(&b, "- **%s**: `%s`\n", l.VerifyWith, verifyCmd)
 
 	fmt.Fprintf(&b, "\n## %s\n\n", l.Provenance)
 	if sess.TranscriptPath != "" {
