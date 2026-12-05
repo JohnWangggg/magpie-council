@@ -330,6 +330,7 @@
     box-shadow:inset 0 -2px 0 var(--focus-ring);
   }
   .claim-empty { font-size:12px; color:var(--muted); padding:8px 2px; }
+  .claim-return { font-size:11px; padding:3px 8px; margin-bottom:8px; }
   .claim-card {
     border:1px solid var(--line); border-left:3px solid var(--claim-color, var(--line-strong));
     border-radius:10px; padding:11px 13px; background:var(--subtle);
@@ -690,7 +691,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       con: "反方论据",
       recommendations: "推荐行动项",
       claimLedger: "裁决证据台账",
-      claimSummary: (total, verified) => `${total} 条主张 · ${verified} 条引用可逐字核对`,
+      claimSummary: (total, verified, unverified) => `${total} 条主张 · ${verified} 条引用可逐字核对${unverified ? ` · ${unverified} 条未命中` : ""}`,
       claimDecision: { approve: "采纳", revise: "改写", hold: "待定" },
       claimProposed: "建议措辞",
       claimVerified: "原文逐字命中",
@@ -699,8 +700,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimQuestion: "需人工确认",
       claimNoQuestion: "裁判未给出具体问题",
       claimJump: "跳到该席位原发言",
-      claimFilterLabel: "按决策筛选",
+      claimBack: (id) => `返回 ${id}`,
+      claimFilterLabel: "按决策或引用状态筛选",
       claimFilterAll: "全部",
+      claimUnmatched: "含未命中引用",
       claimFilterEmpty: (label) => `“${label}”下没有条目`,
       claimFilterAnnounce: (label, n) => `已筛选：${label}（${n} 项）`,
       jumpTo: (label) => `已跳到：${label}`,
@@ -892,7 +895,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       con: "Arguments Against",
       recommendations: "Actionable Recommendations",
       claimLedger: "Decision Evidence Ledger",
-      claimSummary: (total, verified) => `${total} claims · ${verified} quotes verified verbatim`,
+      claimSummary: (total, verified, unverified) => `${total} claims · ${verified} quotes verified verbatim${unverified ? ` · ${unverified} unmatched` : ""}`,
       claimDecision: { approve: "Adopt", revise: "Revise", hold: "Hold" },
       claimProposed: "Proposed wording",
       claimVerified: "Verbatim match",
@@ -901,8 +904,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       claimQuestion: "Operator question",
       claimNoQuestion: "The judge did not state a concrete question",
       claimJump: "Jump to this seat's statement",
-      claimFilterLabel: "Filter by decision",
+      claimBack: (id) => `Back to ${id}`,
+      claimFilterLabel: "Filter by decision or citation state",
       claimFilterAll: "All",
+      claimUnmatched: "Unmatched quotes",
       claimFilterEmpty: (label) => `No ${label.toLowerCase()} entries`,
       claimFilterAnnounce: (label, n) => `Filtered: ${label} (${n} item${n === 1 ? "" : "s"})`,
       jumpTo: (label) => `Jumped to: ${label}`,
@@ -2166,21 +2171,28 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const claims = v.claims || [];
     if (!claims.length) return "";
     let verifiedEvidence = 0;
+    let unverifiedEvidence = 0;
+    let unmatchedClaims = 0;
     const counts = { approve: 0, revise: 0, hold: 0 };
     claims.forEach(c => {
       const dec = counts[c.decision] === undefined ? "hold" : c.decision;
       counts[dec]++;
       (c.evidence || []).forEach(e => {
         if (e.verified) verifiedEvidence++;
+        else unverifiedEvidence++;
       });
+      if ((c.evidence || []).some(e => !e.verified)) unmatchedClaims++;
     });
     const filterItems = [{ key: "all", label: t.claimFilterAll, count: claims.length }]
-      .concat(["hold", "revise", "approve"].map(k => ({ key: k, label: t.claimDecision[k], count: counts[k] })));
+      .concat(["hold", "revise", "approve"].map(k => ({ key: k, label: t.claimDecision[k], count: counts[k] })))
+      .concat([{ key: "unmatched", label: t.claimUnmatched, count: unmatchedClaims }]);
     const filters = `<div class="claim-filters" role="group" aria-label="${esc(t.claimFilterLabel)}">${filterItems.map(f => `
       <button type="button" class="claim-filter" data-claim-filter="${f.key}" aria-pressed="${claimFilter === f.key}">${esc(f.label)} ${f.count}</button>`).join("")}
     </div>`;
-    const cards = claims.map((c, ci) => {
-      const dec = counts[c.decision] === undefined ? "hold" : c.decision;
+    const priority = { hold: 0, revise: 1, approve: 2 };
+    const ordered = claims.map((c, ci) => ({ c, ci, dec: counts[c.decision] === undefined ? "hold" : c.decision }))
+      .sort((a, b) => priority[a.dec] - priority[b.dec] || a.ci - b.ci);
+    const cards = ordered.map(({ c, ci, dec }) => {
       const evidence = (c.evidence || []).map((e, ei) => {
         const seat = seatName(e.seat_label);
         if (!e.verified) return `
@@ -2207,9 +2219,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           <span class="muted" style="font-size:10.5px">${esc(t.claimEvidenceCount((c.evidence || []).length))}</span>
         </div>
         <div class="claim-text">${esc(c.claim)}</div>
+        ${operator}
         ${evidence ? `<div class="claim-evidence">${evidence}</div>` : ""}
         ${c.proposed_copy ? `<div class="claim-copy"><span class="claim-copy-label">${esc(t.claimProposed)}</span>${esc(c.proposed_copy)}</div>` : ""}
-        ${operator}
       </div>`;
     }).join("");
     const parts = [];
@@ -2219,7 +2231,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     return `<div class="claim-ledger" data-claim-filter-state="${claimFilter}">
       <div class="claim-head">
         <h3>${esc(t.claimLedger)}</h3>
-        <span class="pm-summary">${esc(t.claimSummary(claims.length, verifiedEvidence))}${parts.length ? " · " + esc(parts.join(" · ")) : ""}</span>
+        <span class="pm-summary">${esc(t.claimSummary(claims.length, verifiedEvidence, unverifiedEvidence))}${parts.length ? " · " + esc(parts.join(" · ")) : ""}</span>
       </div>
       ${filters}
       ${cards}
@@ -2232,7 +2244,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     ledger.dataset.claimFilterState = filter;
     let visible = 0;
     ledger.querySelectorAll(".claim-card").forEach(card => {
-      const show = filter === "all" || card.classList.contains(filter);
+      const show = filter === "all" ||
+        (filter === "unmatched" ? !!card.querySelector('[data-cite-verified="false"]') : card.classList.contains(filter));
       card.hidden = !show;
       if (show) visible++;
     });
@@ -2240,7 +2253,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       btn.setAttribute("aria-pressed", String(btn.dataset.claimFilter === filter));
     });
     const t = T();
-    const label = filter === "all" ? t.claimFilterAll : (t.claimDecision[filter] || filter);
+    const label = filter === "all" ? t.claimFilterAll
+      : (filter === "unmatched" ? t.claimUnmatched : (t.claimDecision[filter] || filter));
     const empty = ledger.querySelector(".claim-empty");
     if (empty) {
       empty.hidden = visible > 0;
@@ -2286,6 +2300,27 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (round) round.open = true;
     const t = T();
     focusJumpTarget(target, t.jumpTo(seatName(ev.seat_label)));
+    addClaimReturn(target, claimIdx, evidenceIdx, claim.id || "C" + (claimIdx + 1));
+  }
+
+  function addClaimReturn(target, claimIdx, evidenceIdx, claimId) {
+    document.querySelectorAll(".claim-return").forEach(node => node.remove());
+    const ledger = document.querySelector(".claim-ledger");
+    if (!ledger) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn claim-return";
+    btn.textContent = "← " + T().claimBack(claimId);
+    btn.onclick = () => {
+      const evidence = ledger.querySelector(`[data-cite-claim="${claimIdx}"][data-cite-evidence="${evidenceIdx}"]`);
+      if (!evidence) return;
+      claimFilter = "all";
+      applyClaimFilter(ledger, "all", false);
+      evidence.focus({ preventScroll: true });
+      ledger.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      announce(T().jumpTo(claimId));
+    };
+    target.insertBefore(btn, target.firstChild);
   }
 
   function renderProcessMap(s, t, isJudging) {
