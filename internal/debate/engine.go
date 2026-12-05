@@ -2,6 +2,7 @@ package debate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -28,6 +29,9 @@ const (
 	minAsyncRunTimeout       = 15 * time.Minute
 	maxAsyncRunTimeout       = 60 * time.Minute
 	maxStoredErrorRunes      = 600
+	maxDraftsPerSeat         = 3
+	maxDraftRunes            = 2000
+	maxDraftSelectionRunes   = 4000
 )
 
 // RunRequest specifies all parameters to execute a multi-model debate.
@@ -40,6 +44,7 @@ type RunRequest struct {
 	Selection       *selector.Selection
 	MaxRounds       int
 	Criteria        []Criterion
+	DraftsPerSeat   int
 }
 
 // Engine orchestrates the three-phase debate state machine.
@@ -345,6 +350,7 @@ func (e *Engine) NewInitialSession(req RunRequest) (*Session, error) {
 		CostPreference:     req.Selection.CostPreference,
 		MaxRounds:          maxRounds,
 		Criteria:           append([]Criterion(nil), req.Criteria...),
+		DraftsPerSeat:      NormalizeDrafts(req.DraftsPerSeat),
 		CurrentRound:       0,
 		ProgressMessage:    fmt.Sprintf("Initialized %d seats (%s mode, up to %d rounds)", len(req.Selection.Seats), mode, maxRounds),
 		Seats:              append([]selector.SeatConfig(nil), req.Selection.Seats...),
@@ -939,58 +945,162 @@ func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.S
 	}
 
 	callTimeout := e.callTimeoutForMode(session.Mode)
-	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
-	defer cancel()
-
 	temp := seat.Temperature
-	req := magpie.ChatRequest{
-		Model:           seat.ModelID,
-		Messages:        msgs,
-		Temperature:     &temp,
-		MaxTokens:       maxTokensForSeat(seat, session.Mode),
-		ReasoningEffort: seat.ReasoningEffort,
-		FastFallback:    session.Mode == selector.ModeFast,
-	}
-
-	// Use an isolated per-seat X-Magpie-Session so concurrent seats spread cleanly across
-	// multi-account pools while keeping cross-round prompt-cache affinity for the same seat.
 	seatSessID := seatSessionID(session.ID, seatIdx)
+	maxTokens := maxTokensForSeat(seat, session.Mode)
+	drafts := 1
+	if phase == PhaseBlindOpening {
+		drafts = NormalizeDrafts(session.DraftsPerSeat)
+	}
 
-	start := e.nowFn()
-	resp, err := e.gateway.ChatCompletion(callCtx, req, seatSessID)
-	st.DurationMs = e.nowFn().Sub(start).Milliseconds()
+	var totalUsage magpie.Usage
+	var totalCached int
+	var totalCost float64
+	var totalDuration int64
+	var lastErr error
+	contents := make([]string, 0, drafts)
+	servedModel := ""
 
-	if err != nil {
+	for i := 0; i < drafts; i++ {
+		if ctx.Err() != nil {
+			break
+		}
+		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+		start := e.nowFn()
+		resp, err := e.gateway.ChatCompletion(callCtx, magpie.ChatRequest{
+			Model:           seat.ModelID,
+			Messages:        msgs,
+			Temperature:     &temp,
+			MaxTokens:       maxTokens,
+			ReasoningEffort: seat.ReasoningEffort,
+			FastFallback:    session.Mode == selector.ModeFast,
+		}, seatSessID)
+		totalDuration += e.nowFn().Sub(start).Milliseconds()
+		cancel()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		content := resp.FirstContent()
+		if strings.TrimSpace(content) == "" {
+			lastErr = errors.New("empty completion content")
+			continue
+		}
+		contents = append(contents, content)
+		servedModel = resp.Model
+		totalUsage.PromptTokens += resp.Usage.PromptTokens
+		totalUsage.CompletionTokens += resp.Usage.CompletionTokens
+		totalCached += resp.Usage.CacheReadTokens()
+		totalCost += estimateSeatCost(seat, resp.Usage)
+	}
+
+	if len(contents) == 0 {
 		st.Absent = true
-		st.Error = truncateRunes(formatCallError(err, callTimeout), maxStoredErrorRunes)
 		st.Status = StatusAbsent
+		if lastErr != nil {
+			st.Error = truncateRunes(formatCallError(lastErr, callTimeout), maxStoredErrorRunes)
+		} else {
+			st.Error = "no completion content"
+		}
+		st.DurationMs = totalDuration
 		return st
 	}
 
-	// Capture Magpie routing/failover telemetry when available.
-	st.ServedModel, st.FailoverTries = e.inspectRoute(ctx, seatSessID, resp.Model)
-
-	content := resp.FirstContent()
-	if strings.TrimSpace(content) == "" {
-		st.Absent = true
-		st.Error = "empty completion content"
-		st.Status = StatusAbsent
-		return st
+	selected := 0
+	reason := ""
+	if len(contents) > 1 {
+		idx, why, usage, cost, cached, dur := e.selectDraft(ctx, session, seat, seatSessID, contents)
+		selected = idx
+		reason = why
+		totalUsage.PromptTokens += usage.PromptTokens
+		totalUsage.CompletionTokens += usage.CompletionTokens
+		totalCached += cached
+		totalCost += cost
+		totalDuration += dur
 	}
 
-	st.PromptTokens = resp.Usage.PromptTokens
-	st.CompletionTokens = resp.Usage.CompletionTokens
-	st.CachedPromptTokens = resp.Usage.CacheReadTokens()
-	if cost, ok := seat.Pricing.EstimatedCostUSDWithCache(st.PromptTokens, st.CachedPromptTokens, st.CompletionTokens); ok {
-		st.EstimatedCostUSD = cost
+	st.DurationMs = totalDuration
+	st.ServedModel, st.FailoverTries = e.inspectRoute(ctx, seatSessID, servedModel)
+	st.PromptTokens = totalUsage.PromptTokens
+	st.CompletionTokens = totalUsage.CompletionTokens
+	st.CachedPromptTokens = totalCached
+	st.EstimatedCostUSD = totalCost
+	if len(contents) > 1 {
+		st.DraftCount = len(contents)
+		st.SelectedDraft = selected + 1
+		st.DraftReason = reason
+		st.Drafts = make([]string, len(contents))
+		for i, content := range contents {
+			st.Drafts[i] = truncateRunes(content, maxDraftRunes)
+		}
 	}
 
 	if phase == PhaseBlindOpening {
-		parseOpeningStatement(content, &st)
+		parseOpeningStatement(contents[selected], &st)
 	} else {
-		parseCrossExamStatement(content, &st)
+		parseCrossExamStatement(contents[selected], &st)
 	}
 	return st
+}
+
+// selectDraft asks the same seat model to pick its strongest opening draft,
+// with a one-line rationale. The selector call reuses the seat's Magpie session
+// for prompt-cache affinity and is counted in the statement's usage/cost.
+func (e *Engine) selectDraft(ctx context.Context, session *Session, seat selector.SeatConfig, seatSessID string, drafts []string) (int, string, magpie.Usage, float64, int, int64) {
+	temp := 0.1
+	callTimeout := e.callTimeoutForMode(session.Mode)
+	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+	start := e.nowFn()
+	resp, err := e.gateway.ChatCompletion(callCtx, magpie.ChatRequest{
+		Model:           seat.ModelID,
+		Messages:        buildDraftSelectionMessages(seat, session.Topic, drafts),
+		Temperature:     &temp,
+		MaxTokens:       clampMaxTokens(768, seat.MaxOutputTokens),
+		ReasoningEffort: seat.ReasoningEffort,
+		FastFallback:    session.Mode == selector.ModeFast,
+	}, seatSessID)
+	dur := e.nowFn().Sub(start).Milliseconds()
+	cancel()
+	if err != nil || resp == nil {
+		return 0, "selector call failed; kept the first draft", magpie.Usage{}, 0, 0, dur
+	}
+	idx, reason := parseDraftSelection(resp.FirstContent(), len(drafts))
+	return idx, reason, resp.Usage, estimateSeatCost(seat, resp.Usage), resp.Usage.CacheReadTokens(), dur
+}
+
+func buildDraftSelectionMessages(seat selector.SeatConfig, topic string, drafts []string) []magpie.ChatMessage {
+	sys := "你是同一位参会者的草稿选择器。给定同一议题的多份草稿，选出证据最扎实、最可执行、最简洁的一份；不要因为篇幅更长、措辞更强势而选择它。只输出一个 JSON 对象：{\"index\": 1, \"reason\": \"一句话理由\"}。"
+	var b strings.Builder
+	fmt.Fprintf(&b, "## 议题\n%s\n", strings.TrimSpace(topic))
+	fmt.Fprintf(&b, "\n## 参会席位\n%s（%s）\n", seat.Label, seat.PersonaTitle)
+	for i, draft := range drafts {
+		fmt.Fprintf(&b, "\n### 草稿 %d\n%s\n", i+1, truncateRunes(strings.TrimSpace(draft), maxDraftSelectionRunes))
+	}
+	return []magpie.ChatMessage{{Role: "system", Content: sys}, {Role: "user", Content: b.String()}}
+}
+
+func parseDraftSelection(raw string, total int) (int, string) {
+	cleaned := stripThinkTags(raw)
+	var payload struct {
+		Index  int    `json:"index"`
+		Reason string `json:"reason"`
+	}
+	if jsonStr, ok := extractBestJSONObject(cleaned, "index", "reason"); ok &&
+		json.Unmarshal([]byte(jsonStr), &payload) == nil &&
+		payload.Index >= 1 && payload.Index <= total {
+		return payload.Index - 1, truncateRunes(strings.TrimSpace(payload.Reason), 300)
+	}
+	return 0, "selector returned no valid index; kept the first draft"
+}
+
+func estimateSeatCost(seat selector.SeatConfig, usage magpie.Usage) float64 {
+	if seat.Pricing == nil {
+		return 0
+	}
+	if cost, ok := seat.Pricing.EstimatedCostUSDWithCache(usage.PromptTokens, usage.CacheReadTokens(), usage.CompletionTokens); ok {
+		return cost
+	}
+	return 0
 }
 
 func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopReason string, borda map[string]int) (*Verdict, magpie.Usage, float64) {
@@ -1342,4 +1452,15 @@ func collectErrors(statements []Statement) string {
 		}
 	}
 	return strings.Join(parts, "; ")
+}
+
+// NormalizeDrafts clamps Best-of-N drafts to the supported 1-3 range.
+func NormalizeDrafts(n int) int {
+	if n < 1 {
+		return 1
+	}
+	if n > maxDraftsPerSeat {
+		return maxDraftsPerSeat
+	}
+	return n
 }

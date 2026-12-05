@@ -28,6 +28,7 @@ Every request goes strictly through your local Magpie gateway (`http://127.0.0.1
 ## Highlights
 
 - **Anti-sycophancy 3-phase debate engine** — Parallel blind opening prevents anchoring bias; anonymous cross-examination (`Participant A/B/C…`) enforces concrete critiques, calibrated confidence (`1–10`), and Borda peer ranking before Judge synthesis.
+- **Best-of-N opening drafts** — pass `--drafts 2` (or the MCP `drafts` field) to generate N blind openings per seat; the same seat picks its strongest draft with a one-line rationale, and every draft is kept for audit. Calls per seat become N+1, so this is opt-in for decisions worth the cost.
 - **Rubric-scored verdicts** — pass `--criteria "security=40,performance=30,maintainability=30"` (or the MCP `criteria` field); the judge must score every criterion 0–10 with a rationale, and the scores ship with the ledger, transcript, report, and ADR.
 - **Auditable decision ledger** — every claim carries verbatim evidence, verified against the named seat's statement and tagged with the earliest round that supports it. The judge marks adopt / revise / hold, a human can override any claim, and the ledger is rendered into `transcript.md`, `report.html`, and the `claims` CLI.
 - **Unleash each model's full capacity** — Session ingestion scales to the **strongest** participating model's `context_window` (up to 160k runes in `deep` mode); only smaller-window seats get per-call 70%/30% head+tail smart slicing instead of dragging down the entire council.
@@ -177,6 +178,9 @@ magpie-council run -m deep --deep-timeout 300 --fast-timeout 120 "Audit the sche
 
 # Score the verdict against explicit criteria (weights are relative)
 magpie-council run --criteria "security=40,performance=30,maintainability=30" "Review this auth flow"
+
+# Best-of-N: 3 opening drafts per seat (up to 4x calls per seat)
+magpie-council run --drafts 3 "Choose the storage engine for the next five years"
 ```
 
 ## MCP Tools & Presets

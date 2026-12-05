@@ -67,6 +67,13 @@ type Statement struct {
 	Confidence  int        `json:"confidence,omitempty"`
 	PeerRanking []string   `json:"peer_ranking,omitempty"`
 
+	// Best-of-N opening drafts: how many were generated, which one was chosen,
+	// why, and the drafts themselves (truncated) for audit.
+	DraftCount    int      `json:"draft_count,omitempty"`
+	SelectedDraft int      `json:"selected_draft,omitempty"`
+	DraftReason   string   `json:"draft_reason,omitempty"`
+	Drafts        []string `json:"drafts,omitempty"`
+
 	// Preserved for auditability when JSON extraction degrades.
 	ParseFallback bool   `json:"parse_fallback,omitempty"`
 	RawContent    string `json:"raw_content,omitempty"`
@@ -185,6 +192,7 @@ type Session struct {
 	CostPreference        string                `json:"cost_preference,omitempty"`
 	MaxRounds             int                   `json:"max_rounds"`
 	Criteria              []Criterion           `json:"criteria,omitempty"`
+	DraftsPerSeat         int                   `json:"drafts_per_seat,omitempty"`
 	CurrentRound          int                   `json:"current_round"`
 	ProgressMessage       string                `json:"progress_message,omitempty"`
 	Seats                 []selector.SeatConfig `json:"seats"`
@@ -282,6 +290,9 @@ func (s *Session) Clone() *Session {
 					}
 					if len(st.PeerRanking) > 0 {
 						stCopy.PeerRanking = append([]string(nil), st.PeerRanking...)
+					}
+					if len(st.Drafts) > 0 {
+						stCopy.Drafts = append([]string(nil), st.Drafts...)
 					}
 					rCopy.Statements[j] = stCopy
 				}

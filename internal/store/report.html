@@ -250,6 +250,7 @@ const SESSION_DATA = {{.SessionJSON}};
       ranking: "同行排序",
       absent: "本轮缺席",
       failover: (n) => `故障转移 ${n} 次`,
+      drafts: (n, sel) => `${n} 份草稿 · 选 #${sel}`,
       tally: (a, c, d) => `有效 ${a} · 共识 ${c} · 僵局 ${d}`,
       reusedNote: "该供应商可用模型不足 3 个，已启用同模型多角色差异化视角。",
       contextTruncNote: (files) => files ? `超大附件已智能保留头尾关键片段（${files}）。` : "传入背景超过窗口上限，已智能裁剪。",
@@ -346,6 +347,7 @@ const SESSION_DATA = {{.SessionJSON}};
       ranking: "Peer Ranking",
       absent: "Absent",
       failover: (n) => `${n} failover`,
+      drafts: (n, sel) => `${n} drafts · picked #${sel}`,
       tally: (a, c, d) => `Active ${a} · Converged ${c} · Deadlock ${d}`,
       reusedNote: "Fewer than 3 distinct models available; differentiated personas and temperatures were applied.",
       contextTruncNote: (files) => files ? `Large attachments head/tail trimmed to fit model window (${files}).` : "Context trimmed to fit model window.",
@@ -567,7 +569,7 @@ const SESSION_DATA = {{.SessionJSON}};
           </div>
           <div class="muted" style="margin-bottom:10px"><code>${esc(st.model_id)}</code>${served}${fail}${conf}</div>
           ${body}
-          ${st.duration_ms ? `<div class="muted seat-foot">${esc(t.duration((st.duration_ms / 1000).toFixed(1)))} · ${esc(t.tokens(st.prompt_tokens || 0, st.completion_tokens || 0))}</div>` : ""}
+          ${st.duration_ms ? `<div class="muted seat-foot">${esc(t.duration((st.duration_ms / 1000).toFixed(1)))} · ${esc(t.tokens(st.prompt_tokens || 0, st.completion_tokens || 0))}${st.draft_count > 1 ? ` · ${esc(t.drafts(st.draft_count, st.selected_draft))}` : ""}</div>` : ""}
         </div>`;
       }).join("");
       return `<details open>

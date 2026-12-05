@@ -26,6 +26,7 @@ description: Run an auditable multi-model council for decisions that are expensi
    - 快速碰撞与日常评审：`mode: "fast"`（默认，3 轮以内）；深度架构/路线图/项目全局复盘：`mode: "deep"`（最多 5 轮，充分释放推理深度，不限死字数）。
    - 按议题类型选 `preset`：`architecture`（默认，含演进路线图）、`code_review`（Bug 与代码优化）、`security`（安全审计）、`product`（产品与业务方向）。
    - 如果用户给了硬性验收标准（安全、性能、成本、可维护性等），传 `criteria`（如 `security=40,performance=30,maintainability=30`），裁判会逐项打分并说明依据，避免“看起来都对”。
+   - 只有“选错很贵”且用户接受成本时，才传 `drafts: 2` 或 `drafts: 3` 做 Best-of-N；每席调用量约为 N+1 倍，不要默认开启。
 4. **长会议异步模式与状态跟进**：
    - 当参会模型数 >= 4 或 `mode: "deep"` 时，优先传 `async: true` 立即拿到 `session_id`，随后定时调用 `council_session(session_id)` 轮询直到状态变为 `completed`，避免客户端单次工具调用超时。
    - 若用户对终局裁决有新约束或想针对某个分歧点继续深挖，调用 `council_debate(session_id, follow_up)` 原班席位追问续辩。

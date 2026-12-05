@@ -809,6 +809,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       ranking: "同行排序",
       absent: "本轮缺席",
       failover: (n) => `故障转移 ${n} 次`,
+      drafts: (n, sel) => `${n} 份草稿 · 选 #${sel}`,
       reusedNote: "该供应商可用模型不足 3 个，已自动启用同模型多角色差异化视角。",
       cfgTitle: "默认配置（终端、MCP 与面板共用）",
       cfgHint: "所有选项均内置合理默认值，普通用户无需调整；修改后会持久化至 ~/.config/magpie-council/config.json。",
@@ -1025,6 +1026,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       ranking: "Peer Ranking",
       absent: "Absent",
       failover: (n) => `${n} failover`,
+      drafts: (n, sel) => `${n} drafts · picked #${sel}`,
       reusedNote: "Fewer than 3 distinct models available; differentiated personas and temperatures were used.",
       cfgTitle: "Default Settings (Shared by CLI, MCP & Panel)",
       cfgHint: "All fields have sensible defaults so most users never need to change them. Saved to ~/.config/magpie-council/config.json.",
@@ -2853,7 +2855,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
             </div>
             <div class="muted" style="margin-bottom:8px"><code>${esc(st.model_id)}</code>${served}${fail}${conf}</div>
             ${body}
-            ${st.duration_ms ? `<div class="muted seat-foot">${esc(t.duration((st.duration_ms / 1000).toFixed(1)))} · ${esc(t.tokens(st.prompt_tokens || 0, st.completion_tokens || 0))}</div>` : ""}
+            ${st.duration_ms ? `<div class="muted seat-foot">${esc(t.duration((st.duration_ms / 1000).toFixed(1)))} · ${esc(t.tokens(st.prompt_tokens || 0, st.completion_tokens || 0))}${st.draft_count > 1 ? ` · ${esc(t.drafts(st.draft_count, st.selected_draft))}` : ""}</div>` : ""}
           </div>`;
         }).join("");
 

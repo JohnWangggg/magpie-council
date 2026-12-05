@@ -60,6 +60,7 @@ type DebateInput struct {
 	Context         string   `json:"context,omitempty" jsonschema:"Concise background summary, project architecture, known issues, or key code snippets"`
 	ContextFiles    []string `json:"context_files,omitempty" jsonschema:"Optional absolute local file paths to read directly server-side (supports optional :start-end line ranges, e.g. /abs/file.go:100-350)"`
 	Criteria        string   `json:"criteria,omitempty" jsonschema:"Optional rubric criteria with weights, e.g. security=40,performance=30,maintainability=30; the judge scores each criterion 0-10"`
+	Drafts          int      `json:"drafts,omitempty" jsonschema:"Optional Best-of-N opening drafts per seat (1-3); each seat generates N drafts and picks the strongest with a rationale. Multiplies calls and cost"`
 	MaxContextRunes int      `json:"max_context_runes,omitempty" jsonschema:"Optional context character budget override (0 = auto-scaled to participating models' Magpie context_window, up to 160k runes in deep mode)"`
 	Models          []string `json:"models,omitempty" jsonschema:"Optional explicit Magpie model IDs or routing groups (e.g. group/deepseek) to override automatic selection"`
 	Mode            string   `json:"mode,omitempty" jsonschema:"Debate depth mode: fast (default, up to 3 rounds) or deep (up to 5 rounds)"`
@@ -310,6 +311,7 @@ func (s *Server) handleDebate(ctx context.Context, req *mcp.CallToolRequest, in 
 			Selection:       selection,
 			MaxRounds:       maxRounds,
 			Criteria:        criteria,
+			DraftsPerSeat:   in.Drafts,
 		})
 		if err != nil {
 			return nil, DebateOutput{}, err

@@ -574,6 +574,9 @@ func RenderTranscriptMarkdown(s *debate.Session) string {
 			if st.EstimatedCostUSD > 0 {
 				costNote = fmt.Sprintf(" | ~$%.4f", st.EstimatedCostUSD)
 			}
+			if st.DraftCount > 1 {
+				fmt.Fprintf(&sb, "- **Drafts**: %d | **Selected**: #%d | %s\n", st.DraftCount, st.SelectedDraft, st.DraftReason)
+			}
 			fmt.Fprintf(&sb, "- _Latency: %dms | Tokens: %d in / %d out%s_\n\n", st.DurationMs, st.PromptTokens, st.CompletionTokens, costNote)
 		}
 	}

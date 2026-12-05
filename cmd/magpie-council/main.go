@@ -364,6 +364,7 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	modelsCSV := fs.String("models", "", "Comma-separated explicit Magpie model IDs")
 	judgeModel := fs.String("judge", "", "Optional explicit judge model ID")
 	criteriaSpec := fs.String("criteria", "", "Rubric criteria with weights, e.g. \"security=40,performance=30,maintainability=30\"")
+	drafts := fs.Int("drafts", 1, "Best-of-N opening drafts per seat (1-3; multiplies calls and cost)")
 	contextText := fs.String("context", "", "Background context string")
 	contextFile := fs.String("context-file", "", "Read background context from file (comma-separated; supports :start-end line ranges)")
 	maxContextRunes := fs.Int("max-context", 0, "Optional context rune budget override (0 = auto-scaled to model context windows)")
@@ -380,6 +381,7 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	draftsPerSeat := debate.NormalizeDrafts(*drafts)
 
 	st, err := store.NewFSStore(*dataDir)
 	if err != nil {
@@ -485,6 +487,9 @@ func runDebateCLI(ctx context.Context, args []string) error {
 
 	fmt.Fprintf(os.Stderr, "[council] provider=%s mode=%s preset=%s seats=%d judge=%s",
 		selection.Provider, selection.Mode, selection.Preset, len(selection.Seats), selection.Judge.ModelID)
+	if draftsPerSeat > 1 {
+		fmt.Fprintf(os.Stderr, " drafts=%d (up to %dx calls per seat)", draftsPerSeat, draftsPerSeat+1)
+	}
 	if selection.ReusedFallback {
 		fmt.Fprintf(os.Stderr, " (single/dual-model persona fallback)")
 	}
@@ -502,6 +507,7 @@ func runDebateCLI(ctx context.Context, args []string) error {
 		Selection:       selection,
 		MaxRounds:       effectiveRounds,
 		Criteria:        criteria,
+		DraftsPerSeat:   draftsPerSeat,
 	}, progressCb)
 	if err != nil {
 		return err
