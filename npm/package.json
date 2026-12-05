@@ -1,6 +1,6 @@
 {
   "name": "magpie-council",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "description": "Multi-model anonymous adversarial debate MCP server and CLI for Magpie (Go binary launcher)",
   "mcpName": "io.github.JohnWangggg/magpie-council",
   "license": "MIT",
