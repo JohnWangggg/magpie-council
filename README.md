@@ -54,6 +54,15 @@ Most "council" products give you a better answer and stop there. The hard part i
 | Audit artifacts | — | — | Transcript | `session.json`, `transcript.md`, `report.html`, `claims` CLI |
 | Maintenance | Commercial | Commercial | Author states it is unmaintained | Active |
 
+### Other open-source councils
+
+| Project | Form | Strength | Gap vs Magpie Council |
+| --- | --- | --- | --- |
+| [hex/claude-council](https://github.com/hex/claude-council) (~975★) | Claude Code plugin + Claude Desktop extension | Fans one question out to several coding agents and providers, then shows their answers side by side; Codex specialists can work on their own branch (experimental) | Answers are compared, not audited: no per-claim evidence ledger, no adopt / revise / hold sign-off, no signed decision record |
+| [the-ai-counsel](https://github.com/jacob-bd/the-ai-counsel) (~167★) | Self-hosted web UI (FastAPI + React) | Council mode plus persona-advisor debate; bring your own API keys or OAuth | No evidence verification, approval history, or signed ADR export |
+
+Star counts are approximate, from a 2026-12-06 scan. Magpie Council ships as a local binary, MCP server, Magpie sidebar page, and `npx skills add` skill; there is no hosted mode.
+
 
 ## How It Works
 

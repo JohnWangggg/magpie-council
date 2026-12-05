@@ -54,6 +54,15 @@
 | 审计产物 | — | — | 纪要 | `session.json`、`transcript.md`、`report.html`、`claims` CLI |
 | 维护状态 | 商业产品 | 商业产品 | 作者明确不维护 | 持续维护 |
 
+### 其他开源议会
+
+| 项目 | 形态 | 强项 | 相比 Magpie Council 缺什么 |
+| --- | --- | --- | --- |
+| [hex/claude-council](https://github.com/hex/claude-council)（约 975★） | Claude Code 插件 + Claude Desktop 扩展 | 把同一个问题并行发给多个编码 Agent / 供应商，并排展示答案；Codex specialist 可在独立分支执行任务（实验性） | 只比较答案，不做审计：无逐条证据台账、无采纳 / 改写 / 待定签核、无签名裁决记录 |
+| [the-ai-counsel](https://github.com/jacob-bd/the-ai-counsel)（约 167★） | 自托管 Web UI（FastAPI + React） | Council 模式 + 人格顾问辩论；自带 API key 或 OAuth | 无证据校验、无审批历史、无签名 ADR 导出 |
+
+星数为 2026-12-06 扫描的近似值。Magpie Council 以本地二进制、MCP 服务、Magpie 侧栏页与 `npx skills add` Skill 分发；没有托管模式。
+
 
 ## 工作原理
 
