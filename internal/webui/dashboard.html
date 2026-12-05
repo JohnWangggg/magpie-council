@@ -404,6 +404,10 @@
   .ev-status.miss { color:var(--warn-fg); }
   .operator-question { margin-top:8px; padding:8px 10px; border:1px dashed color-mix(in srgb, var(--warn) 46%, var(--line)); border-radius:8px; background:color-mix(in srgb, var(--warn) 7%, transparent); font-size:12px; }
   .operator-question strong { color:var(--warn-fg); }
+  .sig-stale { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:9px 12px; border:1px solid color-mix(in srgb, var(--warn) 42%, var(--line)); border-radius:10px; background:color-mix(in srgb, var(--warn) 8%, var(--card)); font-size:12px; }
+  .sig-stale strong { color:var(--warn-fg); white-space:nowrap; }
+  .sig-stale code { word-break:break-all; }
+  .sig-stale .sig-stale-key { flex-basis:100%; font-size:11px; margin-top:-2px; }
   @media (max-width:620px) {
     .evidence-item { grid-template-columns:1fr auto; }
     .ev-seat { grid-column:1/-1; }
@@ -790,6 +794,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       signedPill: "已签名",
       signatureInvalidPill: "签名无效",
       signatureTitle: "Ed25519 裁决签名",
+      signatureStaleTitle: "需要重新签名",
+      signatureStaleHint: "签名与当前会话内容不一致（通常是审批或备注在签名后被修改）。请在保管私钥的机器上重新签名：",
+      signatureStaleKeyHint: "需要 --key 指定私钥（或设置 MAGPIE_COUNCIL_SIGN_KEY）；会话不在默认目录时再加 --data-dir。",
       approvalHistory: "审批记录",
       approvalCleared: "清除裁决",
       approvalNote: "备注",
@@ -1019,6 +1026,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       signedPill: "Signed",
       signatureInvalidPill: "Signature invalid",
       signatureTitle: "Ed25519 verdict signature",
+      signatureStaleTitle: "Re-sign required",
+      signatureStaleHint: "The signature no longer matches this session (usually a claim decision or note changed after signing). Re-sign on the machine that holds the private key:",
+      signatureStaleKeyHint: "Pass --key for the private key (or set MAGPIE_COUNCIL_SIGN_KEY); add --data-dir if sessions live outside the default directory.",
       approvalHistory: "Approval history",
       approvalCleared: "Cleared decision",
       approvalNote: "Note",
@@ -2743,6 +2753,17 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       </div>
       <div class="meta-bar">${pills.join("")}</div>`;
 
+    if (s.signature_status && s.signature_status.present && !s.signature_status.valid) {
+      const signCmd = `magpie-council sign ${s.id}`;
+      html += `<div class="sig-stale" id="sigStaleHint">
+        <strong>${esc(t.signatureStaleTitle)}</strong>
+        <span>${esc(t.signatureStaleHint)}</span>
+        <code>${esc(signCmd)}</code>
+        <button class="btn ghost" id="copySignCmdBtn" type="button">${esc(t.copy)}</button>
+        <span class="muted sig-stale-key">${esc(t.signatureStaleKeyHint)}</span>
+      </div>`;
+    }
+
     if (s.reused_fallback) {
       html += `<div class="muted" style="margin-bottom:10px">${esc(t.reusedNote)}</div>`;
     }
@@ -3018,6 +3039,17 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         setTimeout(() => {
           const el = document.getElementById("copySessionIdBtn");
           if (el && activeSession && activeSession.id === s.id) el.innerHTML = `<code>${esc(s.id)}</code>`;
+        }, 1400);
+      };
+    }
+    const copySignCmdBtn = document.getElementById("copySignCmdBtn");
+    if (copySignCmdBtn) {
+      copySignCmdBtn.onclick = async () => {
+        await copyText(`magpie-council sign ${s.id}`);
+        copySignCmdBtn.textContent = T().copied;
+        setTimeout(() => {
+          const el = document.getElementById("copySignCmdBtn");
+          if (el && activeSession && activeSession.id === s.id) el.textContent = T().copy;
         }, 1400);
       };
     }

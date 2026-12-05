@@ -420,3 +420,23 @@ func TestWebUILiveSSEStreamsRunningDebateEndToEnd(t *testing.T) {
 			sessionEvents, sawRunning, sawCompleted, sawDone)
 	}
 }
+
+// The dashboard must surface a stale signature with the exact re-sign command,
+// not just a badge. Guard the markup and the present && !valid gate.
+func TestDashboardHasStaleSignatureResignHint(t *testing.T) {
+	for _, want := range []string{
+		`id="sigStaleHint"`,
+		`id="copySignCmdBtn"`,
+		"`magpie-council sign ${s.id}`",
+		"signatureStaleTitle",
+		"signatureStaleHint",
+		"signatureStaleKeyHint",
+	} {
+		if !strings.Contains(dashboardHTML, want) {
+			t.Errorf("dashboard.html missing %q", want)
+		}
+	}
+	if !strings.Contains(dashboardHTML, "s.signature_status.present && !s.signature_status.valid") {
+		t.Error("dashboard.html does not gate the re-sign hint on an invalid signature")
+	}
+}

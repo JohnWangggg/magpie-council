@@ -307,3 +307,51 @@ func TestSessionDetailSignatureStatus(t *testing.T) {
 		t.Fatalf("signature status = %+v", got.SignatureStatus)
 	}
 }
+
+// A claim change after signing must invalidate the signature in the session
+// detail response; the dashboard uses exactly this state to show the re-sign hint.
+func TestSessionDetailSignatureInvalidAfterClaimChange(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID:        "stale-signature-session",
+		Status:    debate.SessionCompleted,
+		Topic:     "stale signature",
+		Provider:  "auto",
+		Mode:      "fast",
+		MaxRounds: 1,
+		Verdict:   &debate.Verdict{Summary: "signed verdict", Claims: []debate.ClaimVerdict{{ID: "C1", Claim: "sign", Decision: debate.ClaimApprove}}},
+	}
+	if err := debate.SignSession(sess, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := srv.store.Load("stale-signature-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded.Verdict.Claims[0].Decision = debate.ClaimHold
+	if _, err := srv.store.Save(loaded); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/stale-signature-session", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detail: %d %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		SignatureStatus debate.SignatureStatus `json:"signature_status"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.SignatureStatus.Present || got.SignatureStatus.Valid {
+		t.Fatalf("signature status after claim change = %+v", got.SignatureStatus)
+	}
+}
