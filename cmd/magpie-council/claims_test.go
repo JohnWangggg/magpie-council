@@ -152,7 +152,7 @@ func TestClaimEvidenceLineMissingRound(t *testing.T) {
 	if got := claimEvidenceLine(debate.ClaimEvidence{SeatLabel: "A", Quote: "q", Verified: true, Round: 3}); got != "[ok] A r3: q" {
 		t.Fatalf("verified line = %q", got)
 	}
-	if got := claimEvidenceLine(debate.ClaimEvidence{SeatLabel: "A", Quote: "q", Source: "internal/server.go:120"}); got != "[MISS] A r?: q · internal/server.go:120" {
+	if got := claimEvidenceLine(debate.ClaimEvidence{SeatLabel: "A", Quote: "q", Source: "internal/server.go:120"}); got != "[MISS] A r?: q · internal/server.go:120 ?" {
 		t.Fatalf("source line = %q", got)
 	}
 }

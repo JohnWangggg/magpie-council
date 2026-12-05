@@ -1,7 +1,10 @@
 package debate
 
 import (
+	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,8 +43,12 @@ func cleanClaims(in []ClaimVerdict) []ClaimVerdict {
 		evidence := make([]ClaimEvidence, 0, len(c.Evidence))
 		for _, e := range c.Evidence {
 			e.SeatLabel = truncateRunes(strings.TrimSpace(e.SeatLabel), maxSeatLabelRunes)
-			e.Quote = truncateRunes(strings.TrimSpace(e.Quote), maxEvidenceRunes)
+			rawQuote := strings.TrimSpace(e.Quote)
+			e.Quote = truncateRunes(rawQuote, maxEvidenceRunes)
+			e.Truncated = len([]rune(rawQuote)) > maxEvidenceRunes
 			e.Source = truncateRunes(strings.TrimSpace(e.Source), maxSourceRunes)
+			e.SourceVerified = false
+			e.Verified = false
 			if e.SeatLabel == "" || e.Quote == "" {
 				continue
 			}
@@ -130,72 +137,131 @@ func ClaimDisplayID(c ClaimVerdict, index int) string {
 	return "C" + strconv.Itoa(index+1)
 }
 
-// verifyClaimEvidence marks quotes that literally occur in the named seat's
-// transcript and records the earliest round carrying the quote. Whitespace is
-// normalized; wording and punctuation must match.
+// verifyClaimEvidence marks quotes that literally occur in one of the named
+// seat's statements and records the earliest round carrying the quote. Each
+// statement is checked on its own: a quote cannot be assembled by concatenating
+// two different statements. Whitespace is normalized; wording and punctuation
+// must match. Truncated quotes are never treated as verbatim matches.
 func verifyClaimEvidence(s *Session, claims []ClaimVerdict) {
 	if s == nil || len(claims) == 0 {
 		return
 	}
-	corpus := seatCorpus(s)
 	rounds := seatRoundTexts(s)
+	lineCounts := make(map[string]int)
 	for ci := range claims {
 		for ei := range claims[ci].Evidence {
 			e := &claims[ci].Evidence[ei]
 			e.Round = 0
+			e.Verified = false
+			e.SourceVerified = false
 			key := strings.ToLower(strings.TrimSpace(e.SeatLabel))
-			text, ok := corpus[key]
-			if !ok {
-				e.Verified = false
+			statements, ok := rounds[key]
+			if !ok || e.Truncated {
 				continue
 			}
 			quote := normalizeEvidenceText(e.Quote)
-			e.Verified = len([]rune(quote)) >= 4 && strings.Contains(normalizeEvidenceText(text), quote)
-			if !e.Verified {
+			if len([]rune(quote)) < 4 {
 				continue
 			}
-			for _, rt := range rounds[key] {
+			for _, rt := range statements {
 				if rt.round <= 0 || !strings.Contains(rt.text, quote) {
 					continue
 				}
+				e.Verified = true
 				if e.Round == 0 || rt.round < e.Round {
 					e.Round = rt.round
 				}
 			}
+			e.SourceVerified = verifyClaimSource(s, e.Source, lineCounts)
 		}
 	}
+}
+
+// verifyClaimSource checks whether a file citation resolves to exactly one
+// context file and, when a line range is present, whether that range exists.
+// URLs are kept as citations but never marked verified (no implicit network).
+func verifyClaimSource(s *Session, source string, lineCounts map[string]int) bool {
+	src := strings.TrimSpace(source)
+	if src == "" || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
+		return false
+	}
+	refPath, start, end, hasRange := parseSourceRef(src)
+	if refPath == "" {
+		return false
+	}
+	seen := make(map[string]bool)
+	var matches []string
+	add := func(candidate string) {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "" || seen[candidate] {
+			return
+		}
+		seen[candidate] = true
+		if sourcePathMatches(candidate, refPath) {
+			matches = append(matches, candidate)
+		}
+	}
+	for _, p := range s.ContextFiles {
+		add(p)
+	}
+	for _, d := range s.ContextFileDetails {
+		add(d.Path)
+	}
+	if len(matches) != 1 {
+		return false
+	}
+	if !hasRange {
+		_, err := os.Stat(matches[0])
+		return err == nil
+	}
+	lines, ok := lineCounts[matches[0]]
+	if !ok {
+		data, err := os.ReadFile(matches[0])
+		if err != nil {
+			return false
+		}
+		lines = bytes.Count(data, []byte("\n")) + 1
+		lineCounts[matches[0]] = lines
+	}
+	return start >= 1 && end <= lines
+}
+
+func parseSourceRef(src string) (path string, start, end int, hasRange bool) {
+	i := strings.LastIndex(src, ":")
+	if i <= 0 || i == len(src)-1 {
+		return src, 0, 0, false
+	}
+	suffix := src[i+1:]
+	if dash := strings.Index(suffix, "-"); dash >= 0 {
+		a, errA := strconv.Atoi(suffix[:dash])
+		b, errB := strconv.Atoi(suffix[dash+1:])
+		if errA != nil || errB != nil || a <= 0 || b < a {
+			return src, 0, 0, false
+		}
+		return src[:i], a, b, true
+	}
+	if n, err := strconv.Atoi(suffix); err == nil && n > 0 {
+		return src[:i], n, n, true
+	}
+	return src, 0, 0, false
+}
+
+func sourcePathMatches(candidate, ref string) bool {
+	candidate = filepath.ToSlash(strings.TrimSpace(candidate))
+	ref = filepath.ToSlash(strings.TrimSpace(ref))
+	if candidate == "" || ref == "" {
+		return false
+	}
+	if filepath.IsAbs(ref) {
+		return candidate == ref
+	}
+	return candidate == ref || strings.HasSuffix(candidate, "/"+ref)
 }
 
 // seatRoundText describes one statement's normalized text within its round.
 type seatRoundText struct {
 	round int
 	text  string
-}
-
-func seatCorpus(s *Session) map[string]string {
-	bySeat := make(map[string]*strings.Builder)
-	for _, r := range s.Rounds {
-		for _, st := range r.Statements {
-			if st.Absent {
-				continue
-			}
-			key := strings.ToLower(strings.TrimSpace(st.SeatLabel))
-			if key == "" {
-				continue
-			}
-			b := bySeat[key]
-			if b == nil {
-				b = &strings.Builder{}
-				bySeat[key] = b
-			}
-			b.WriteString(statementText(st))
-		}
-	}
-	out := make(map[string]string, len(bySeat))
-	for k, b := range bySeat {
-		out[k] = b.String()
-	}
-	return out
 }
 
 // seatRoundTexts indexes each seat's present statements by round.
@@ -337,6 +403,11 @@ func formatClaimsLedgerMarkdown(claims []ClaimVerdict, lang string) string {
 				line := fmt.Sprintf("[%s] %s r%s: %s", status, strings.TrimSpace(e.SeatLabel), round, strings.TrimSpace(e.Quote))
 				if source := strings.TrimSpace(e.Source); source != "" {
 					line += " · " + source
+					if e.SourceVerified {
+						line += " ✓"
+					} else {
+						line += " ?"
+					}
 				}
 				fmt.Fprintf(&b, "    - %s\n", line)
 			}

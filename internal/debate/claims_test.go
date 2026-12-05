@@ -1,6 +1,8 @@
 package debate
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -224,7 +226,7 @@ func TestVerdictSummaryIncludesClaimsLedger(t *testing.T) {
 		"- **C2 · 改写（人工）** — 预留迁移接口",
 		"裁判建议：采纳",
 		"人工备注：需补回滚方案",
-		"[ok] Participant A r2: 先 SQLite，预留迁移接口。 · internal/store/fs.go:120",
+		"[ok] Participant A r2: 先 SQLite，预留迁移接口。 · internal/store/fs.go:120 ?",
 	}
 	for _, want := range zhChecks {
 		if !strings.Contains(zh, want) {
@@ -259,5 +261,82 @@ func TestVerdictSummaryWithoutClaimsUnchanged(t *testing.T) {
 	out := FormatVerdictSummaryLocalized(s, "zh")
 	if strings.Contains(out, "裁决证据台账") {
 		t.Fatalf("summary should omit an empty ledger:\n%s", out)
+	}
+}
+
+func TestVerifyClaimEvidenceRejectsCrossStatementQuotes(t *testing.T) {
+	s := claimsTestSession()
+	claims := []ClaimVerdict{{
+		Claim: "cross statement",
+		Evidence: []ClaimEvidence{{
+			SeatLabel: "Participant A",
+			Quote:     "写入放大可控。 Postgres 运维成本被低估。",
+		}},
+	}}
+	verifyClaimEvidence(s, claims)
+	if claims[0].Evidence[0].Verified {
+		t.Fatalf("quote assembled across two statements must not verify: %+v", claims[0].Evidence[0])
+	}
+}
+
+func TestVerifyClaimEvidenceRejectsTruncatedQuote(t *testing.T) {
+	s := claimsTestSession()
+	claims := []ClaimVerdict{{
+		Claim: "truncated",
+		Evidence: []ClaimEvidence{{
+			SeatLabel: "Participant A",
+			Quote:     "先 SQLite，预留迁移接口。",
+			Truncated: true,
+		}},
+	}}
+	verifyClaimEvidence(s, claims)
+	if claims[0].Evidence[0].Verified {
+		t.Fatalf("truncated quote must not verify: %+v", claims[0].Evidence[0])
+	}
+}
+
+func TestVerifyClaimSource(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "internal", "store", "fs.go")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("line1\nline2\nline3\nline4\nline5\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := &Session{ContextFiles: []string{path}}
+	cache := map[string]int{}
+
+	cases := []struct {
+		source string
+		want   bool
+	}{
+		{path, true},
+		{path + ":2", true},
+		{path + ":2-4", true},
+		{"internal/store/fs.go:2", true},
+		{path + ":9", false},
+		{path + ":4-9", false},
+		{"other/fs.go:2", false},
+		{"https://example.com/x", false},
+		{"", false},
+	}
+	for _, tc := range cases {
+		if got := verifyClaimSource(s, tc.source, cache); got != tc.want {
+			t.Errorf("verifyClaimSource(%q) = %v, want %v", tc.source, got, tc.want)
+		}
+	}
+
+	// Two context files ending in the same relative path are ambiguous.
+	other := filepath.Join(t.TempDir(), "internal", "store", "fs.go")
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.ContextFiles = append(s.ContextFiles, other)
+	if verifyClaimSource(s, "internal/store/fs.go:1", cache) {
+		t.Fatal("ambiguous relative source must not verify")
 	}
 }

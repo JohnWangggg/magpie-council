@@ -165,6 +165,11 @@ func claimEvidenceLine(e debate.ClaimEvidence) string {
 	line := fmt.Sprintf("[%s] %s r%s: %s", status, e.SeatLabel, round, e.Quote)
 	if source := strings.TrimSpace(e.Source); source != "" {
 		line += " · " + source
+		if e.SourceVerified {
+			line += " ✓"
+		} else {
+			line += " ?"
+		}
 	}
 	return line
 }

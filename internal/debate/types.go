@@ -127,8 +127,12 @@ type ClaimEvidence struct {
 	SeatLabel string `json:"seat_label"`
 	Quote     string `json:"quote"`
 	// Source is an optional citation such as `internal/server.go:120` or a URL.
-	Source   string `json:"source,omitempty"`
-	Verified bool   `json:"verified,omitempty"`
+	Source         string `json:"source,omitempty"`
+	SourceVerified bool   `json:"source_verified,omitempty"`
+	// Truncated records that the stored quote was clipped at the evidence limit
+	// and therefore cannot be treated as a verbatim match.
+	Truncated bool `json:"truncated,omitempty"`
+	Verified  bool `json:"verified,omitempty"`
 	// Round is the earliest round in which this seat stated the quote; 0 when unverified.
 	Round int `json:"round,omitempty"`
 }

@@ -71,6 +71,7 @@
   .evidence-row .ev-seat { color: var(--muted); white-space: nowrap; }
   .evidence-row .ev-quote { border-left: 2px solid var(--line-strong); padding-left: 7px; line-height: 1.5; }
   .evidence-row .ev-source { display: block; margin-top: 3px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .evidence-row .ev-source.ok { color: var(--ok); }
   .evidence-row .ev-flag { white-space: nowrap; font-size: 10px; }
   .evidence-row.ok .ev-flag { color: var(--ok); }
   .evidence-row.miss { border-style: dashed; }
@@ -402,7 +403,7 @@ const SESSION_DATA = {{.SessionJSON}};
         const ev = (c.evidence || []).map(e => `
           <div class="evidence-row ${e.verified ? "ok" : "miss"}">
             <span class="ev-seat">${esc(seatName(e.seat_label))}</span>
-            <span class="ev-quote">${esc(e.quote)}${e.source ? `<span class="ev-source">${esc(e.source)}</span>` : ""}</span>
+            <span class="ev-quote">${esc(e.quote)}${e.source ? `<span class="ev-source ${e.source_verified ? "ok" : "unverified"}">${esc(e.source)} ${e.source_verified ? "✓" : "?"}</span>` : ""}</span>
             <span class="ev-flag">${e.verified ? "✓ " + esc(t.claimVerified) + (e.round ? " · r" + e.round : "") : "? " + esc(t.claimUnverified)}</span>
           </div>`).join("");
         return `<div class="claim-card ${dec}">
