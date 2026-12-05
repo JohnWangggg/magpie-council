@@ -14,14 +14,28 @@
     --ok: #34d399; --warn: #fbbf24; --danger: #f87171;
     --card-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 4px 18px rgba(0,0,0,0.22);
     --shadow: 0 16px 40px rgba(0,0,0,0.52);
+    --ok-fg: var(--ok); --warn-fg: var(--warn); --revise: #b89cff;
+    --focus-ring: #93b4ff; --btn-primary-fg: #0a0c12;
   }
   :root[data-theme="light"] {
     --bg: #f6f7fb; --rail: #ffffff; --surface: #fafbfe; --card: #ffffff; --subtle: #f2f4fa;
     --line: rgba(15,23,42,0.08); --line-strong: rgba(15,23,42,0.15);
-    --fg: #111827; --muted: #5c667d; --accent: #3b5fe0;
-    --ok: #059669; --warn: #d97706; --danger: #dc2626;
+    --fg: #111827; --muted: #5c667d; --accent: #2b4ec7;
+    --ok: #047857; --warn: #b45309; --danger: #b91c1c;
+    --ok-fg: #065f46; --warn-fg: #92400e; --revise: #6d28d9;
+    --focus-ring: #1d4ed8; --btn-primary-fg: #ffffff;
     --card-shadow: 0 1px 2px rgba(15,23,42,0.04), 0 6px 20px rgba(15,23,42,0.03);
     --shadow: 0 16px 40px rgba(15,23,42,0.14);
+  }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important; scroll-behavior: auto !important;
+    }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -64,7 +78,7 @@
   }
   .btn:hover { background: var(--subtle); border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); }
   .btn:active { transform: translateY(0.5px); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--btn-primary-fg); box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 30%, transparent); }
   .btn.primary:hover { filter: brightness(1.07); }
   .btn.ghost { border-color: transparent; color: var(--muted); }
   .btn.ghost:hover { color: var(--fg); background: var(--subtle); }
@@ -99,7 +113,7 @@
     width: 100%; background: var(--subtle); color: var(--fg);
     border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: 12.5px/1.3 inherit;
   }
-  .search-input:focus { outline: none; border-color: var(--accent); }
+  .search-input:focus { border-color: var(--accent); }
   .rail-list { overflow-y: auto; padding: 8px; flex: 1; }
   .sess-item {
     width: 100%; text-align: left; background: transparent; border: 1px solid transparent;
@@ -146,8 +160,8 @@
     border: 1px solid var(--line); background: var(--card); font-size: 11.5px; color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-  .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); background: color-mix(in srgb, var(--ok) 7%, var(--card)); }
-  .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--card)); }
+  .pill.ok { color: var(--ok-fg); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); background: color-mix(in srgb, var(--ok) 7%, var(--card)); }
+  .pill.warn { color: var(--warn-fg); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--card)); }
   .pill.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); background: color-mix(in srgb, var(--danger) 7%, var(--card)); }
 
   .card {
@@ -181,6 +195,11 @@
     background: color-mix(in srgb, var(--seat-color, var(--accent)) 16%, transparent);
     color: var(--seat-color, var(--accent));
     border: 1px solid color-mix(in srgb, var(--seat-color, var(--accent)) 32%, transparent);
+  }
+  :root[data-theme="light"] .seat-badge {
+    color: color-mix(in srgb, var(--seat-color, var(--accent)) 45%, #0f172a);
+    background: color-mix(in srgb, var(--seat-color, var(--accent)) 14%, var(--card));
+    border-color: color-mix(in srgb, var(--seat-color, var(--accent)) 36%, var(--line-strong));
   }
   .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
   .three-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(275px, 1fr)); gap: 12px; }
@@ -250,8 +269,8 @@
     font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px;
     padding: 4px 2px; min-width: 0;
   }
-  .pm-corner { position: sticky; left: 0; background: var(--card); z-index: 2; }
-  .pm-seat { border-bottom: 1px solid var(--line); padding-bottom: 7px; }
+  .pm-corner { position: sticky; left: 0; top: 0; background: var(--card); z-index: 3; }
+  .pm-seat { border-bottom: 1px solid var(--line); padding-bottom: 7px; position: sticky; top: 0; background: var(--card); z-index: 2; }
   .pm-seat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); }
   .pm-round-label { position: sticky; left: 0; background: var(--card); z-index: 1; flex-direction: column; align-items: flex-start; gap: 1px; font-variant-numeric: tabular-nums; }
   .pm-round-label strong { font-size: 11.5px; color: var(--fg); }
@@ -268,6 +287,7 @@
   .pm-glyph { font-size: 13px; line-height: 1; font-weight: 700; }
   .pm-cell.done .pm-glyph { color: var(--ok); }
   .pm-cell.absent .pm-glyph { color: var(--danger); }
+  .pm-cell.absent .pm-meta { color: var(--fg); }
   .pm-meta { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .pm-retry {
     position: absolute; top: 4px; right: 5px; font-size: 10px; line-height: 1;
@@ -287,7 +307,15 @@
   .pm-judge .pm-judge-title { font-weight: 600; }
   .pm-judge .pm-meta { font-size: 11px; }
   .pm-summary { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  @media (max-width: 620px) { .pm-grid { min-width: 560px; --pm-label: 64px; } }
+  @media (max-width: 620px) {
+    body { grid-template-rows: auto 1fr; }
+    header.topbar { min-height: 48px; padding: 6px 10px; gap: 6px; }
+    .brand { font-size: 0; gap: 0; }
+    .brand-mark { width: 20px; height: 20px; }
+    .top-actions { gap: 4px; }
+    .top-actions .btn { padding: 4px 7px; font-size: 11.5px; white-space: nowrap; }
+    .pm-grid { min-width: 0; --pm-label: 52px; gap: 4px; }
+  }
   .claim-ledger { margin-top:18px; border-top:1px dashed var(--line); padding-top:14px; display:grid; gap:10px; }
   .claim-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
   .claim-head h3 { margin:0; }
@@ -296,14 +324,14 @@
     border-radius:10px; padding:11px 13px; background:var(--subtle);
   }
   .claim-card.approve { --claim-color: var(--ok); }
-  .claim-card.revise { --claim-color: var(--accent); }
+  .claim-card.revise { --claim-color: var(--revise); }
   .claim-card.hold { --claim-color: var(--warn); }
   .claim-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .claim-id { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; letter-spacing:.04em; }
   .claim-pill { font-size:10.5px; padding:2px 7px; border-radius:999px; border:1px solid var(--line-strong); }
-  .claim-pill.approve { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 34%, var(--line)); background:color-mix(in srgb, var(--ok) 9%, transparent); }
-  .claim-pill.revise { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 34%, var(--line)); background:color-mix(in srgb, var(--accent) 9%, transparent); }
-  .claim-pill.hold { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 38%, var(--line)); background:color-mix(in srgb, var(--warn) 10%, transparent); }
+  .claim-pill.approve { color:var(--ok-fg); border-color:color-mix(in srgb, var(--ok) 34%, var(--line)); background:color-mix(in srgb, var(--ok) 9%, transparent); }
+  .claim-pill.revise { color:var(--revise); border-color:color-mix(in srgb, var(--revise) 34%, var(--line)); background:color-mix(in srgb, var(--revise) 9%, transparent); }
+  .claim-pill.hold { color:var(--warn-fg); border-color:color-mix(in srgb, var(--warn) 38%, var(--line)); background:color-mix(in srgb, var(--warn) 10%, transparent); }
   .claim-text { margin:5px 0 7px; font-weight:600; }
   .claim-copy { font-size:12px; margin:6px 0; padding:7px 9px; border-radius:7px; background:var(--card); border:1px dashed var(--line-strong); }
   .claim-copy-label { display:block; font-size:10.5px; color:var(--muted); margin-bottom:2px; }
@@ -314,15 +342,15 @@
     border:1px solid var(--line); border-radius:7px; padding:6px 8px; background:var(--card);
   }
   .evidence-item:hover { border-color:var(--line-strong); }
-  .evidence-item[data-cite-verified="false"] { cursor:default; }
-  .evidence-item:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .evidence-item[data-cite-verified="false"] { cursor:default; border-style:dashed; background:var(--subtle); }
+  .ev-jump { margin-left:4px; color:var(--focus-ring); }
   .ev-seat { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; color:var(--muted); font-size:11px; }
   .ev-quote { border-left:2px solid var(--seat-color, var(--line-strong)); padding-left:7px; line-height:1.5; }
   .ev-status { font-size:10px; white-space:nowrap; }
-  .ev-status.ok { color:var(--ok); }
-  .ev-status.miss { color:var(--warn); }
+  .ev-status.ok { color:var(--ok-fg); }
+  .ev-status.miss { color:var(--warn-fg); }
   .operator-question { margin-top:8px; padding:8px 10px; border:1px dashed color-mix(in srgb, var(--warn) 46%, var(--line)); border-radius:8px; background:color-mix(in srgb, var(--warn) 7%, transparent); font-size:12px; }
-  .operator-question strong { color:var(--warn); }
+  .operator-question strong { color:var(--warn-fg); }
   @media (max-width:620px) {
     .evidence-item { grid-template-columns:1fr auto; }
     .ev-seat { grid-column:1/-1; }
@@ -372,8 +400,12 @@
   textarea { min-height: 76px; resize: vertical; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; }
-  .btn:focus-visible, .search-input:focus-visible, .sess-item:focus-visible, .seg-btn:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 1px;
+  :is(.btn, .search-input, .sess-item, .seg-btn, .pm-cell, .pm-judge, .evidence-item,
+      .id-pill, .icon-btn, summary, input, select, textarea):focus-visible {
+    outline: 2px solid var(--focus-ring); outline-offset: 2px;
+  }
+  .seat-card:focus, .verdict-card:focus, .round-body:focus {
+    outline: 2px solid var(--focus-ring); outline-offset: 2px;
   }
   .rail-filters { display: flex; gap: 4px; margin-top: 8px; }
   .seg-btn {
@@ -647,14 +679,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       recommendations: "推荐行动项",
       claimLedger: "裁决证据台账",
       claimSummary: (total, verified) => `${total} 条主张 · ${verified} 条引用可逐字核对`,
-      claimDecision: { approve: "采纳", revise: "改写", hold: "待人工裁决" },
+      claimDecision: { approve: "采纳", revise: "改写", hold: "待定" },
       claimProposed: "建议措辞",
-      claimVerified: "原文已核对",
-      claimUnverified: "未核对",
+      claimVerified: "原文逐字命中",
+      claimUnverified: "原文未逐字命中",
       claimEvidenceCount: (n) => `${n} 条证据`,
-      claimQuestion: "待人工裁决",
+      claimQuestion: "需人工确认",
       claimNoQuestion: "裁判未给出具体问题",
       claimJump: "跳到该席位原发言",
+      jumpTo: (label) => `已跳到：${label}`,
       borda: "匿名同行评分",
       roster: "参会席位",
       timeline: "逐轮交锋记录",
@@ -844,14 +877,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       recommendations: "Actionable Recommendations",
       claimLedger: "Decision Evidence Ledger",
       claimSummary: (total, verified) => `${total} claims · ${verified} quotes verified verbatim`,
-      claimDecision: { approve: "Adopt", revise: "Revise", hold: "Needs decision" },
+      claimDecision: { approve: "Adopt", revise: "Revise", hold: "Hold" },
       claimProposed: "Proposed wording",
-      claimVerified: "Quote verified",
-      claimUnverified: "Unverified",
+      claimVerified: "Verbatim match",
+      claimUnverified: "Not found verbatim",
       claimEvidenceCount: (n) => `${n} evidence item${n === 1 ? "" : "s"}`,
-      claimQuestion: "Needs a human decision",
+      claimQuestion: "Operator question",
       claimNoQuestion: "The judge did not state a concrete question",
       claimJump: "Jump to this seat's statement",
+      jumpTo: (label) => `Jumped to: ${label}`,
       borda: "Anonymous Peer Ranking (Borda)",
       roster: "Council Roster",
       timeline: "Round-by-Round Timeline",
@@ -2121,13 +2155,23 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     });
     const cards = claims.map((c, ci) => {
       const dec = counts[c.decision] === undefined ? "hold" : c.decision;
-      const evidence = (c.evidence || []).map((e, ei) => `
-        <button type="button" class="evidence-item" style="--seat-color:${seatColor(e.seat_label)}"
-          data-cite-claim="${ci}" data-cite-evidence="${ei}" data-cite-verified="${e.verified ? "true" : "false"}" title="${esc(e.verified ? t.claimJump : t.claimUnverified)}">
-          <span class="ev-seat">${seatAvatar(e.seat_label)}${esc(seatName(e.seat_label))}</span>
-          <span class="ev-quote">${esc(e.quote)}</span>
-          <span class="ev-status ${e.verified ? "ok" : "miss"}">${e.verified ? "✓ " + esc(t.claimVerified) : "? " + esc(t.claimUnverified)}</span>
-        </button>`).join("");
+      const evidence = (c.evidence || []).map((e, ei) => {
+        const seat = seatName(e.seat_label);
+        if (!e.verified) return `
+          <div class="evidence-item" style="--seat-color:${seatColor(e.seat_label)}" data-cite-verified="false">
+            <span class="ev-seat">${seatAvatar(e.seat_label)}${esc(seat)}</span>
+            <span class="ev-quote">${esc(e.quote)}</span>
+            <span class="ev-status miss"><span aria-hidden="true">? </span>${esc(t.claimUnverified)}</span>
+          </div>`;
+        return `
+          <button type="button" class="evidence-item" style="--seat-color:${seatColor(e.seat_label)}"
+            data-cite-claim="${ci}" data-cite-evidence="${ei}" title="${esc(t.claimJump)}"
+            aria-label="${esc(seat + " · " + t.claimJump)}">
+            <span class="ev-seat">${seatAvatar(e.seat_label)}${esc(seat)}</span>
+            <span class="ev-quote">${esc(e.quote)}</span>
+            <span class="ev-status ok"><span aria-hidden="true">✓ </span>${esc(t.claimVerified)}<span class="ev-jump" aria-hidden="true">↗</span></span>
+          </button>`;
+      }).join("");
       const operator = dec === "hold" ? `
         <div class="operator-question"><strong>${esc(t.claimQuestion)}</strong>${c.operator_question ? ": " + esc(c.operator_question) : " — " + esc(t.claimNoQuestion)}</div>` : "";
       return `<div class="claim-card ${dec}">
@@ -2155,6 +2199,24 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     </div>`;
   }
 
+  function announce(text) {
+    const el = document.getElementById("srAnnouncer");
+    if (el) el.textContent = text;
+  }
+
+  function focusJumpTarget(target, message) {
+    if (!target) return;
+    target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+    if (message) announce(message);
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    target.classList.remove("jump-highlight");
+    void target.offsetWidth;
+    target.classList.add("jump-highlight");
+    setTimeout(() => target.classList.remove("jump-highlight"), 1700);
+  }
+
   function jumpToCitation(claimIdx, evidenceIdx) {
     const claim = activeSession && activeSession.verdict && activeSession.verdict.claims
       ? activeSession.verdict.claims[claimIdx] : null;
@@ -2172,11 +2234,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (!target) return;
     const round = target.closest("details.round");
     if (round) round.open = true;
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
-    target.classList.remove("jump-highlight");
-    void target.offsetWidth;
-    target.classList.add("jump-highlight");
-    setTimeout(() => target.classList.remove("jump-highlight"), 1700);
+    const t = T();
+    focusJumpTarget(target, t.jumpTo(seatName(ev.seat_label)));
   }
 
   function renderProcessMap(s, t, isJudging) {
@@ -2190,7 +2249,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       }));
       seats = labels.map(label => ({ label }));
     }
-    const cols = `var(--pm-label, 88px) repeat(${Math.max(1, seats.length)}, minmax(92px, 1fr))`;
+    const cols = `var(--pm-label, 88px) repeat(${Math.max(1, seats.length)}, minmax(64px, 1fr))`;
     let absent = 0;
     let retried = 0;
     const rows = rounds.map(r => {
@@ -2210,16 +2269,16 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           : t.processDone;
         if (st.absent) absent++;
         if (st.retried) retried++;
-        const meta = st.absent ? "" : (st.status ? (t.voteShort[st.status] || st.status) : "");
+        const meta = st.absent ? t.processAbsent : (st.status ? (t.voteShort[st.status] || st.status) : "");
         const dur = st.duration_ms ? `${Math.max(1, Math.round(st.duration_ms / 1000))}s` : "";
         const detail = [meta, dur].filter(Boolean).join(" · ");
-        const retry = st.retried ? `<span class="pm-retry" title="${esc(t.processRetried)}">↻</span>` : "";
+        const retry = st.retried ? `<span class="pm-retry" aria-hidden="true" title="${esc(t.processRetried)}">↻</span>` : "";
         const cls = st.absent ? "absent" : ((!st.core_position && !st.critique && !st.revision) ? "pending" : "done");
-        const glyph = cls === "absent" ? "✕" : (cls === "pending" ? '<span class="pm-dot"></span>' : "✓");
-        const title = `${t.roundTitle(r.number, ph)} · ${seatName(seat.label)} · ${state}${st.retried ? " · " + t.processRetried : ""}${st.model_id ? " · " + st.model_id : ""}`;
+        const glyph = cls === "absent" ? "✕" : (cls === "pending" ? '<span class="pm-dot" aria-hidden="true"></span>' : "✓");
+        const title = `${t.roundTitle(r.number, ph)} · ${seatName(seat.label)} · ${state}${st.retried ? " · " + t.processRetried : ""}${st.absent && dur ? " · " + dur : ""}`;
         return `<button type="button" class="pm-cell ${cls}" style="--seat-color:${seatColor(seat.label)}"
-          data-jump-stmt="${r.number}:${si}" title="${esc(title)}">
-          <span class="pm-glyph">${glyph}</span>
+          data-jump-stmt="${r.number}:${si}" title="${esc(title)}" aria-label="${esc(title)}">
+          <span class="pm-glyph" aria-hidden="true">${glyph}</span>
           <span class="pm-meta">${esc(detail || state)}</span>${retry}
         </button>`;
       }).join("");
@@ -2247,8 +2306,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       judgeGlyph = "✕";
       judgeText = t.processJudgeAborted;
     }
-    const judgeBtn = `<button type="button" class="pm-judge ${judgeClass}" ${s.verdict ? 'data-jump="verdict"' : "disabled"}>
-      <span class="pm-glyph">${judgeGlyph}</span>
+    const judgeLabel = `${t.processJudge} · ${judgeText}${judgeDetail ? " · " + judgeDetail : ""}`;
+    const judgeBtn = `<button type="button" class="pm-judge ${judgeClass}" ${s.verdict ? 'data-jump="verdict"' : "disabled"} aria-label="${esc(judgeLabel)}">
+      <span class="pm-glyph" aria-hidden="true">${judgeGlyph}</span>
       <span class="pm-judge-title">${esc(t.processJudge)} · ${esc(judgeText)}</span>
       ${judgeDetail ? `<span class="pm-meta">${esc(judgeDetail)}</span>` : ""}
     </button>`;
@@ -2550,11 +2610,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         if (!target) return;
         const round = target.closest("details.round");
         if (round) round.open = true;
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-        target.classList.remove("jump-highlight");
-        void target.offsetWidth;
-        target.classList.add("jump-highlight");
-        setTimeout(() => target.classList.remove("jump-highlight"), 1700);
+        focusJumpTarget(target, T().jumpTo(btn.getAttribute("aria-label") || ""));
       };
     });
     stageEl.querySelectorAll("[data-cite-claim]").forEach(btn => {
@@ -2564,11 +2620,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       btn.onclick = () => {
         const target = document.getElementById("verdictCard");
         if (!target) return;
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-        target.classList.remove("jump-highlight");
-        void target.offsetWidth;
-        target.classList.add("jump-highlight");
-        setTimeout(() => target.classList.remove("jump-highlight"), 1700);
+        focusJumpTarget(target, T().jumpTo(T().verdict));
       };
     });
 
@@ -3029,5 +3081,6 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   })();
 })();
 </script>
+<div id="srAnnouncer" class="sr-only" aria-live="polite"></div>
 </body>
 </html>
