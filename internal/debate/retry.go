@@ -96,6 +96,7 @@ func (e *Engine) RetrySeat(ctx context.Context, session *Session, seatLabel stri
 	session.TotalPromptTokens += st.PromptTokens
 	session.TotalCompletionTokens += st.CompletionTokens
 	session.EstimatedCostUSD += st.EstimatedCostUSD
+	st.Retried = true
 	rec.Statements[stmtIdx] = st
 
 	rec.ActiveCount, rec.ConvergedCount, rec.DeadlockCount = 0, 0, 0

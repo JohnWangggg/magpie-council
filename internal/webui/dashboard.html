@@ -234,6 +234,60 @@
   }
   .seat-card:hover { border-color: var(--line-strong); }
   .seat-card.thinking { border-top-style: dashed; }
+  .seat-card.jump-highlight, .verdict-card.jump-highlight { animation: jump-pulse 1.6s ease; border-color: var(--accent); }
+  .seat-card, .verdict-card { scroll-margin-top: 12px; }
+  @keyframes jump-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 42%, transparent); }
+    45% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+    100% { box-shadow: 0 0 0 0 transparent; }
+  }
+  .process-map { padding-bottom: 14px; }
+  .process-map-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .process-map-head h3 { margin: 0; }
+  .pm-scroll { overflow-x: auto; padding-bottom: 3px; }
+  .pm-grid { display: grid; gap: 6px; min-width: 520px; align-items: stretch; }
+  .pm-corner, .pm-seat, .pm-round-label {
+    font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px;
+    padding: 4px 2px; min-width: 0;
+  }
+  .pm-corner { position: sticky; left: 0; background: var(--card); z-index: 2; }
+  .pm-seat { border-bottom: 1px solid var(--line); padding-bottom: 7px; }
+  .pm-seat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); }
+  .pm-round-label { position: sticky; left: 0; background: var(--card); z-index: 1; flex-direction: column; align-items: flex-start; gap: 1px; font-variant-numeric: tabular-nums; }
+  .pm-round-label strong { font-size: 11.5px; color: var(--fg); }
+  .pm-cell {
+    position: relative; min-height: 52px; border: 1px solid var(--line); border-left: 2px solid color-mix(in srgb, var(--seat-color, var(--accent)) 52%, var(--line));
+    border-radius: 8px; background: var(--subtle); padding: 7px 9px; text-align: left;
+    display: flex; flex-direction: column; justify-content: center; gap: 2px;
+    font: inherit; color: var(--fg); cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .pm-cell:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--seat-color, var(--accent)) 6%, var(--subtle)); }
+  .pm-cell.done { background: color-mix(in srgb, var(--ok) 5%, var(--subtle)); }
+  .pm-cell.absent { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--subtle)); }
+  .pm-cell.pending { border-style: dashed; color: var(--muted); cursor: default; }
+  .pm-glyph { font-size: 13px; line-height: 1; font-weight: 700; }
+  .pm-cell.done .pm-glyph { color: var(--ok); }
+  .pm-cell.absent .pm-glyph { color: var(--danger); }
+  .pm-meta { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .pm-retry {
+    position: absolute; top: 4px; right: 5px; font-size: 10px; line-height: 1;
+    color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 999px; padding: 1px 3px;
+  }
+  .pm-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+  .pm-judge {
+    grid-column: 2 / -1; display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 9px;
+    background: color-mix(in srgb, var(--accent) 5%, var(--subtle)); padding: 9px 11px;
+    font: inherit; font-size: 12px; color: var(--fg); text-align: left; cursor: pointer;
+  }
+  .pm-judge:disabled { cursor: default; opacity: .78; }
+  .pm-judge.done { border-color: color-mix(in srgb, var(--ok) 30%, var(--line)); background: color-mix(in srgb, var(--ok) 5%, var(--subtle)); }
+  .pm-judge.absent { border-color: color-mix(in srgb, var(--danger) 32%, var(--line)); background: color-mix(in srgb, var(--danger) 6%, var(--subtle)); }
+  .pm-judge .pm-judge-title { font-weight: 600; }
+  .pm-judge .pm-meta { font-size: 11px; }
+  .pm-summary { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  @media (max-width: 620px) { .pm-grid { min-width: 560px; --pm-label: 64px; } }
   .skel-line {
     height: 10px; border-radius: 6px; margin: 8px 0;
     background: linear-gradient(90deg, var(--line) 25%, var(--line-strong) 50%, var(--line) 75%);
@@ -555,6 +609,21 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       borda: "匿名同行评分",
       roster: "参会席位",
       timeline: "逐轮交锋记录",
+      processMap: "会议结构",
+      processMapHint: "席位 × 轮次；点击格子跳到对应发言",
+      processSeatColumn: "席位",
+      processSummary: (seats, rounds, absent, retried) => `${seats} 席 × ${rounds} 轮${absent ? ` · 缺席 ${absent} 人次` : ""}${retried ? ` · 重试 ${retried} 次` : ""}`,
+      processRound: (n) => `R${n}`,
+      processJudge: "裁判",
+      processDone: "已完成",
+      processAbsent: "缺席",
+      processPending: "进行中",
+      processRetried: "已重试",
+      processJudgeDone: "已裁决",
+      processJudgeRunning: "裁决中",
+      processJudgePending: "未裁决",
+      processJudgeAborted: "无裁决",
+      voteShort: { CONVERGE: "共识", DEADLOCK: "僵局", REVISE: "继续", ABSENT: "缺席" },
       pts: (n) => `${n} 分`,
       followUpBtn: "追问续辩",
       copyVerdict: "复制裁决",
@@ -727,6 +796,21 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       borda: "Anonymous Peer Ranking (Borda)",
       roster: "Council Roster",
       timeline: "Round-by-Round Timeline",
+      processMap: "Council Structure",
+      processMapHint: "Seats × rounds. Click a cell to jump to its statement.",
+      processSeatColumn: "Seat",
+      processSummary: (seats, rounds, absent, retried) => `${seats} seats × ${rounds} rounds${absent ? ` · ${absent} absent` : ""}${retried ? ` · ${retried} retried` : ""}`,
+      processRound: (n) => `R${n}`,
+      processJudge: "Judge",
+      processDone: "Completed",
+      processAbsent: "Absent",
+      processPending: "Running",
+      processRetried: "Retried",
+      processJudgeDone: "Verdict issued",
+      processJudgeRunning: "Judging",
+      processJudgePending: "Not judged",
+      processJudgeAborted: "No verdict",
+      voteShort: { CONVERGE: "Conv", DEADLOCK: "Dead", REVISE: "Rev", ABSENT: "Abs" },
       pts: (n) => `${n} pts`,
       followUpBtn: "Follow Up",
       copyVerdict: "Copy Verdict",
@@ -1535,7 +1619,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const rounds = (s.rounds || []).map(r => {
       const done = (r.statements || []).filter(st => st.absent || st.core_position || st.critique || st.revision).length;
       const bordaLen = r.borda_scores ? Object.keys(r.borda_scores).length : 0;
-      return `${r.number}:${done}/${(r.statements || []).length}:${r.active_count || 0}:${bordaLen}`;
+      const retried = (r.statements || []).filter(st => st.retried).length;
+      return `${r.number}:${done}/${(r.statements || []).length}:${r.active_count || 0}:${bordaLen}:${retried}`;
     }).join(",");
     return [
       s.id, s.status, s.orphaned ? "1" : "0", s.runner_active ? "1" : "0",
@@ -1952,6 +2037,100 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     });
   }
 
+  function renderProcessMap(s, t, isJudging) {
+    const rounds = s.rounds || [];
+    if (!rounds.length) return "";
+    let seats = (s.seats || []).filter(st => st && st.label);
+    if (!seats.length) {
+      const labels = [];
+      rounds.forEach(r => (r.statements || []).forEach(st => {
+        if (st.seat_label && !labels.some(x => x.toLowerCase() === st.seat_label.toLowerCase())) labels.push(st.seat_label);
+      }));
+      seats = labels.map(label => ({ label }));
+    }
+    const cols = `var(--pm-label, 88px) repeat(${Math.max(1, seats.length)}, minmax(92px, 1fr))`;
+    let absent = 0;
+    let retried = 0;
+    const rows = rounds.map(r => {
+      const ph = t.phase[r.phase] || r.phase;
+      const cells = seats.map(seat => {
+        const stmts = r.statements || [];
+        let si = stmts.findIndex(st => String(st.seat_label || "").toLowerCase() === String(seat.label).toLowerCase());
+        if (si < 0) {
+          return `<div class="pm-cell pending" style="--seat-color:${seatColor(seat.label)}" aria-hidden="true"></div>`;
+        }
+        const st = stmts[si];
+        if (!st) {
+          return `<div class="pm-cell pending" style="--seat-color:${seatColor(seat.label)}" aria-hidden="true"></div>`;
+        }
+        const state = st.absent ? t.processAbsent
+          : (!st.core_position && !st.critique && !st.revision) ? t.processPending
+          : t.processDone;
+        if (st.absent) absent++;
+        if (st.retried) retried++;
+        const meta = st.absent ? "" : (st.status ? (t.voteShort[st.status] || st.status) : "");
+        const dur = st.duration_ms ? `${Math.max(1, Math.round(st.duration_ms / 1000))}s` : "";
+        const detail = [meta, dur].filter(Boolean).join(" · ");
+        const retry = st.retried ? `<span class="pm-retry" title="${esc(t.processRetried)}">↻</span>` : "";
+        const cls = st.absent ? "absent" : ((!st.core_position && !st.critique && !st.revision) ? "pending" : "done");
+        const glyph = cls === "absent" ? "✕" : (cls === "pending" ? '<span class="pm-dot"></span>' : "✓");
+        const title = `${t.roundTitle(r.number, ph)} · ${seatName(seat.label)} · ${state}${st.retried ? " · " + t.processRetried : ""}${st.model_id ? " · " + st.model_id : ""}`;
+        return `<button type="button" class="pm-cell ${cls}" style="--seat-color:${seatColor(seat.label)}"
+          data-jump-stmt="${r.number}:${si}" title="${esc(title)}">
+          <span class="pm-glyph">${glyph}</span>
+          <span class="pm-meta">${esc(detail || state)}</span>${retry}
+        </button>`;
+      }).join("");
+      return `<div class="pm-round-label" title="${esc(t.roundTitle(r.number, ph))}"><strong>${esc(t.processRound(r.number))}</strong><span>${esc(ph)}</span></div>${cells}`;
+    }).join("");
+
+    let judgeClass = "";
+    let judgeGlyph = "○";
+    let judgeText = t.processJudgePending;
+    let judgeDetail = "";
+    if (s.verdict) {
+      judgeClass = "done";
+      judgeGlyph = "✓";
+      judgeText = t.processJudgeDone;
+      judgeDetail = [
+        s.verdict.judge_model || "",
+        s.verdict.judge_cost_usd > 0 ? t.judgeCostLabel(s.verdict.judge_cost_usd.toFixed(4)) : "",
+      ].filter(Boolean).join(" · ");
+    } else if (isJudging) {
+      judgeGlyph = '<span class="pm-dot"></span>';
+      judgeText = t.processJudgeRunning;
+      judgeDetail = (s.judge && s.judge.model_id) || "";
+    } else if (s.status === "failed") {
+      judgeClass = "absent";
+      judgeGlyph = "✕";
+      judgeText = t.processJudgeAborted;
+    }
+    const judgeBtn = `<button type="button" class="pm-judge ${judgeClass}" ${s.verdict ? 'data-jump="verdict"' : "disabled"}>
+      <span class="pm-glyph">${judgeGlyph}</span>
+      <span class="pm-judge-title">${esc(t.processJudge)} · ${esc(judgeText)}</span>
+      ${judgeDetail ? `<span class="pm-meta">${esc(judgeDetail)}</span>` : ""}
+    </button>`;
+
+    return `<section class="card process-map">
+      <div class="process-map-head">
+        <div>
+          <h3>${esc(t.processMap)}</h3>
+          <div class="muted" style="margin-top:2px">${esc(t.processMapHint)}</div>
+        </div>
+        <span class="pm-summary">${esc(t.processSummary(seats.length, rounds.length, absent, retried))}</span>
+      </div>
+      <div class="pm-scroll">
+        <div class="pm-grid" style="grid-template-columns:${cols}">
+          <div class="pm-corner">${esc(t.processSeatColumn)}</div>
+          ${seats.map(seat => `<div class="pm-seat" style="--seat-color:${seatColor(seat.label)}">${seatAvatar(seat.label)}<span class="pm-seat-name" title="${esc(seat.model_id || seat.label)}">${esc(seatName(seat.label))}</span></div>`).join("")}
+          ${rows}
+          <div class="pm-round-label"><strong>${esc(t.processJudge)}</strong></div>
+          ${judgeBtn}
+        </div>
+      </div>
+    </section>`;
+  }
+
   function renderStage(force = false) {
     const stageEl = document.getElementById("stage");
     const scrollWrap = stageEl ? stageEl.parentElement : null;
@@ -2112,7 +2291,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       if (v.self_judged) badges += ` <span class="pill warn">${esc(t.selfJudgedBadge)}</span>`;
       if (v.judge_fallback) badges += ` <span class="pill warn">${esc(t.judgeFallbackBadge)}</span>`;
       const judgeCost = v.judge_cost_usd > 0 ? ` · ${esc(t.judgeCostLabel(v.judge_cost_usd.toFixed(4)))}` : "";
-      html += `<section class="card verdict-card">
+      html += `<section class="card verdict-card" id="verdictCard">
         <h3>${esc(t.verdict)}${badges} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop}${judgeCost})</span></h3>
         <p class="summary-text">${esc(v.summary)}</p>`;
       if (v.consensus && v.consensus.length) {
@@ -2134,6 +2313,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           </div>`).join("");
       }
     }
+
+    html += renderProcessMap(s, t, isJudging);
 
     // Show final Borda scores, or live interim Borda scores from the latest completed cross-exam round!
     let borda = (s.verdict && s.verdict.borda_scores) || null;
@@ -2168,12 +2349,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         const stateKey = `${s.id}:${r.number}`;
         const defaultOpen = isLiveRunning ? (idx === s.rounds.length - 1) : (s.rounds.length <= 3 || idx === s.rounds.length - 1);
         const isOpen = (stateKey in roundOpenState) ? roundOpenState[stateKey] : defaultOpen;
-        const cards = (r.statements || []).map(st => {
+        const cards = (r.statements || []).map((st, si) => {
           const pending = !st.absent && !st.core_position && !st.critique && !st.revision;
           const served = st.served_model && st.served_model.toLowerCase() !== (st.model_id || "").toLowerCase()
             ? ` → <code>${esc(st.served_model)}</code>` : "";
           const fail = st.failover_tries ? ` · ${esc(t.failover(st.failover_tries))}` : "";
           const voteBadge = st.status ? ` <span class="pill ${statusTone(st.status)}">${esc(t.vote[st.status] || st.status)}</span>` : "";
+          const retriedBadge = st.retried ? ` <span class="pill">${esc(t.processRetried)}</span>` : "";
           const conf = st.confidence ? ` · ${esc(t.confidence(st.confidence))}` : "";
           let body = "";
           if (pending) {
@@ -2196,9 +2378,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
               body += `<div class="muted">${esc(t.ranking)}${esc(t.colon)}${st.peer_ranking.map(x => esc(seatName(x))).join(" > ")}</div>`;
             }
           }
-          return `<div class="seat-card ${pending ? "thinking" : ""}" style="--seat-color:${seatColor(st.seat_label)}">
+          return `<div class="seat-card ${pending ? "thinking" : ""}" id="stmt-${r.number}-${si}" data-stmt-key="${r.number}:${si}" style="--seat-color:${seatColor(st.seat_label)}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
-              <span style="display:inline-flex;align-items:center;gap:7px">${seatAvatar(st.seat_label)}<strong>${esc(seatName(st.seat_label))} · ${esc(personaName(st.persona, st.persona_title))}</strong></span>${voteBadge}
+              <span style="display:inline-flex;align-items:center;gap:7px">${seatAvatar(st.seat_label)}<strong>${esc(seatName(st.seat_label))} · ${esc(personaName(st.persona, st.persona_title))}</strong></span>${voteBadge}${retriedBadge}
             </div>
             <div class="muted" style="margin-bottom:8px"><code>${esc(st.model_id)}</code>${served}${fail}${conf}</div>
             ${body}
@@ -2219,6 +2401,31 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
 
     stageEl.innerHTML = html;
     if (scrollWrap && prevScrollTop > 0) scrollWrap.scrollTop = prevScrollTop;
+
+    stageEl.querySelectorAll("[data-jump-stmt]").forEach(btn => {
+      btn.onclick = () => {
+        const target = document.getElementById("stmt-" + btn.dataset.jumpStmt.replace(":", "-"));
+        if (!target) return;
+        const round = target.closest("details.round");
+        if (round) round.open = true;
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        target.classList.remove("jump-highlight");
+        void target.offsetWidth;
+        target.classList.add("jump-highlight");
+        setTimeout(() => target.classList.remove("jump-highlight"), 1700);
+      };
+    });
+    stageEl.querySelectorAll('[data-jump="verdict"]').forEach(btn => {
+      btn.onclick = () => {
+        const target = document.getElementById("verdictCard");
+        if (!target) return;
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        target.classList.remove("jump-highlight");
+        void target.offsetWidth;
+        target.classList.add("jump-highlight");
+        setTimeout(() => target.classList.remove("jump-highlight"), 1700);
+      };
+    });
 
     stageEl.querySelectorAll("details.round").forEach(det => {
       det.addEventListener("toggle", () => {

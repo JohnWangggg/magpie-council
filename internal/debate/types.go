@@ -52,6 +52,7 @@ type Statement struct {
 	CompletionTokens   int     `json:"completion_tokens,omitempty"`
 	CachedPromptTokens int     `json:"cached_prompt_tokens,omitempty"`
 	EstimatedCostUSD   float64 `json:"estimated_cost_usd,omitempty"`
+	Retried            bool    `json:"retried,omitempty"`
 
 	// Round 1 (blind opening) fields.
 	CorePosition string   `json:"core_position,omitempty"`

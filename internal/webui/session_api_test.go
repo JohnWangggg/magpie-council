@@ -83,6 +83,15 @@ func TestSessionRenameDeleteAndRetry(t *testing.T) {
 	if retried.TotalPromptTokens < 0 || retried.EstimatedCostUSD < 0 {
 		t.Fatalf("retry totals not recomputed: %+v", retried)
 	}
+	retriedMarked := false
+	for _, st := range retried.Rounds[0].Statements {
+		if strings.EqualFold(st.SeatLabel, seat) && st.Retried {
+			retriedMarked = true
+		}
+	}
+	if !retriedMarked {
+		t.Fatalf("retried seat %q not marked as retried: %+v", seat, retried.Rounds[0].Statements)
+	}
 
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/"+id+"/retry", bytes.NewBufferString(`{"seat_label":"Participant Z"}`), srv.APIToken()))
