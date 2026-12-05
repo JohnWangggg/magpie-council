@@ -63,8 +63,11 @@ func TestCallSeatBestOfNDraftsAndSelection(t *testing.T) {
 	session := &Session{ID: "draft-session", Topic: "draft topic", Mode: selector.ModeFast, DraftsPerSeat: 2, Seats: []selector.SeatConfig{seat}}
 	engine := NewEngine(gw, nil, WithCallTimeouts(5*time.Second, 5*time.Second))
 
-	st := engine.callSeat(context.Background(), session, seat, 0, 1, PhaseBlindOpening,
+	st, seatErr := engine.callSeat(context.Background(), session, seat, 0, 1, PhaseBlindOpening,
 		[]magpie.ChatMessage{{Role: "system", Content: "Round 1"}, {Role: "user", Content: "topic"}})
+	if seatErr != nil {
+		t.Fatalf("callSeat error: %v", seatErr)
+	}
 
 	if openingCalls.Load() != 2 {
 		t.Fatalf("opening calls = %d, want 2", openingCalls.Load())
@@ -101,8 +104,11 @@ func TestCallSeatSingleDraftKeepsLedgerClean(t *testing.T) {
 	session := &Session{ID: "single", Topic: "t", Mode: selector.ModeFast, Seats: []selector.SeatConfig{seat}}
 	engine := NewEngine(gw, nil, WithCallTimeouts(5*time.Second, 5*time.Second))
 
-	st := engine.callSeat(context.Background(), session, seat, 0, 1, PhaseBlindOpening,
+	st, seatErr := engine.callSeat(context.Background(), session, seat, 0, 1, PhaseBlindOpening,
 		[]magpie.ChatMessage{{Role: "system", Content: "Round 1"}, {Role: "user", Content: "t"}})
+	if seatErr != nil {
+		t.Fatalf("callSeat error: %v", seatErr)
+	}
 	if st.DraftCount != 0 || st.SelectedDraft != 0 || len(st.Drafts) != 0 {
 		t.Fatalf("single draft should not persist draft metadata: %+v", st)
 	}

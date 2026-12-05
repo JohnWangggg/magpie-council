@@ -15,6 +15,9 @@ func (e *Engine) RetrySeat(ctx context.Context, session *Session, seatLabel stri
 	if session == nil {
 		return nil, fmt.Errorf("session is required")
 	}
+	if err := session.initBudget(); err != nil {
+		return nil, err
+	}
 	if session.Status != SessionCompleted {
 		return nil, fmt.Errorf("only completed sessions can retry a seat (status: %s)", session.Status)
 	}
@@ -76,7 +79,10 @@ func (e *Engine) RetrySeat(ctx context.Context, session *Session, seatLabel stri
 	}
 
 	old := rec.Statements[stmtIdx]
-	st := e.callSeat(ctx, session, seat, seatIdx, roundNum, rec.Phase, msgs)
+	st, seatErr := e.callSeat(ctx, session, seat, seatIdx, roundNum, rec.Phase, msgs)
+	if seatErr != nil {
+		return session, seatErr
+	}
 	if err := ctx.Err(); err != nil {
 		return session, fmt.Errorf("seat retry cancelled: %w", err)
 	}
@@ -122,11 +128,17 @@ func (e *Engine) RetrySeat(ctx context.Context, session *Session, seatLabel stri
 		if session.EstimatedCostUSD < 0 {
 			session.EstimatedCostUSD = 0
 		}
+		if err := session.initBudget(); err != nil {
+			return session, err
+		}
 		borda := rec.BordaScores
 		if borda == nil {
 			borda = session.Verdict.BordaScores
 		}
-		verdict, usage, cost := e.synthesizeVerdict(ctx, session, stopReason, borda)
+		verdict, usage, cost, judgeErr := e.synthesizeVerdict(ctx, session, stopReason, borda)
+		if judgeErr != nil {
+			return session, judgeErr
+		}
 		if err := ctx.Err(); err != nil {
 			return session, fmt.Errorf("judge retry cancelled: %w", err)
 		}

@@ -205,6 +205,8 @@ type Session struct {
 	TotalCompletionTokens int                   `json:"total_completion_tokens,omitempty"`
 	EstimatedCostUSD      float64               `json:"estimated_cost_usd,omitempty"`
 	JudgeCostUSD          float64               `json:"judge_cost_usd,omitempty"`
+	MaxCostUSD            float64               `json:"max_cost_usd,omitempty"`
+	BudgetExceeded        bool                  `json:"budget_exceeded,omitempty"`
 	TotalDurationMs       int64                 `json:"total_duration_ms,omitempty"`
 	Error                 string                `json:"error,omitempty"`
 	TranscriptPath        string                `json:"transcript_path,omitempty"`
@@ -212,6 +214,9 @@ type Session struct {
 	CreatedAt             time.Time             `json:"created_at"`
 	UpdatedAt             time.Time             `json:"updated_at"`
 	CompletedAt           *time.Time            `json:"completed_at,omitempty"`
+
+	// budget is run-local and never serialized.
+	budget *costBudget `json:"-"`
 }
 
 // ProgressEvent is emitted after each participant, keepalive tick, or phase milestone.
@@ -247,6 +252,7 @@ func (s *Session) Clone() *Session {
 		return nil
 	}
 	cp := *s
+	cp.budget = nil // run-local state; snapshots must not share it
 	if len(s.ContextFiles) > 0 {
 		cp.ContextFiles = append([]string(nil), s.ContextFiles...)
 	}
@@ -498,7 +504,7 @@ func FormatVerdictSummaryLocalized(s *Session, lang string) string {
 			}
 		}
 	}
-	if s.TotalDurationMs > 0 || s.TotalPromptTokens > 0 || s.TotalCompletionTokens > 0 || s.EstimatedCostUSD > 0 {
+	if s.TotalDurationMs > 0 || s.TotalPromptTokens > 0 || s.TotalCompletionTokens > 0 || s.EstimatedCostUSD > 0 || s.MaxCostUSD > 0 {
 		var stats []string
 		if s.TotalDurationMs > 0 {
 			if en {
@@ -514,11 +520,19 @@ func FormatVerdictSummaryLocalized(s *Session, lang string) string {
 				stats = append(stats, fmt.Sprintf("输入 %d / 输出 %d 词元", s.TotalPromptTokens, s.TotalCompletionTokens))
 			}
 		}
-		if s.EstimatedCostUSD > 0 {
+		if s.EstimatedCostUSD > 0 || s.MaxCostUSD > 0 {
 			if en {
-				stats = append(stats, fmt.Sprintf("est. $%.4f", s.EstimatedCostUSD))
+				if s.MaxCostUSD > 0 {
+					stats = append(stats, fmt.Sprintf("est. $%.4f / $%.4f budget", s.EstimatedCostUSD, s.MaxCostUSD))
+				} else {
+					stats = append(stats, fmt.Sprintf("est. $%.4f", s.EstimatedCostUSD))
+				}
 			} else {
-				stats = append(stats, fmt.Sprintf("估算费用约 $%.4f", s.EstimatedCostUSD))
+				if s.MaxCostUSD > 0 {
+					stats = append(stats, fmt.Sprintf("估算费用约 $%.4f / 预算 $%.4f", s.EstimatedCostUSD, s.MaxCostUSD))
+				} else {
+					stats = append(stats, fmt.Sprintf("估算费用约 $%.4f", s.EstimatedCostUSD))
+				}
 			}
 		}
 		if en {

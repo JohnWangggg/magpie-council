@@ -22,6 +22,7 @@ type adrLabels struct {
 	Judge        string
 	Rounds       string
 	Cost         string
+	Budget       string
 	Context      string
 	Decision     string
 	Consequences string
@@ -43,7 +44,7 @@ func adrLabelsFor(lang string) adrLabels {
 		return adrLabels{
 			Title: "ADR", Status: "状态", Proposed: "提议中", Accepted: "已签核",
 			Partially: "部分签核", Session: "会话", Date: "日期", Judge: "裁判",
-			Rounds: "轮次", Cost: "估算费用", Context: "背景", Decision: "决策",
+			Rounds: "轮次", Cost: "估算费用", Budget: "费用预算", Context: "背景", Decision: "决策",
 			Consequences: "影响", Consensus: "核心共识", Disagreement: "未解决分歧",
 			Pro: "正方", Con: "反方", Ledger: "主张与证据", Provenance: "溯源",
 			Transcript: "完整纪要", Report: "离线战报", OperatorNote: "人工备注",
@@ -53,7 +54,7 @@ func adrLabelsFor(lang string) adrLabels {
 	return adrLabels{
 		Title: "ADR", Status: "Status", Proposed: "Proposed", Accepted: "Accepted",
 		Partially: "Partially accepted", Session: "Session", Date: "Date", Judge: "Judge",
-		Rounds: "Rounds", Cost: "Estimated cost", Context: "Context", Decision: "Decision",
+		Rounds: "Rounds", Cost: "Estimated cost", Budget: "Budget", Context: "Context", Decision: "Decision",
 		Consequences: "Consequences", Consensus: "Core consensus", Disagreement: "Unresolved disagreements",
 		Pro: "Pro", Con: "Con", Ledger: "Claims and evidence", Provenance: "Provenance",
 		Transcript: "Transcript", Report: "Visual report", OperatorNote: "Operator note",
@@ -103,8 +104,12 @@ func renderADR(sess *debate.Session, lang string) string {
 		fmt.Fprintf(&b, "- **%s**: `%s`\n", l.Judge, sess.Verdict.JudgeModel)
 	}
 	fmt.Fprintf(&b, "- **%s**: %d/%d\n", l.Rounds, len(sess.Rounds), sess.MaxRounds)
-	if sess.EstimatedCostUSD > 0 {
-		fmt.Fprintf(&b, "- **%s**: ~$%.4f\n", l.Cost, sess.EstimatedCostUSD)
+	if sess.EstimatedCostUSD > 0 || sess.MaxCostUSD > 0 {
+		if sess.MaxCostUSD > 0 {
+			fmt.Fprintf(&b, "- **%s**: ~$%.4f / $%.4f %s\n", l.Cost, sess.EstimatedCostUSD, sess.MaxCostUSD, l.Budget)
+		} else {
+			fmt.Fprintf(&b, "- **%s**: ~$%.4f\n", l.Cost, sess.EstimatedCostUSD)
+		}
 	}
 
 	if topic := strings.TrimSpace(sess.Topic); topic != "" {

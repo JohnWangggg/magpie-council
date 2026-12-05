@@ -374,3 +374,31 @@ func TestSelectByChineseDisplayNameAndAllModels(t *testing.T) {
 		t.Fatalf("SummarizeProviders(自建中转) = %+v", summaries)
 	}
 }
+
+func TestSelectRequirePricingFiltersUnpricedModels(t *testing.T) {
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	priced := &magpie.ModelPricing{Prompt: "0.000001", Completion: "0.000002"}
+	models := []magpie.Model{
+		{ID: "priced/a", OwnedBy: "priced", DisplayName: "Priced A", ContextWindow: 128000, Pricing: priced},
+		{ID: "priced/b", OwnedBy: "priced", DisplayName: "Priced B", ContextWindow: 128000, Pricing: priced},
+		{ID: "free/c", OwnedBy: "free", DisplayName: "Free C", ContextWindow: 128000},
+	}
+	sel, err := Select(models, nil, Options{Provider: "auto", Mode: ModeFast, Seats: 3, RequirePricing: true, Now: now})
+	if err != nil {
+		t.Fatalf("Select error: %v", err)
+	}
+	for _, seat := range sel.Seats {
+		if _, ok := seat.Pricing.BlendedUnitCost(); !ok {
+			t.Fatalf("seat %s has no pricing: %+v", seat.Label, seat)
+		}
+		if seat.ModelID == "free/c" {
+			t.Fatalf("unpriced model selected: %+v", seat)
+		}
+	}
+
+	if _, err := Select([]magpie.Model{{ID: "free/c", OwnedBy: "free", ContextWindow: 128000}}, nil, Options{
+		Provider: "auto", Mode: ModeFast, Seats: 1, RequirePricing: true, Now: now,
+	}); err == nil || !strings.Contains(err.Error(), "pricing") {
+		t.Fatalf("unpriced-only error = %v, want pricing error", err)
+	}
+}

@@ -32,6 +32,7 @@ Every request goes strictly through your local Magpie gateway (`http://127.0.0.1
 - **Anti-sycophancy 3-phase debate engine** — Parallel blind opening prevents anchoring bias; anonymous cross-examination (`Participant A/B/C…`) enforces concrete critiques, calibrated confidence (`1–10`), and Borda peer ranking before Judge synthesis.
 - **Best-of-N opening drafts** — pass `--drafts 2` (or the MCP `drafts` field) to generate N blind openings per seat; the same seat picks its strongest draft with a one-line rationale, and every draft is kept for audit. Calls per seat become N+1, so this is opt-in for decisions worth the cost.
 - **Rubric-scored verdicts** — pass `--criteria "security=40,performance=30,maintainability=30"` (or the MCP `criteria` field); the judge must score every criterion 0–10 with a rationale, and the scores ship with the ledger, transcript, report, and ADR.
+- **Hard cost budget** — pass `--max-cost 0.25` (or MCP `max_cost_usd`) to cap a run in USD. Every paid call reserves a conservative upper bound before it starts; unpriced models are excluded from selection, and if the next call cannot be reserved the run stops and persists the partial session instead of overspending.
 - **Auditable decision ledger** — every claim carries verbatim evidence, verified against the named seat's statement and tagged with the earliest round that supports it. The judge marks adopt / revise / hold, a human can override any claim, and the ledger is rendered into `transcript.md`, `report.html`, and the `claims` CLI.
 - **Unleash each model's full capacity** — Session ingestion scales to the **strongest** participating model's `context_window` (up to 160k runes in `deep` mode); only smaller-window seats get per-call 70%/30% head+tail smart slicing instead of dragging down the entire council.
 - **Deep Magpie-native integration** — Zero-config gateway discovery (`MAGPIE_BASE_URL` → `MAGPIE_ADDR` → `~/.config/magpie/gateway.json`), quota-pacing smart selection (`/v1/magpie/quotas?kept=1`), custom Chinese/English provider display-name matching (e.g. `自建中转`), `all_models` (up to 12 seats), per-seat `X-Magpie-Session` route/failover tracing, and automatic compatibility retries (`400/422` params & `502` reasoning-budget exhaustion).
@@ -183,6 +184,11 @@ magpie-council run --criteria "security=40,performance=30,maintainability=30" "R
 
 # Best-of-N: 3 opening drafts per seat (up to 4x calls per seat)
 magpie-council run --drafts 3 "Choose the storage engine for the next five years"
+
+# Hard budget: reserve a conservative upper bound before each paid call,
+# stop and persist the partial session rather than overspend
+magpie-council run --max-cost 0.25 --criteria "security=40,performance=30" \
+  "Review the auth flow before we ship"
 ```
 
 ## MCP Tools & Presets
@@ -192,7 +198,7 @@ magpie-council run --drafts 3 "Choose the storage engine for the next five years
 | Tool | Purpose | Key Parameters |
 | --- | --- | --- |
 | `council_providers` | List enabled Magpie providers, custom display names, routing groups, models, context windows, and quota health | `provider` (ID, display name, or substring) |
-| `council_debate` | Convene a new debate or continue an existing `session_id` (supports 12s progress heartbeats and `async: true` background execution) | `topic`, `provider`, `all_models`, `seats`, `models`, `mode`, `preset`, `cost_preference`, `context`, `context_files` (supports `:start-end`), `max_context_runes`, `session_id`, `follow_up`, `async` |
+| `council_debate` | Convene a new debate or continue an existing `session_id` (supports 12s progress heartbeats and `async: true` background execution) | `topic`, `provider`, `all_models`, `seats`, `models`, `mode`, `preset`, `cost_preference`, `context`, `context_files` (supports `:start-end`), `max_context_runes`, `criteria`, `drafts`, `max_cost_usd`, `session_id`, `follow_up`, `async` |
 | `council_session` | Poll running progress (including live lock & orphan recovery hints) or fetch the final verdict, `report.html` path, and optional verbatim transcript | `session_id`, `include_transcript`, `round` |
 
 ### Modes & Presets

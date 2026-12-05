@@ -32,6 +32,7 @@
 - **防阿谀三阶段辩论引擎**：第 1 轮全员并行独立盲评（杜绝从众锚定）→ 第 2～N 轮以匿名代号（`席位 A / B / C…`）互相质询、吸收强证据、给出 `1–10` 置信度与同行 Borda 排序 → 达标早停并由裁判综合裁决。
 - **Best-of-N 多稿开场**：传入 `--drafts 2`（或 MCP `drafts` 字段），每席先生成 N 份盲评草稿，再由同席自行选出最强的一份并给出理由；所有草稿都保留供审计。每席调用量变为 N+1，属于为高价值决策显式付费的选项。
 - **按评分标准裁决**：传入 `--criteria "security=40,performance=30,maintainability=30"`（或 MCP `criteria` 字段），裁判必须逐项打 0–10 分并给出依据，分数随台账、纪要、战报与 ADR 一起输出。
+- **硬费用预算**：传入 `--max-cost 0.25`（或 MCP `max_cost_usd`）给整场运行设美元上限。每次付费调用前先按保守上界预留额度；无定价的模型会被排除出选型；下一次调用预留不到额度时立即停止，并落盘已完成的部分，而不是继续超支。
 - **可审计裁决台账**：每条主张都带逐字引用，回查指定席位原话并标注最早支撑轮次；裁判给出采纳 / 改写 / 待定，人工可逐条覆盖，台账同步写入 `transcript.md`、`report.html` 与 `claims` CLI。
 - **释放每个模型的最强实力**：会话级上下文按**参会最大窗口模型**放开（`deep` 模式最高支持 16 万字符），仅对小窗口席位在单席调用时做 70%/30% 首尾智能裁剪，绝不因木桶效应拖累 1M 大上下文模型。
 - **深度原生融入 Magpie**：支持供应商 ID（如 `my-relay`、`workbuddy`、`group`）与**自定义中文显示名**（如 `自建中转`、`商汤小浣熊`）精准匹配；支持 `all_models` 一键拉齐该供应商全部健康模型（最多 12 席）；按席位隔离 `X-Magpie-Session` 并记录 `/v1/magpie/route` 实际路由与故障转移；内置 `400/422` 参数兼容与 `502` 思考预算耗尽自动降档重试。
@@ -178,6 +179,10 @@ magpie-council run --criteria "security=40,performance=30,maintainability=30" "�
 
 # Best-of-N：每席 3 份开场草稿（每席最多 4 倍调用）
 magpie-council run --drafts 3 "为未来五年选一个存储引擎"
+
+# 硬预算：每次付费调用前预留保守上界，预留不到就停止并落盘
+magpie-council run --max-cost 0.25 --criteria "security=40,performance=30" \
+  "上线前审查这套鉴权流程"
 ```
 
 ## MCP 工具与评审场景
@@ -187,7 +192,7 @@ magpie-council run --drafts 3 "为未来五年选一个存储引擎"
 | 工具名 | 作用 | 常用参数 |
 | --- | --- | --- |
 | `council_providers` | 列出当前可用供应商、自定义显示名、路由组、模型与额度健康度 | `provider`（供应商 ID、显示名或子串） |
-| `council_debate` | 发起新会议或基于 `session_id` 追问续辩（支持 12s 进度心跳与 `async: true` 后台执行） | `topic`、`provider`、`all_models`、`seats`、`models`、`mode`、`preset`、`cost_preference`、`context`、`context_files`（支持 `:start-end` 行号区间）、`max_context_runes`、`session_id`、`follow_up`、`async` |
+| `council_debate` | 发起新会议或基于 `session_id` 追问续辩（支持 12s 进度心跳与 `async: true` 后台执行） | `topic`、`provider`、`all_models`、`seats`、`models`、`mode`、`preset`、`cost_preference`、`context`、`context_files`（支持 `:start-end` 行号区间）、`max_context_runes`、`criteria`、`drafts`、`max_cost_usd`、`session_id`、`follow_up`、`async` |
 | `council_session` | 查询运行进度（含活跃锁状态与孤儿恢复指引）或读取终局裁决、`report.html` 路径与完整实录 | `session_id`、`include_transcript`、`round` |
 
 ### 深度模式与评审预设

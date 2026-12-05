@@ -45,6 +45,7 @@ type RunRequest struct {
 	MaxRounds       int
 	Criteria        []Criterion
 	DraftsPerSeat   int
+	MaxCostUSD      float64
 }
 
 // Engine orchestrates the three-phase debate state machine.
@@ -276,6 +277,9 @@ func (e *Engine) NewInitialSession(req RunRequest) (*Session, error) {
 	if req.Selection == nil || len(req.Selection.Seats) == 0 {
 		return nil, errors.New("debate selection with at least one seat is required")
 	}
+	if req.MaxCostUSD < 0 || math.IsNaN(req.MaxCostUSD) || math.IsInf(req.MaxCostUSD, 0) {
+		return nil, errors.New("max cost must be a finite non-negative USD amount (0 = unlimited)")
+	}
 
 	now := e.nowFn().UTC()
 	sid := strings.TrimSpace(req.SessionID)
@@ -351,6 +355,7 @@ func (e *Engine) NewInitialSession(req RunRequest) (*Session, error) {
 		MaxRounds:          maxRounds,
 		Criteria:           append([]Criterion(nil), req.Criteria...),
 		DraftsPerSeat:      NormalizeDrafts(req.DraftsPerSeat),
+		MaxCostUSD:         normalizeMaxCost(req.MaxCostUSD),
 		CurrentRound:       0,
 		ProgressMessage:    fmt.Sprintf("Initialized %d seats (%s mode, up to %d rounds)", len(req.Selection.Seats), mode, maxRounds),
 		Seats:              append([]selector.SeatConfig(nil), req.Selection.Seats...),
@@ -601,13 +606,21 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 	failAndPersist := func(runErr error) (*Session, error) {
 		progressMu.Lock()
 		session.Status = SessionFailed
+		if IsBudgetExceeded(runErr) {
+			session.BudgetExceeded = true
+		}
 		session.Error = truncateRunes(redactSecrets(runErr.Error()), maxStoredErrorRunes)
 		session.ProgressMessage = "Failed: " + session.Error
 		session.TotalDurationMs += e.nowFn().Sub(runStarted).Milliseconds()
+		session.recomputeTotals()
 		session.UpdatedAt = e.nowFn().UTC()
 		progressMu.Unlock()
 		_ = persistSnapshot(true)
 		return session, runErr
+	}
+
+	if err := session.initBudget(); err != nil {
+		return failAndPersist(err)
 	}
 
 	emit := func(stepDelta int64, msg string, keepalive bool) {
@@ -772,7 +785,10 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 					msgs = buildCrossExamMessages(seat, session.Topic, seatCtx, session.Mode, roundNum, session.MaxRounds, prevRound, activeSnapshot, roundFollowUp)
 				}
 
-				st := e.callSeat(ctx, session, seat, idx, roundNum, phase, msgs)
+				st, seatErr := e.callSeat(ctx, session, seat, idx, roundNum, phase, msgs)
+				if seatErr != nil {
+					return seatErr
+				}
 				roundFinished.Add(1)
 
 				statusNote := "finished"
@@ -805,7 +821,10 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 				return nil
 			})
 		}
-		_ = g.Wait()
+		if err := g.Wait(); err != nil {
+			stopHB()
+			return failAndPersist(err)
+		}
 		stopHB()
 
 		if err := ctx.Err(); err != nil {
@@ -901,8 +920,11 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 	stopJudgeHB := startHeartbeat(ctx, func() string {
 		return fmt.Sprintf("Judging: waiting on %s...", session.Judge.ModelID)
 	})
-	verdict, judgeUsage, judgeCost := e.synthesizeVerdict(ctx, session, stopReason, latestBorda)
+	verdict, judgeUsage, judgeCost, judgeErr := e.synthesizeVerdict(ctx, session, stopReason, latestBorda)
 	stopJudgeHB()
+	if judgeErr != nil {
+		return failAndPersist(judgeErr)
+	}
 	if err := ctx.Err(); err != nil && verdict == nil {
 		return failAndPersist(fmt.Errorf("debate cancelled during judging: %w", err))
 	}
@@ -935,7 +957,7 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 	return session, nil
 }
 
-func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.SeatConfig, seatIdx, roundNum int, phase string, msgs []magpie.ChatMessage) Statement {
+func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.SeatConfig, seatIdx, roundNum int, phase string, msgs []magpie.ChatMessage) (Statement, error) {
 	st := Statement{
 		SeatLabel:    seat.Label,
 		Persona:      seat.Persona,
@@ -961,9 +983,21 @@ func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.S
 	contents := make([]string, 0, drafts)
 	servedModel := ""
 
+	budget := session.budgetGuard()
 	for i := 0; i < drafts; i++ {
 		if ctx.Err() != nil {
 			break
+		}
+		reserved := 0.0
+		if budget.Enabled() {
+			estimate, ok := estimateMessagesCost(seat.Pricing, msgs, maxTokens)
+			if !ok {
+				return st, fmt.Errorf("cost budget: no usable USD pricing for seat %s (%s)", seat.Label, seat.ModelID)
+			}
+			if err := budget.Reserve(estimate, fmt.Sprintf("round %d seat %s", roundNum, seat.Label)); err != nil {
+				return st, err
+			}
+			reserved = estimate
 		}
 		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		start := e.nowFn()
@@ -977,6 +1011,14 @@ func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.S
 		}, seatSessID)
 		totalDuration += e.nowFn().Sub(start).Milliseconds()
 		cancel()
+		callCost := 0.0
+		if resp != nil {
+			callCost = estimateSeatCost(seat, resp.Usage)
+		}
+		if reserved > 0 {
+			budget.Settle(reserved, callCost)
+		}
+		totalCost += callCost
 		if err != nil {
 			lastErr = err
 			continue
@@ -991,7 +1033,6 @@ func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.S
 		totalUsage.PromptTokens += resp.Usage.PromptTokens
 		totalUsage.CompletionTokens += resp.Usage.CompletionTokens
 		totalCached += resp.Usage.CacheReadTokens()
-		totalCost += estimateSeatCost(seat, resp.Usage)
 	}
 
 	if len(contents) == 0 {
@@ -1003,13 +1044,17 @@ func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.S
 			st.Error = "no completion content"
 		}
 		st.DurationMs = totalDuration
-		return st
+		st.EstimatedCostUSD = totalCost
+		return st, nil
 	}
 
 	selected := 0
 	reason := ""
 	if len(contents) > 1 {
-		idx, why, usage, cost, cached, dur := e.selectDraft(ctx, session, seat, seatSessID, contents)
+		idx, why, usage, cost, cached, dur, err := e.selectDraft(ctx, session, seat, seatSessID, contents)
+		if err != nil {
+			return st, err
+		}
 		selected = idx
 		reason = why
 		totalUsage.PromptTokens += usage.PromptTokens
@@ -1040,32 +1085,53 @@ func (e *Engine) callSeat(ctx context.Context, session *Session, seat selector.S
 	} else {
 		parseCrossExamStatement(contents[selected], &st)
 	}
-	return st
+	return st, nil
 }
 
 // selectDraft asks the same seat model to pick its strongest opening draft,
 // with a one-line rationale. The selector call reuses the seat's Magpie session
 // for prompt-cache affinity and is counted in the statement's usage/cost.
-func (e *Engine) selectDraft(ctx context.Context, session *Session, seat selector.SeatConfig, seatSessID string, drafts []string) (int, string, magpie.Usage, float64, int, int64) {
+func (e *Engine) selectDraft(ctx context.Context, session *Session, seat selector.SeatConfig, seatSessID string, drafts []string) (int, string, magpie.Usage, float64, int, int64, error) {
 	temp := 0.1
 	callTimeout := e.callTimeoutForMode(session.Mode)
+	msgs := buildDraftSelectionMessages(seat, session.Topic, drafts)
+	maxTokens := clampMaxTokens(768, seat.MaxOutputTokens)
+	budget := session.budgetGuard()
+	reserved := 0.0
+	if budget.Enabled() {
+		estimate, ok := estimateMessagesCost(seat.Pricing, msgs, maxTokens)
+		if !ok {
+			return 0, "", magpie.Usage{}, 0, 0, 0, fmt.Errorf("cost budget: no usable USD pricing for draft selector %s", seat.ModelID)
+		}
+		if err := budget.Reserve(estimate, fmt.Sprintf("draft selection for seat %s", seat.Label)); err != nil {
+			return 0, "", magpie.Usage{}, 0, 0, 0, err
+		}
+		reserved = estimate
+	}
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	start := e.nowFn()
 	resp, err := e.gateway.ChatCompletion(callCtx, magpie.ChatRequest{
 		Model:           seat.ModelID,
-		Messages:        buildDraftSelectionMessages(seat, session.Topic, drafts),
+		Messages:        msgs,
 		Temperature:     &temp,
-		MaxTokens:       clampMaxTokens(768, seat.MaxOutputTokens),
+		MaxTokens:       maxTokens,
 		ReasoningEffort: seat.ReasoningEffort,
 		FastFallback:    session.Mode == selector.ModeFast,
 	}, seatSessID)
 	dur := e.nowFn().Sub(start).Milliseconds()
 	cancel()
+	cost := 0.0
+	if resp != nil {
+		cost = estimateSeatCost(seat, resp.Usage)
+	}
+	if reserved > 0 {
+		budget.Settle(reserved, cost)
+	}
 	if err != nil || resp == nil {
-		return 0, "selector call failed; kept the first draft", magpie.Usage{}, 0, 0, dur
+		return 0, "selector call failed; kept the first draft", magpie.Usage{}, 0, 0, dur, nil
 	}
 	idx, reason := parseDraftSelection(resp.FirstContent(), len(drafts))
-	return idx, reason, resp.Usage, estimateSeatCost(seat, resp.Usage), resp.Usage.CacheReadTokens(), dur
+	return idx, reason, resp.Usage, cost, resp.Usage.CacheReadTokens(), dur, nil
 }
 
 func buildDraftSelectionMessages(seat selector.SeatConfig, topic string, drafts []string) []magpie.ChatMessage {
@@ -1103,11 +1169,12 @@ func estimateSeatCost(seat selector.SeatConfig, usage magpie.Usage) float64 {
 	return 0
 }
 
-func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopReason string, borda map[string]int) (*Verdict, magpie.Usage, float64) {
+func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopReason string, borda map[string]int) (*Verdict, magpie.Usage, float64, error) {
 	candidates := buildJudgeCandidates(session)
 	callTimeout := e.callTimeoutForMode(session.Mode)
 	temp := 0.2
 	judgeSessID := fmt.Sprintf("council-%s-judge", session.ID)
+	budget := session.budgetGuard()
 
 	var totalUsage magpie.Usage
 	var totalCost float64
@@ -1115,7 +1182,7 @@ func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopRe
 
 	for _, cand := range candidates {
 		if ctx.Err() != nil {
-			return nil, totalUsage, totalCost
+			return nil, totalUsage, totalCost, nil
 		}
 		judgeCtx := e.contextForModel(session.Context, cand.ContextWindow, session.Mode)
 		msgs := buildJudgeMessages(session, judgeCtx, stopReason, borda)
@@ -1124,6 +1191,17 @@ func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopRe
 			targetMax = 16384
 		}
 		maxTokens := clampMaxTokens(targetMax, cand.MaxOutputTokens)
+		reserved := 0.0
+		if budget.Enabled() {
+			estimate, ok := estimateMessagesCost(cand.Pricing, msgs, maxTokens)
+			if !ok {
+				return nil, totalUsage, totalCost, fmt.Errorf("cost budget: no usable USD pricing for judge %s", cand.ModelID)
+			}
+			if err := budget.Reserve(estimate, "judge synthesis"); err != nil {
+				return nil, totalUsage, totalCost, err
+			}
+			reserved = estimate
+		}
 		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		req := magpie.ChatRequest{
 			Model:           cand.ModelID,
@@ -1135,22 +1213,29 @@ func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopRe
 		}
 		resp, err := e.gateway.ChatCompletion(callCtx, req, judgeSessID)
 		cancel()
+		callCost := 0.0
+		if resp != nil {
+			if cost, ok := cand.Pricing.EstimatedCostUSDWithCache(resp.Usage.PromptTokens, resp.Usage.CacheReadTokens(), resp.Usage.CompletionTokens); ok {
+				callCost = cost
+			}
+		}
+		if reserved > 0 {
+			budget.Settle(reserved, callCost)
+		}
+		totalCost += callCost
 		if err != nil {
 			continue
 		}
 		totalUsage.PromptTokens += resp.Usage.PromptTokens
 		totalUsage.CompletionTokens += resp.Usage.CompletionTokens
 		totalUsage.TotalTokens += resp.Usage.TotalTokens
-		if cost, ok := cand.Pricing.EstimatedCostUSDWithCache(resp.Usage.PromptTokens, resp.Usage.CacheReadTokens(), resp.Usage.CompletionTokens); ok {
-			totalCost += cost
-		}
 
 		served, _ := e.inspectRoute(ctx, judgeSessID, resp.Model)
 		content := resp.FirstContent()
 		if v, ok := parseJudgeVerdict(content, cand.ModelID, served, stopReason, borda); ok {
 			v.Scores = cleanCriterionScores(v.Scores, session.Criteria)
 			verifyClaimEvidence(session, v.Claims)
-			return v, totalUsage, totalCost
+			return v, totalUsage, totalCost, nil
 		}
 		if rawFallback == nil && strings.TrimSpace(content) != "" {
 			rawFallback = &Verdict{
@@ -1165,11 +1250,11 @@ func (e *Engine) synthesizeVerdict(ctx context.Context, session *Session, stopRe
 	}
 
 	if rawFallback != nil {
-		return rawFallback, totalUsage, totalCost
+		return rawFallback, totalUsage, totalCost, nil
 	}
 	v := buildDeterministicFallbackVerdict(session, stopReason)
 	v.BordaScores = cloneScoreMap(borda)
-	return v, totalUsage, totalCost
+	return v, totalUsage, totalCost, nil
 }
 
 func (e *Engine) inspectRoute(ctx context.Context, seatSessID, respModel string) (string, int) {

@@ -712,7 +712,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       tally: (a, c, d) => `有效 ${a} · 共识 ${c} · 僵局 ${d}`,
       duration: (s) => `耗时 ${s} 秒`,
       tokens: (i, o) => `输入 ${i} / 输出 ${o} 词元`,
-      costLabel: (c) => `估算约 $${c}`,
+      costText: (c, max) => max > 0 ? `估算约 $${c} / 预算 $${max}` : `估算约 $${c}`,
       verdict: "终局裁决",
       judge: "裁判模型",
       routed: "实际路由",
@@ -929,7 +929,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       tally: (a, c, d) => `Active ${a} · Converged ${c} · Deadlock ${d}`,
       duration: (s) => `${s}s`,
       tokens: (i, o) => `${i} in / ${o} out tokens`,
-      costLabel: (c) => `Est. $${c}`,
+      costText: (c, max) => max > 0 ? `Est. $${c} / $${max} budget` : `Est. $${c}`,
       verdict: "Final Verdict",
       judge: "Judge",
       routed: "routed to",
@@ -1336,7 +1336,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         { text: t.roundsShort((s.rounds || []).length, s.max_rounds, (s.verdict && s.verdict.stop_reason) || s.stop_reason || ""), color: P.muted, bg: P.pillBg },
       ];
       if (s.total_duration_ms > 0) pillItems.push({ text: t.duration((s.total_duration_ms / 1000).toFixed(1)), color: P.muted, bg: P.pillBg });
-      if (s.estimated_cost_usd > 0) pillItems.push({ text: t.costLabel(s.estimated_cost_usd.toFixed(4)), color: P.muted, bg: P.pillBg });
+      if (s.estimated_cost_usd > 0 || s.max_cost_usd > 0) pillItems.push({ text: t.costText((s.estimated_cost_usd || 0).toFixed(4), (s.max_cost_usd || 0).toFixed(4)), color: P.muted, bg: P.pillBg });
 
       ctx.font = `500 12px ${FONT_SANS}`;
       let px = PAD;
@@ -2630,7 +2630,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     ];
     if (s.total_duration_ms > 0) pills.push(`<span class="pill">${esc(t.duration((s.total_duration_ms / 1000).toFixed(1)))}</span>`);
     if (s.total_prompt_tokens > 0 || s.total_completion_tokens > 0) pills.push(`<span class="pill">${esc(t.tokens(s.total_prompt_tokens || 0, s.total_completion_tokens || 0))}</span>`);
-    if (s.estimated_cost_usd > 0) pills.push(`<span class="pill">${esc(t.costLabel(s.estimated_cost_usd.toFixed(4)))}</span>`);
+    if (s.estimated_cost_usd > 0 || s.max_cost_usd > 0) pills.push(`<span class="pill">${esc(t.costText((s.estimated_cost_usd || 0).toFixed(4), (s.max_cost_usd || 0).toFixed(4)))}</span>`);
     pills.push(`<button class="pill id-pill" id="copySessionIdBtn" type="button" title="${esc(t.copyIdTitle)}"><code>${esc(s.id)}</code></button>`);
 
     let html = `

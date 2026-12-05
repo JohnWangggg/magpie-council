@@ -132,6 +132,9 @@ type Options struct {
 	Seats          int
 	AllModels      bool
 	JudgeModel     string
+	// RequirePricing excludes models without usable USD pricing. Used by
+	// hard-budget runs, where an unpriced call cannot be bounded.
+	RequirePricing bool
 	Now            time.Time
 }
 
@@ -584,8 +587,16 @@ func Select(models []magpie.Model, quotas []magpie.QuotaEntry, opts Options) (*S
 			}
 			seen[lower] = true
 			if found, ok := byID[lower]; ok {
+				if opts.RequirePricing {
+					if _, priced := found.Pricing.BlendedUnitCost(); !priced {
+						return nil, fmt.Errorf("hard cost budget: model %q has no pricing metadata; choose a priced model or remove the budget", id)
+					}
+				}
 				picked = append(picked, found)
 			} else {
+				if opts.RequirePricing {
+					return nil, fmt.Errorf("hard cost budget: model %q is unknown and has no pricing metadata; choose a priced model or remove the budget", id)
+				}
 				picked = append(picked, magpie.Model{ID: id, DisplayName: id})
 			}
 		}
@@ -621,6 +632,19 @@ func Select(models []magpie.Model, quotas []magpie.QuotaEntry, opts Options) (*S
 			if len(candidates) == 0 {
 				return nil, fmt.Errorf("no enabled chat models found in Magpie matching provider %q; call council_providers to inspect available provider IDs and display names", providerLabel)
 			}
+		}
+
+		if opts.RequirePricing {
+			priced := make([]magpie.Model, 0, len(candidates))
+			for _, m := range candidates {
+				if _, ok := m.Pricing.BlendedUnitCost(); ok {
+					priced = append(priced, m)
+				}
+			}
+			if len(priced) == 0 {
+				return nil, errors.New("hard cost budget: no candidate models have USD pricing metadata; choose explicit priced models or remove the budget")
+			}
+			candidates = priced
 		}
 
 		var healthy []magpie.Model
