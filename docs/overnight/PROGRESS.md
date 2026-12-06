@@ -640,3 +640,25 @@ showing only the surviving session.
   temp archive: baseline → tampered (+1 new) → restored (+1 fixed).
 - Gate: **199 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   dashboard JS `node --check` clean, five workflow YAMLs parse.
+
+## 2026-12-06 17:55 — 0.2.21-dev: team audit policy file
+
+- `audit --policy <path>` reads gates from a reviewed JSON file. Motivation: the
+  same `--require-*` wall was retyped in every CI job, and a typo silently
+  weakened the gate; a file shows up in review.
+- Loader decodes with `DisallowUnknownFields`, so `"require_signature "` (trailing
+  space) or `require_signatur` fails loudly. Version, ranges, empty operator names,
+  and malformed fingerprints are validated before any session is read.
+- Explicit CLI flags override the file, verified end-to-end
+  (`--require-signature=false` wins over `"require_signature": true`).
+- **Critical fix found while wiring it:** `gateMode` was derived from which flags
+  were *typed*, so a policy file that enabled `require_signature` produced a report
+  full of errors but still exited 0. It now derives from the effective settings.
+- `--write-policy` records the gates a run actually applied (defaults omitted), so
+  a red CI run can be reviewed with the exact policy attached.
+- Deliberately did **not** let the file set `--limit`: silently auditing fewer
+  sessions because a file said so is the wrong surprise for a security gate.
+- Tests: parsing, unknown-field rejection, eight validation failures, flag
+  override, write/load round trip, and two end-to-end CLI cases (file drives the
+  exit code; written policy is loadable after a failing run).
+- Gate: **206 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

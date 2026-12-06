@@ -221,6 +221,9 @@ magpie-council audit <session_id> --require-signed-approvals \
   --expect-operator alice=SHA256:... --expect-operator bob=SHA256:... \
   --require-distinct-operators 2
 
+# 把团队门禁写成可评审的文件，而不是 CI 里的一长串 flag
+magpie-council audit --all --policy .magpie-policy.json --write-policy effective.json
+
 # 批量审计整个归档（团队巡检 / 发布前检查）
 magpie-council audit --all --require-signature --require-evidence
 magpie-council audit --all --limit 50 --json

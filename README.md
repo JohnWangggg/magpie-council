@@ -227,6 +227,9 @@ magpie-council audit <session_id> --require-signed-approvals \
   --expect-operator alice=SHA256:... --expect-operator bob=SHA256:... \
   --require-distinct-operators 2
 
+# Team policy as a reviewed file instead of a wall of CI flags
+magpie-council audit --all --policy .magpie-policy.json --write-policy effective.json
+
 # Batch-audit the whole archive (team hygiene / release readiness)
 magpie-council audit --all --require-signature --require-evidence
 magpie-council audit --all --limit 50 --json

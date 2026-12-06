@@ -345,3 +345,46 @@ func TestBatchURLFlagsAreNotSilentlyIgnored(t *testing.T) {
 		t.Fatal("--require-url-sources under --all must fail when the URL cannot be fetched")
 	}
 }
+
+func TestPolicyFileDrivesTheGate(t *testing.T) {
+	dir, _ := baselineStore(t)
+	policyPath := filepath.Join(t.TempDir(), "policy.json")
+	body := `{"version":"1","require_signature":true}`
+	if err := os.WriteFile(policyPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// No --require-* on the command line: the file alone must make this exit 1.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--policy", policyPath}); err == nil {
+		t.Fatal("a policy file enabling require_signature did not gate the run")
+	}
+	// Without the policy the same archive is informational and exits 0.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all"}); err != nil {
+		t.Fatalf("plain batch audit should not fail: %v", err)
+	}
+	// An explicit flag overrides the file.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--policy", policyPath,
+		"--require-signature=false"}); err != nil {
+		t.Fatalf("explicit false should override the file: %v", err)
+	}
+}
+
+func TestWritePolicyRoundTrips(t *testing.T) {
+	dir, _ := baselineStore(t)
+	out := filepath.Join(t.TempDir(), "effective.json")
+	// The run fails the gate, but the effective policy must still be recorded:
+	// knowing which gates were applied is what makes a red run reviewable.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all",
+		"--require-evidence", "--write-policy", out}); err == nil {
+		t.Fatal("expected the gate to fail")
+	}
+	p, err := loadPolicyFile(out)
+	if err != nil {
+		t.Fatalf("written policy should load: %v", err)
+	}
+	if !p.RequireEvidence {
+		t.Fatalf("effective policy = %+v", p)
+	}
+	if p.MinEvidenceRatio != nil {
+		t.Fatal("default limits should be omitted, not written as zero")
+	}
+}

@@ -145,10 +145,79 @@ func runAuditCLI(args []string) error {
 	baselinePath := fs.String("baseline", "", "With --all, compare the batch against a saved baseline file")
 	writeBaseline := fs.String("write-baseline", "", "With --all, write the current batch result as the new baseline file")
 	failOnNew := fs.Bool("fail-on-new", false, "With --all, exit non-zero only when the baseline diff has new failures")
+	policyPath := fs.String("policy", "", "Read audit gates from a JSON policy file (explicit flags override it)")
+	writePolicy := fs.String("write-policy", "", "Write the effective policy to a JSON file for the CI record")
 	gate := fs.Bool("gate", false, "Exit non-zero when the audit fails (implied by any requirement flag)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
+	explicit := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+
+	if path := strings.TrimSpace(*policyPath); path != "" {
+		file, err := loadPolicyFile(path)
+		if err != nil {
+			return err
+		}
+		merged := effectivePolicy(file, explicit, policyFlags{
+			Strict:            *strict,
+			RequireSignature:  *requireSignature,
+			RequireSignOff:    *requireSignOff,
+			RequireEvidence:   *requireEvidence,
+			RequireApprovals:  *requireApprovals,
+			RequireRubric:     *requireRubric,
+			MinEvidenceRatio:  *minRatio,
+			RequireDistinct:   *requireDistinct,
+			ExpectFingerprint: *expectFingerprint,
+			ExpectPublicKey:   *expectPublicKey,
+			CheckURLs:         *checkURLs,
+			RequireURLSources: *requireURLs,
+			URLHosts:          splitCSV(*allowHosts),
+			URLTimeout:        *urlTimeout,
+			MaxURLs:           *maxURLs,
+			URLTotalBudget:    *urlTotalBudget,
+		})
+		// Write the merged values back into the flag variables so the rest of the
+		// command reads one source of truth.
+		*strict = merged.Strict
+		*requireSignature = merged.RequireSignature
+		*requireSignOff = merged.RequireSignOff
+		*requireEvidence = merged.RequireEvidence
+		*requireApprovals = merged.RequireApprovals
+		*requireRubric = merged.RequireRubric
+		if merged.MinEvidenceRatio != nil {
+			*minRatio = *merged.MinEvidenceRatio
+		}
+		*requireDistinct = merged.RequireDistinctOperators
+		if !explicit["expect-fingerprint"] {
+			*expectFingerprint = merged.ExpectFingerprint
+		}
+		if !explicit["expect-public-key"] {
+			*expectPublicKey = merged.ExpectPublicKey
+		}
+		*checkURLs = merged.CheckURLs
+		*requireURLs = merged.RequireURLSources
+		if len(merged.URLHosts) > 0 && !explicit["allow-url-hosts"] {
+			*allowHosts = strings.Join(merged.URLHosts, ",")
+		}
+		if merged.URLTimeoutSeconds > 0 && !explicit["url-timeout"] {
+			*urlTimeout = time.Duration(merged.URLTimeoutSeconds) * time.Second
+		}
+		if merged.MaxURLs > 0 && !explicit["max-urls"] {
+			*maxURLs = merged.MaxURLs
+		}
+		if merged.URLTotalBudget > 0 && !explicit["url-total-budget"] {
+			*urlTotalBudget = time.Duration(merged.URLTotalBudget) * time.Second
+		}
+		if pins := merged.OperatorPins; len(pins) > 0 && len(operatorPins) == 0 {
+			names := sortedOperatorNames(pins)
+			for _, name := range names {
+				operatorPins = append(operatorPins, name+"="+pins[name])
+			}
+		}
+		fmt.Fprintf(os.Stderr, "policy: %s\n", path)
+	}
+
 	batchMode := *all
 	if !batchMode && fs.NArg() == 0 && strings.TrimSpace(*sessionFile) == "" {
 		return errors.New("audit requires a session id, --session-file, or --all")
@@ -183,17 +252,16 @@ func runAuditCLI(args []string) error {
 		return errors.New("--baseline and --write-baseline point at the same file; read and write a baseline in separate runs")
 	}
 
-	// Any explicit requirement implies gate semantics, so CI can simply pass flags.
-	gateMode := *gate
-	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "strict", "require-signature", "require-sign-off", "require-evidence",
-			"require-signed-approvals", "require-rubric", "min-evidence-ratio",
-			"expect-fingerprint", "expect-public-key", "expect-operator",
-			"require-distinct-operators", "check-urls", "require-url-sources":
-			gateMode = true
-		}
-	})
+	// Gate mode follows the *effective* settings, not whether a flag was typed.
+	// A policy file that turns on require_signature must make the process exit
+	// non-zero on failure exactly like the equivalent flag would; deriving this
+	// from flag visitation alone silently disabled every file-driven gate.
+	gateMode := *gate ||
+		*strict || *requireSignature || *requireSignOff || *requireEvidence ||
+		*requireApprovals || *requireRubric || *requireDistinct > 0 ||
+		*checkURLs || *requireURLs || *minRatio > 0 ||
+		strings.TrimSpace(*expectFingerprint) != "" || strings.TrimSpace(*expectPublicKey) != "" ||
+		len(operatorPins) > 0
 
 	pins := verifyPins{}
 	fs.Visit(func(f *flag.Flag) {
@@ -217,6 +285,46 @@ func runAuditCLI(args []string) error {
 			return fmt.Errorf("invalid --expect-operator %q: %w", raw, err)
 		}
 		pinsByOperator[operator] = parsed
+	}
+
+	// Record what this run will actually enforce, before any result is known.
+	// CI can attach the file to the run so a reviewer sees the gates applied.
+	if path := strings.TrimSpace(*writePolicy); path != "" {
+		effective := policyFile{
+			Version:                  policyVersion,
+			Strict:                   *strict,
+			RequireSignature:         *requireSignature,
+			RequireSignOff:           *requireSignOff,
+			RequireEvidence:          *requireEvidence,
+			RequireApprovals:         *requireApprovals,
+			RequireRubric:            *requireRubric,
+			RequireDistinctOperators: *requireDistinct,
+			OperatorPins:             pinsByOperator,
+			ExpectFingerprint:        *expectFingerprint,
+			ExpectPublicKey:          *expectPublicKey,
+			CheckURLs:                *checkURLs,
+			RequireURLSources:        *requireURLs,
+			URLHosts:                 splitCSV(*allowHosts),
+		}
+		// Only record limits that differ from the built-in defaults; writing 0 or
+		// a default would imply the run had chosen it explicitly.
+		if *minRatio > 0 {
+			ratio := *minRatio
+			effective.MinEvidenceRatio = &ratio
+		}
+		if *urlTimeout > 0 && *urlTimeout != 10*time.Second {
+			effective.URLTimeoutSeconds = int(*urlTimeout / time.Second)
+		}
+		if *maxURLs > 0 && *maxURLs != 20 {
+			effective.MaxURLs = *maxURLs
+		}
+		if *urlTotalBudget > 0 && *urlTotalBudget != 120*time.Second {
+			effective.URLTotalBudget = int(*urlTotalBudget / time.Second)
+		}
+		if err := writePolicyFile(path, effective); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "effective policy written to %s\n", path)
 	}
 
 	policy := debate.AuditPolicy{

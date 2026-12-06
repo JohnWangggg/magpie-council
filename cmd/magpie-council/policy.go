@@ -1,0 +1,241 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"magpie-council/internal/debate"
+	"magpie-council/internal/signing"
+)
+
+// policyFile is the on-disk team policy for `audit`. It exists so a gate can be
+// reviewed and versioned with the repository instead of being retyped as flags
+// in every CI job — a mistyped flag silently weakens the gate, while a reviewed
+// file shows up in the pull request.
+//
+// Unknown fields are rejected on load: a typo such as "require_signature " would
+// otherwise be ignored and the gate would run weaker than the author intended.
+type policyFile struct {
+	Version string `json:"version"`
+
+	Strict           bool     `json:"strict,omitempty"`
+	RequireSignature bool     `json:"require_signature,omitempty"`
+	RequireSignOff   bool     `json:"require_sign_off,omitempty"`
+	RequireEvidence  bool     `json:"require_evidence,omitempty"`
+	RequireApprovals bool     `json:"require_signed_approvals,omitempty"`
+	RequireRubric    bool     `json:"require_rubric,omitempty"`
+	MinEvidenceRatio *float64 `json:"min_evidence_ratio,omitempty"`
+
+	RequireDistinctOperators int               `json:"require_distinct_operators,omitempty"`
+	OperatorPins             map[string]string `json:"operator_pins,omitempty"`
+
+	ExpectFingerprint string `json:"expect_fingerprint,omitempty"`
+	ExpectPublicKey   string `json:"expect_public_key,omitempty"`
+
+	CheckURLs         bool     `json:"check_urls,omitempty"`
+	RequireURLSources bool     `json:"require_url_sources,omitempty"`
+	URLHosts          []string `json:"url_hosts,omitempty"`
+	URLTimeoutSeconds int      `json:"url_timeout_seconds,omitempty"`
+	MaxURLs           int      `json:"max_urls,omitempty"`
+	URLTotalBudget    int      `json:"url_total_budget_seconds,omitempty"`
+}
+
+const policyVersion = "1"
+
+// loadPolicyFile reads and strictly validates a policy file.
+func loadPolicyFile(path string) (policyFile, error) {
+	var p policyFile
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return p, fmt.Errorf("read policy %s: %w", path, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return p, fmt.Errorf("parse policy %s: %w", path, err)
+	}
+	if err := p.validate(); err != nil {
+		return p, fmt.Errorf("policy %s: %w", path, err)
+	}
+	return p, nil
+}
+
+func (p *policyFile) validate() error {
+	if p.Version != "" && p.Version != policyVersion {
+		return fmt.Errorf("unsupported version %q (want %q)", p.Version, policyVersion)
+	}
+	if p.MinEvidenceRatio != nil {
+		if *p.MinEvidenceRatio < 0 || *p.MinEvidenceRatio > 1 {
+			return errors.New("min_evidence_ratio must be between 0 and 1")
+		}
+	}
+	if p.RequireDistinctOperators < 0 {
+		return errors.New("require_distinct_operators must be >= 0")
+	}
+	if p.URLTimeoutSeconds < 0 || p.MaxURLs < 0 || p.URLTotalBudget < 0 {
+		return errors.New("url timing and count limits must be >= 0")
+	}
+	for operator, fingerprint := range p.OperatorPins {
+		if strings.TrimSpace(operator) == "" {
+			return errors.New("operator_pins has an empty operator name")
+		}
+		if strings.TrimSpace(fingerprint) == "" {
+			return fmt.Errorf("operator_pins[%q] is empty", operator)
+		}
+		// Validate at load time, not first use: a malformed pin should stop the
+		// run before it audits anything, not halfway through.
+		if _, err := signing.ParseFingerprint(fingerprint); err != nil {
+			return fmt.Errorf("operator_pins[%q]: %w", operator, err)
+		}
+	}
+	if fp := strings.TrimSpace(p.ExpectFingerprint); fp != "" {
+		parsed, err := signing.ParseFingerprint(fp)
+		if err != nil {
+			return fmt.Errorf("expect_fingerprint: %w", err)
+		}
+		p.ExpectFingerprint = parsed
+	}
+	return nil
+}
+
+// operatorPinsMap parses the pins into their canonical form, reusing the same
+// validator as --expect-operator so both paths reject malformed fingerprints.
+func (p policyFile) operatorPinsMap() (map[string]string, error) {
+	if len(p.OperatorPins) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]string, len(p.OperatorPins))
+	for operator, fingerprint := range p.OperatorPins {
+		parsed, err := signing.ParseFingerprint(fingerprint)
+		if err != nil {
+			return nil, fmt.Errorf("operator_pins[%q]: %w", operator, err)
+		}
+		out[strings.TrimSpace(operator)] = parsed
+	}
+	return out, nil
+}
+
+// writePolicyFile records the effective policy. CI can attach it to a run so a
+// reviewer can see exactly which gates were applied, not just which were in the
+// repository at some point.
+func writePolicyFile(path string, p policyFile) error {
+	p.Version = policyVersion
+	data, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	return os.WriteFile(path, data, 0o644)
+}
+
+// effectivePolicy merges the file with explicit CLI flags. A flag the caller
+// typed on the command line always wins; everything else comes from the file.
+func effectivePolicy(file policyFile, explicit map[string]bool, flags policyFlags) policyFile {
+	out := file
+	if explicit["strict"] {
+		out.Strict = flags.Strict
+	}
+	if explicit["require-signature"] {
+		out.RequireSignature = flags.RequireSignature
+	}
+	if explicit["require-sign-off"] {
+		out.RequireSignOff = flags.RequireSignOff
+	}
+	if explicit["require-evidence"] {
+		out.RequireEvidence = flags.RequireEvidence
+	}
+	if explicit["require-signed-approvals"] {
+		out.RequireApprovals = flags.RequireApprovals
+	}
+	if explicit["require-rubric"] {
+		out.RequireRubric = flags.RequireRubric
+	}
+	if explicit["min-evidence-ratio"] {
+		v := flags.MinEvidenceRatio
+		out.MinEvidenceRatio = &v
+	}
+	if explicit["require-distinct-operators"] {
+		out.RequireDistinctOperators = flags.RequireDistinct
+	}
+	if explicit["expect-fingerprint"] {
+		out.ExpectFingerprint = flags.ExpectFingerprint
+	}
+	if explicit["expect-public-key"] {
+		out.ExpectPublicKey = flags.ExpectPublicKey
+	}
+	if explicit["check-urls"] {
+		out.CheckURLs = flags.CheckURLs
+	}
+	if explicit["require-url-sources"] {
+		out.RequireURLSources = flags.RequireURLSources
+	}
+	if explicit["allow-url-hosts"] {
+		out.URLHosts = flags.URLHosts
+	}
+	if explicit["url-timeout"] {
+		out.URLTimeoutSeconds = int(flags.URLTimeout / time.Second)
+	}
+	if explicit["max-urls"] {
+		out.MaxURLs = flags.MaxURLs
+	}
+	if explicit["url-total-budget"] {
+		out.URLTotalBudget = int(flags.URLTotalBudget / time.Second)
+	}
+	return out
+}
+
+// policyFlags is the parsed CLI state that can come from either source.
+type policyFlags struct {
+	Strict            bool
+	RequireSignature  bool
+	RequireSignOff    bool
+	RequireEvidence   bool
+	RequireApprovals  bool
+	RequireRubric     bool
+	MinEvidenceRatio  float64
+	RequireDistinct   int
+	ExpectFingerprint string
+	ExpectPublicKey   string
+	CheckURLs         bool
+	RequireURLSources bool
+	URLHosts          []string
+	URLTimeout        time.Duration
+	MaxURLs           int
+	URLTotalBudget    time.Duration
+	Limit             int
+}
+
+// auditPolicy converts the file into the engine policy. URL resolvers and the
+// signature pin stay with the caller because they need runtime data.
+func (p policyFile) auditPolicy() debate.AuditPolicy {
+	out := debate.AuditPolicy{
+		Strict:                   p.Strict,
+		RequireSignature:         p.RequireSignature,
+		RequireSignOff:           p.RequireSignOff,
+		RequireEvidence:          p.RequireEvidence,
+		RequireApprovals:         p.RequireApprovals,
+		RequireRubric:            p.RequireRubric,
+		RequireDistinctOperators: p.RequireDistinctOperators,
+		RequireURLSources:        p.RequireURLSources,
+	}
+	if p.MinEvidenceRatio != nil {
+		out.MinEvidenceRatio = *p.MinEvidenceRatio
+	}
+	return out
+}
+
+// sortedOperatorNames helps produce a stable stderr summary.
+func sortedOperatorNames(pins map[string]string) []string {
+	names := make([]string, 0, len(pins))
+	for name := range pins {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}

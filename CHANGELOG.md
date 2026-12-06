@@ -13,6 +13,12 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 - Archive health shows a **trend** against the previous scan: how many failures are
   new, how many were fixed, or "same as last check".
 
+- **Team audit policy file** — `audit --policy policy.json` reads the gates from a
+  reviewed, versioned file instead of CI flags. Unknown fields are rejected so a
+  typo cannot silently weaken the gate; explicit flags override the file;
+  `--write-policy` records the gates a run actually applied.
+  See `docs/ci/audit-policy.example.json`.
+
 ### Fixed
 
 - URL quote matching required only a 4-character substring, so `test` verified

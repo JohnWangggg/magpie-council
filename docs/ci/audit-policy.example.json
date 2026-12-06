@@ -1,0 +1,21 @@
+{
+  "version": "1",
+  "require_signature": true,
+  "require_evidence": true,
+  "require_sign_off": true,
+  "require_signed_approvals": true,
+  "require_rubric": true,
+  "min_evidence_ratio": 1,
+  "require_distinct_operators": 2,
+  "operator_pins": {
+    "alice": "SHA256:aaaaaaaaaaaaaaaa",
+    "bob": "SHA256:bbbbbbbbbbbbbbbb"
+  },
+  "expect_fingerprint": "SHA256:cccccccccccccccc",
+  "check_urls": true,
+  "require_url_sources": true,
+  "url_hosts": ["docs.example.com"],
+  "url_timeout_seconds": 10,
+  "max_urls": 20,
+  "url_total_budget_seconds": 120
+}

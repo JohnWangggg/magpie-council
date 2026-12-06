@@ -15,6 +15,23 @@ magpie-council audit --session-file ./session.json \
 Exit code is non-zero when the gate fails; `--json` returns the same report for
 machines.
 
+## Policy file
+
+Repeating the same `--require-*` flags in every job is easy to get wrong, and a
+typo silently weakens the gate. Put the policy in the repository instead:
+
+```bash
+magpie-council audit --all --policy .magpie-policy.json --write-policy effective.json
+```
+
+- `--policy` reads a JSON file (see `audit-policy.example.json`). **Unknown fields
+  are rejected**, so a misspelled key fails loudly instead of being ignored.
+- An explicit flag always overrides the file (e.g. `--require-signature=false`).
+- `--write-policy` records the gates this run actually applied; attach it to the
+  CI run so a reviewer can see what was enforced, not just what is in the repo.
+- Malformed fingerprints and out-of-range values are rejected at load time, before
+  any session is audited.
+
 ## Whole-archive gate
 
 ```bash
