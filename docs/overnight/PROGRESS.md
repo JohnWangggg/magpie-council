@@ -418,3 +418,18 @@ identity).
   `URL 来源：1/1 条引用在页面中找到`; a loopback URL was refused as `private_address`;
   headless Chrome showed `https://example.com/ ✓` with the confirmed tooltip and
   `?` with the "run audit --check-urls" tooltip when no cache existed.
+
+## 2026-12-06 14:30 — Batch audit
+
+- `internal/debate/batch.go`: `AuditBatch` runs one policy across sessions and returns
+  pass/fail counts plus per-session error/warning counts; `FormatBatchMarkdown`
+  renders a table with per-session failures in EN/ZH.
+- CLI: `audit --all [--limit N] [--json]`; requirement flags keep gate semantics, so
+  `audit --all --require-evidence` exits non-zero if any session fails.
+- Store reuse: `--all` goes through the existing mtime-cached `List`, so repeated
+  scans do not re-parse unchanged sessions.
+- Tests: aggregation (nil entry, failed session, ordering), clean batch, EN/ZH
+  formatting, and the CLI gate (no-gate pass, unknown flag, limit, failing gate).
+  Full gate: 158 passed / 11 packages, `-race` clean, `go vet` clean.
+- Real check: `audit --all` scanned 22 sessions → 12 pass / 10 fail with grouped
+  failure details; `--limit 3 --json` reported 3 sessions / 2 pass / 1 fail.

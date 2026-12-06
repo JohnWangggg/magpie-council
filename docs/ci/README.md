@@ -15,6 +15,15 @@ magpie-council audit --session-file ./session.json \
 Exit code is non-zero when the gate fails; `--json` returns the same report for
 machines.
 
+## Whole-archive gate
+
+```bash
+magpie-council audit --all --require-signature --require-evidence --require-sign-off
+```
+
+This scans every stored session and fails if any of them fails the policy. Use
+`--limit N` to bound the scan to the newest N sessions.
+
 ## GitHub Actions
 
 Copy `.github/workflows/council-audit.yml` into a workflow that already uploads

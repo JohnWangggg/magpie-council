@@ -135,18 +135,24 @@ func runAuditCLI(args []string) error {
 	urlTimeout := fs.Duration("url-timeout", 10*time.Second, "Per-URL fetch timeout")
 	maxURLs := fs.Int("max-urls", 20, "Maximum URLs to fetch in one audit")
 	requireURLs := fs.Bool("require-url-sources", false, "Fail when a URL citation cannot be fetched or does not contain the quote")
+	all := fs.Bool("all", false, "Audit every stored session (batch mode)")
+	limit := fs.Int("limit", 0, "With --all, audit at most N newest sessions (0 = all)")
 	gate := fs.Bool("gate", false, "Exit non-zero when the audit fails (implied by any requirement flag)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
-	if fs.NArg() == 0 && strings.TrimSpace(*sessionFile) == "" {
-		return errors.New("audit requires a session id (or --session-file)")
+	batchMode := *all
+	if !batchMode && fs.NArg() == 0 && strings.TrimSpace(*sessionFile) == "" {
+		return errors.New("audit requires a session id, --session-file, or --all")
 	}
 	if *minRatio < 0 || *minRatio > 1 {
 		return errors.New("--min-evidence-ratio must be between 0 and 1")
 	}
 	if *requireDistinct < 0 {
 		return errors.New("--require-distinct-operators must be >= 0")
+	}
+	if *limit < 0 {
+		return errors.New("--limit must be >= 0")
 	}
 
 	// Any explicit requirement implies gate semantics, so CI can simply pass flags.
@@ -171,15 +177,6 @@ func runAuditCLI(args []string) error {
 		}
 	})
 
-	st, err := store.NewFSStore(*dataDir)
-	if err != nil {
-		return err
-	}
-	sess, err := loadSessionArg(st, fs.Arg(0), *sessionFile)
-	if err != nil {
-		return err
-	}
-
 	pinsByOperator := map[string]string{}
 	for _, raw := range operatorPins {
 		operator, fingerprint, ok := strings.Cut(raw, "=")
@@ -193,31 +190,65 @@ func runAuditCLI(args []string) error {
 		}
 		pinsByOperator[operator] = parsed
 	}
-	urlMatches, urlErrors, checkErr := runURLChecks(context.Background(), st, sess, urlCheckOptions{
+
+	policy := debate.AuditPolicy{
+		Strict:                   *strict,
+		RequireSignature:         *requireSignature,
+		RequireSignOff:           *requireSignOff,
+		RequireEvidence:          *requireEvidence,
+		RequireApprovals:         *requireApprovals,
+		RequireRubric:            *requireRubric,
+		MinEvidenceRatio:         *minRatio,
+		OperatorPins:             pinsByOperator,
+		RequireDistinctOperators: *requireDistinct,
+	}
+
+	st, err := store.NewFSStore(*dataDir)
+	if err != nil {
+		return err
+	}
+
+	if batchMode {
+		sessions, err := st.List(*limit)
+		if err != nil {
+			return err
+		}
+		batch := debate.AuditBatch(sessions, policy)
+		if *asJSON {
+			if err := writeJSON(os.Stdout, batch); err != nil {
+				return err
+			}
+		} else {
+			fmt.Print(debate.FormatBatchMarkdown(batch, *langFlag))
+		}
+		if gateMode && !batch.OK() {
+			return fmt.Errorf("batch audit failed: %d of %d session(s)", batch.Failed, batch.Sessions)
+		}
+		return nil
+	}
+
+	sess, err := loadSessionArg(st, fs.Arg(0), *sessionFile)
+	if err != nil {
+		return err
+	}
+	if len(sess.Criteria) > 0 {
+		policy.RequireRubric = true
+	}
+	urlMatches, urlErrors, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
 		Enabled:      *checkURLs || *requireURLs,
 		AllowPrivate: *allowPrivate,
 		AllowHosts:   splitCSV(*allowHosts),
 		Timeout:      *urlTimeout,
 		MaxURLs:      *maxURLs,
 	})
-	if checkErr != nil {
-		return checkErr
+	if err != nil {
+		return err
 	}
+	policy.URLSourceChecks = urlMatches
+	policy.URLSourceErrors = urlErrors
+	policy.RequireURLSources = *requireURLs
 
-	report := debate.AuditSession(sess, debate.AuditPolicy{
-		Strict:                   *strict,
-		RequireSignature:         *requireSignature,
-		RequireSignOff:           *requireSignOff,
-		RequireEvidence:          *requireEvidence,
-		RequireApprovals:         *requireApprovals,
-		RequireRubric:            *requireRubric || len(sess.Criteria) > 0,
-		MinEvidenceRatio:         *minRatio,
-		OperatorPins:             pinsByOperator,
-		RequireDistinctOperators: *requireDistinct,
-		URLSourceChecks:          urlMatches,
-		URLSourceErrors:          urlErrors,
-		RequireURLSources:        *requireURLs,
-	})
+	report := debate.AuditSession(sess, policy)
 	pinErr := checkSignaturePins(report.Signature, pins)
 	if pinErr != nil {
 		report.OK = false

@@ -105,6 +105,7 @@ Usage:
   magpie-council sign [flags] <id>            Sign a session's current verdict/ledger
   magpie-council verify [flags] <id>          Verify a session signature (--expect-fingerprint pins the signer)
   magpie-council audit [flags] <id>           Gate on evidence, sign-off, rubric, and signatures
+  magpie-council audit --all [flags]          Audit every stored session (batch)
   magpie-council bundle [flags] <id>          Build an offline-verifiable receipt bundle (.zip)
   magpie-council bundle verify [flags] <zip>  Verify a receipt bundle's hashes and signature
   magpie-council config [show|set|reset]     View or update default preferences (~/.config/magpie-council/config.json)

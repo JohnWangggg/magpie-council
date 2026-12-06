@@ -34,7 +34,7 @@
 - **Best-of-N 多稿开场**：传入 `--drafts 2`（或 MCP `drafts` 字段），每席先生成 N 份盲评草稿，再由同席自行选出最强的一份并给出理由；所有草稿都保留供审计。每席调用量变为 N+1，属于为高价值决策显式付费的选项。
 - **按评分标准裁决**：传入 `--criteria "security=40,performance=30,maintainability=30"`（或 MCP `criteria` 字段），裁判必须逐项打 0–10 分并给出依据，分数随台账、纪要、战报与 ADR 一起输出。
 - **Ed25519 裁决签名**：传入 `--sign-key`（或 `MAGPIE_COUNCIL_SIGN_KEY`）在会话完成时自动签名；`magpie-council verify <id>` 重新校验规范化 JSON 并显示公钥指纹。可用 `--expect-fingerprint SHA256:...`（或 `--expect-public-key`）把可信签名密钥带外固定下来，即使 `session.json` 被整体重写并换上另一把密钥也无法通过验证。建议在最终人工签核后再签；之后任何修改都会使签名失效，而不是悄悄通过。
-- **全链路审计门禁**：`magpie-council audit`（以及 `council_audit` MCP 工具）统一检查会话签名与指纹、审批签名覆盖与操作人密钥、逐条证据与 `file:line` 来源、人工签核、评分完整性和最少签核人数。支持直接读导出的 `session.json`，CI 可把裁决产物当门禁；看板里也能一键查看同一份审计报告。
+- **全链路审计门禁**：`magpie-council audit`（以及 `council_audit` MCP 工具）统一检查会话签名与指纹、审批签名覆盖与操作人密钥、逐条证据与 `file:line` 来源、人工签核、评分完整性和最少签核人数。`audit --all` 用同一套策略扫描整个归档，输出通过/不通过表格和逐会话失败原因，团队可以门禁整段决策历史而不只是一个文件。支持直接读导出的 `session.json`，CI 可把裁决产物当门禁；看板里也能一键查看同一份审计报告。
 - **可选的 URL 证据校验**：`audit --check-urls`（以及 MCP 的 `check_urls`）会对每个被引用的 URL 只抓一次，剥掉标签后检查引文是否真的出现在页面上。默认关闭，且全程有上限（响应 2 MiB、超时 10 秒、最多 3 次重定向、单次最多 20 个 URL），DNS 解析后拒绝私有/回环/链路本地地址，支持主机白名单。结果缓存在会话目录的 `source-check.json`，看板只读缓存、绝不自己联网。`--require-url-sources` 可把“没抓到或没命中”变成门禁失败。
 - **可离线校验的证据包**：`magpie-council bundle <session_id> --out receipt.zip` 把 `session.json`、ADR、纪要、审计报告和 SHA-256 清单打成一个文件；`bundle verify receipt.zip --expect-fingerprint SHA256:...` 无需原始数据目录即可逐个校验哈希与 Ed25519 签名。打包时加 `--sign-key` 可给清单本身签名（校验时用 `--require-manifest-signature` / `--expect-manifest-fingerprint`），这样连 `adr.md` 这类派生文件也没法连哈希一起改。
 - **硬费用预算**：传入 `--max-cost 0.25`（或 MCP `max_cost_usd`）给整场运行设美元上限。每次付费调用前先按保守上界预留额度；无定价的模型会被排除出选型；下一次调用预留不到额度时立即停止，并落盘已完成的部分，而不是继续超支。
@@ -219,6 +219,10 @@ magpie-council audit <session_id> --require-signature --require-sign-off \
 magpie-council audit <session_id> --require-signed-approvals \
   --expect-operator alice=SHA256:... --expect-operator bob=SHA256:... \
   --require-distinct-operators 2
+
+# 批量审计整个归档（团队巡检 / 发布前检查）
+magpie-council audit --all --require-signature --require-evidence
+magpie-council audit --all --limit 50 --json
 
 # 直接审计导出的 session.json，不依赖本地数据目录
 magpie-council audit --session-file ./session.json \

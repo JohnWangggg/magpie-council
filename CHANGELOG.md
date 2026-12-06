@@ -14,6 +14,9 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 - **Sealed manifests** — `bundle --sign-key` signs the manifest itself, so derived
   files cannot be rewritten with matching hashes; verify with
   `--require-manifest-signature` and `--expect-manifest-fingerprint`.
+- **Batch audit** — `audit --all [--limit N]` runs the audit policy over every stored
+  session, prints a pass/fail table with per-session failures, and supports `--json`
+  plus gate semantics for CI.
 - **Opt-in URL evidence checks** — `audit --check-urls` / MCP `check_urls` fetch each
   cited URL once (2 MiB cap, 10 s timeout, 3 redirects, 20 URLs), strip markup, and
   record whether the quote appears. Private/loopback/link-local addresses are
