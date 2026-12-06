@@ -253,7 +253,8 @@ magpie-council audit <session_id> --require-url-sources   # gate on a miss
 magpie-council bundle <session_id> --out receipt.zip --sign-key ~/.config/magpie-council/ed25519.key
 magpie-council bundle verify receipt.zip \
   --require-manifest-signature --expect-manifest-fingerprint SHA256:... \
-  --expect-fingerprint SHA256:... --expect-policy .magpie-policy.json
+  --expect-fingerprint SHA256:... --expect-policy .magpie-policy.json \
+  --html receipt.html   # standalone page: verdict, trust state, issues, fixes
 ```
 
 ## MCP Tools & Presets

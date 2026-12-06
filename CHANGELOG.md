@@ -22,6 +22,12 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 - **Remedies everywhere** — the dashboard audit panel and the `council_audit` MCP
   tool now carry the same per-code advice as `--explain`; pass `explain: false` to
   suppress it.
+- **Standalone HTML receipts** — `bundle verify --html receipt.html` writes a
+  single self-contained page (verdict, trust state, findings, fixes, policy, file
+  hashes). No scripts, no external resources, dark/light aware; it is only written
+  when the bundle verifies.
+- **`--policy -`** reads a policy from stdin, so CI can synthesize one per job
+  without leaving a weaker file on disk.
 - **`audit --explain`** appends a "how to fix" section, one line per distinct error
   code, so a failing gate ends with the command that clears it.
 - **Receipts record their policy** — `bundle --policy` seals the gates it was judged

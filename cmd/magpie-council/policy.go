@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -51,9 +52,24 @@ const policyVersion = "1"
 // loadPolicyFile reads and strictly validates a policy file.
 func loadPolicyFile(path string) (policyFile, error) {
 	var p policyFile
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return p, fmt.Errorf("read policy %s: %w", path, err)
+	path = strings.TrimSpace(path)
+	// "-" reads stdin, so CI can generate a policy for one job without writing a
+	// file (and without leaving a weaker policy behind on disk).
+	var data []byte
+	var err error
+	if path == "-" {
+		data, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+		if err != nil {
+			return p, fmt.Errorf("read policy from stdin: %w", err)
+		}
+		if len(bytes.TrimSpace(data)) == 0 {
+			return p, errors.New("policy from stdin is empty")
+		}
+	} else {
+		data, err = os.ReadFile(path)
+		if err != nil {
+			return p, fmt.Errorf("read policy %s: %w", path, err)
+		}
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()

@@ -276,6 +276,7 @@ func runBundleVerifyCLI(args []string) error {
 	fs := flag.NewFlagSet("bundle verify", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	asJSON := fs.Bool("json", false, "Output verification status as JSON")
+	htmlPath := fs.String("html", "", "Write a standalone HTML receipt (only when the bundle verifies)")
 	requireSignature := fs.Bool("require-signature", false, "Fail when the session is unsigned or its signature is invalid")
 	requireApprovals := fs.Bool("require-signed-approvals", false, "Fail when any approval lacks an operator signature")
 	requireManifestSignature := fs.Bool("require-manifest-signature", false, "Fail unless the manifest itself is signed")
@@ -410,6 +411,21 @@ func runBundleVerifyCLI(args []string) error {
 		result.SessionID = sess.ID
 	}
 	result.CreatedAt = manifest.CreatedAt
+	if path := strings.TrimSpace(*htmlPath); path != "" {
+		if !result.OK {
+			return fmt.Errorf("refusing to render a receipt for an unverified bundle")
+		}
+		view := receiptView{
+			Manifest:               manifest,
+			Signature:              status,
+			ManifestSignatureValid: manifestPresent && manifestValid,
+			Language:               "zh",
+		}
+		if err := writeReceiptHTML(path, view); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "wrote %s\n", path)
+	}
 	if *asJSON {
 		return writeJSON(os.Stdout, result)
 	}

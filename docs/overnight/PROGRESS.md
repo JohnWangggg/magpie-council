@@ -707,3 +707,22 @@ showing only the surviving session.
 - Verified in a browser: with `--policy`, the banner names the file and gates; with
   no policy, the banner warns it may be looser than CI.
 - Gate: **216 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 18:35 — 0.2.21-dev: stdin policies and HTML receipts
+
+- `--policy -` reads the policy from stdin (1 MiB cap, empty input is an error, not
+  a silent fall back to defaults). CI can generate a policy per job without writing
+  a file that later leaks into another job.
+- `bundle verify --html <path>` writes a standalone receipt: verdict banner, trust
+  state (session signature, fingerprint, approvals, manifest signature), findings,
+  remedies, the policy gates, and every file hash.
+  - Self-contained: no `<script>`, no remote URLs, no `@import`; system fonts and
+    `prefers-color-scheme`, so it renders offline. A test asserts those absences.
+  - Refuses to render for an unverified bundle — a receipt that looks trustworthy
+    must never come out of a failed check.
+  - Escapes user text (topic, issue messages) and turns `backticks` into `<code>`
+    after escaping, so advice quoting a command renders as a command without
+    opening an injection hole. Both behaviours are tested with hostile input.
+  - English and Chinese; verified in a browser on a real passing and a real failing
+    session.
+- Gate: **224 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

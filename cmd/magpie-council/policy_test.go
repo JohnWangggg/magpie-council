@@ -112,3 +112,42 @@ func TestWritePolicyOnlyRecordsExplicitGates(t *testing.T) {
 		t.Fatalf("round trip = %+v", got)
 	}
 }
+
+func TestLoadPolicyFromStdin(t *testing.T) {
+	// Replace os.Stdin so the test exercises the real "-" path.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdin
+	os.Stdin = r
+	defer func() { os.Stdin = old }()
+
+	go func() {
+		_, _ = w.WriteString(`{"version":"1","require_signature":true}`)
+		_ = w.Close()
+	}()
+
+	p, err := loadPolicyFile("-")
+	if err != nil {
+		t.Fatalf("loadPolicyFile(-): %v", err)
+	}
+	if !p.RequireSignature {
+		t.Fatalf("policy = %+v", p)
+	}
+}
+
+func TestLoadPolicyFromEmptyStdinFails(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdin
+	os.Stdin = r
+	defer func() { os.Stdin = old }()
+	_ = w.Close()
+
+	if _, err := loadPolicyFile("-"); err == nil {
+		t.Fatal("an empty stdin policy should fail loudly, not audit with defaults")
+	}
+}

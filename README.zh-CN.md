@@ -247,7 +247,8 @@ magpie-council audit <session_id> --require-url-sources   # 没抓到或没命�
 magpie-council bundle <session_id> --out receipt.zip --sign-key ~/.config/magpie-council/ed25519.key
 magpie-council bundle verify receipt.zip \
   --require-manifest-signature --expect-manifest-fingerprint SHA256:... \
-  --expect-fingerprint SHA256:... --expect-policy .magpie-policy.json
+  --expect-fingerprint SHA256:... --expect-policy .magpie-policy.json \
+  --html receipt.html   # 生成可独立打开的一页收据：结论、信任状态、问题、修法
 ```
 
 ## MCP 工具与评审场景
