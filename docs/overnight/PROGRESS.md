@@ -879,3 +879,28 @@ sessions, `audit --all` rejecting `--session-file`.
 
 Gate: **256 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
 dashboard JS `node --check` clean.
+
+## 2026-12-06 20:20 — third sweep: concurrency and policy consistency
+
+- **Store mutations were partially unlocked.** `Save` took `s.mu`, but `Delete`,
+  `RestoreTrash`, `Purge`, `WriteSourceChecks`, and `RemoveOrphan` did not, so a
+  save could interleave with a rename-away. All mutations now share `s.mu`; a
+  stress test hammers save/delete/restore on one id under `-race` and asserts the
+  survivor is always loadable.
+- **Web UI policy fields were racy** if `SetAuditPolicy` ran after startup. Added
+  `auditMu` (RWMutex), snapshot copies for `auditGates`, and a test that hammers
+  five endpoints while toggling the policy, under `-race`.
+- **`require_url_sources` downgraded to a warning** when no fetch had run, so the
+  dashboard (which never fetches) could pass a session the CLI fails. It is now an
+  error in that case too.
+- **`bundle --policy` ignored `url_hosts` / timeouts / caps**, fetching any host
+  while the file claimed a restriction. Now applied, with `--allow-url-hosts` as an
+  explicit override; covered by a test that a host outside the allow list is not
+  verified.
+- **`prune` aborted mid-way** when a session started running between listing and
+  deleting. It now skips that session with a message and finishes the rest.
+- **`RemoveOrphan` didn't re-check the age floor**; a directory created after the
+  scan could be swept. It now refuses anything younger than the floor.
+- Removed dead code (`pruneTargets`, `OrphanPath`).
+
+Gate: **262 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

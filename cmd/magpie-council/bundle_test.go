@@ -310,3 +310,53 @@ func TestBundleRefusesRunningSession(t *testing.T) {
 		t.Fatalf("--allow-incomplete should permit it: %v", err)
 	}
 }
+
+func TestBundleHonoursPolicyURLHosts(t *testing.T) {
+	// A policy that restricts url_hosts must restrict the bundle's fetch too;
+	// otherwise the file says one thing and the tool does another.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<p>the storage decision was signed off</p>"))
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID: "host-policy", Status: debate.SessionCompleted, Topic: "hosts", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "cite it", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{
+					SeatLabel: "Participant A", Quote: "the storage decision was signed off",
+					Source: srv.URL, Verified: true, Round: 1,
+				}}},
+		}},
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	policyPath := filepath.Join(t.TempDir(), "policy.json")
+	body := `{"version":"1","require_url_sources":true,"url_hosts":["docs.example.com"]}`
+	if err := os.WriteFile(policyPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out := filepath.Join(t.TempDir(), "host.zip")
+	if err := runBundleCLI([]string{"--data-dir", dir, "--out", out,
+		"--policy", policyPath, "--allow-private-urls", "host-policy"}); err != nil {
+		t.Fatalf("bundle: %v", err)
+	}
+	manifest, _, err := readBundle(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Audit.OK {
+		t.Fatal("a host outside the policy allow list should not have been fetched")
+	}
+	if manifest.Audit.URLSourcesVerified != 0 {
+		t.Fatalf("host allow list was ignored: %+v", manifest.Audit)
+	}
+}

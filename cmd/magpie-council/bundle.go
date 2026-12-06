@@ -124,6 +124,7 @@ func runBundleCLI(args []string) error {
 	policyPath := fs.String("policy", "", "Audit and seal the bundle under this policy file")
 	checkURLs := fs.Bool("check-urls", false, "Fetch cited URLs now and record whether each quote was found")
 	allowPrivate := fs.Bool("allow-private-urls", false, "Permit loopback/private URLs when checking (tests only)")
+	allowHosts := fs.String("allow-url-hosts", "", "Comma-separated host allow list for URL checks (overrides the policy)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
@@ -189,9 +190,30 @@ func runBundleCLI(args []string) error {
 	if *checkURLs || sealPolicy.RequireURLSources {
 		// Reuse the checks the caller already ran (or run them now), and seal the
 		// result into the manifest so a recipient can see what was fetched.
-		refs, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
-			Enabled: true, Persist: true, AllowPrivate: *allowPrivate,
-		})
+		// The policy's URL limits must apply here too. Previously only
+		// --require-url-sources was honoured, so `url_hosts` / timeouts / caps in
+		// the file were silently ignored and the bundle fetched any host.
+		urlOpts := urlCheckOptions{
+			Enabled:      true,
+			Persist:      true,
+			AllowPrivate: *allowPrivate,
+			AllowHosts:   splitCSV(*allowHosts),
+		}
+		if len(urlOpts.AllowHosts) == 0 && sealedPolicy != nil {
+			urlOpts.AllowHosts = append([]string(nil), sealedPolicy.URLHosts...)
+		}
+		if sealedPolicy != nil {
+			if sealedPolicy.URLTimeoutSeconds > 0 {
+				urlOpts.Timeout = time.Duration(sealedPolicy.URLTimeoutSeconds) * time.Second
+			}
+			if sealedPolicy.MaxURLs > 0 {
+				urlOpts.MaxURLs = sealedPolicy.MaxURLs
+			}
+			if sealedPolicy.URLTotalBudget > 0 {
+				urlOpts.TotalTimeout = time.Duration(sealedPolicy.URLTotalBudget) * time.Second
+			}
+		}
+		refs, err := runURLChecks(context.Background(), st, sess, urlOpts)
 		if err != nil {
 			return err
 		}

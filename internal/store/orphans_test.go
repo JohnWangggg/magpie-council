@@ -71,7 +71,7 @@ func TestListOrphans(t *testing.T) {
 
 func TestRemoveOrphanRefusesRealSessions(t *testing.T) {
 	st, dir := orphanFixture(t)
-	if err := st.RemoveOrphan("real"); err == nil {
+	if err := st.RemoveOrphan("real", time.Hour); err == nil {
 		t.Fatal("refusing to delete a real session is mandatory")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "real", sessionJSONFile)); err != nil {
@@ -88,7 +88,7 @@ func TestRemoveOrphanRefusesHeldLock(t *testing.T) {
 	}
 	defer unlock()
 
-	if err := st.RemoveOrphan("orphan-old"); err == nil {
+	if err := st.RemoveOrphan("orphan-old", time.Hour); err == nil {
 		t.Fatal("removing a directory whose lock is held would kill a live run")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "orphan-old")); err != nil {
@@ -107,7 +107,7 @@ func TestRemoveOrphanRefusesHeldLock(t *testing.T) {
 
 func TestRemoveOrphanSucceeds(t *testing.T) {
 	st, dir := orphanFixture(t)
-	if err := st.RemoveOrphan("orphan-new"); err != nil {
+	if err := st.RemoveOrphan("orphan-new", time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "orphan-new")); err == nil {
@@ -118,11 +118,26 @@ func TestRemoveOrphanSucceeds(t *testing.T) {
 func TestRemoveOrphanRejectsBadIDs(t *testing.T) {
 	st, _ := orphanFixture(t)
 	for _, bad := range []string{"", "..", "../escape", "a/b"} {
-		if err := st.RemoveOrphan(bad); err == nil {
+		if err := st.RemoveOrphan(bad, time.Hour); err == nil {
 			t.Fatalf("RemoveOrphan(%q) should be rejected", bad)
 		}
 	}
-	if err := st.RemoveOrphan(trashDirName); err == nil {
+	if err := st.RemoveOrphan(trashDirName, time.Hour); err == nil {
 		t.Fatal("refusing to remove .trash")
+	}
+}
+
+func TestRemoveOrphanRechecksAge(t *testing.T) {
+	st, dir := orphanFixture(t)
+	// A directory created after the scan must not be swept away.
+	fresh := filepath.Join(dir, "orphan-fresh")
+	if err := os.MkdirAll(fresh, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RemoveOrphan("orphan-fresh", time.Hour); err == nil {
+		t.Fatal("a younger-than-floor directory should be refused at removal time too")
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Fatal("fresh directory was removed")
 	}
 }

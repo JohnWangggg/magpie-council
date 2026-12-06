@@ -55,6 +55,7 @@ type Server struct {
 	// Audit policy the dashboard applies, set by `ui --policy`. Nil means the
 	// built-in defaults, which the UI states explicitly rather than silently
 	// showing weaker numbers than the CI gate.
+	auditMu         sync.RWMutex
 	auditPolicy     *debate.AuditPolicy
 	auditPolicyPath string
 	auditGates      []string
@@ -63,14 +64,19 @@ type Server struct {
 // SetAuditPolicy makes the dashboard judge sessions with the same policy file the
 // CLI uses. Without it the UI falls back to defaults and says so.
 func (s *Server) SetAuditPolicy(policy debate.AuditPolicy, path string, gates []string) {
-	s.auditPolicy = &policy
+	s.auditMu.Lock()
+	defer s.auditMu.Unlock()
+	p := policy
+	s.auditPolicy = &p
 	s.auditPolicyPath = path
-	s.auditGates = gates
+	s.auditGates = append([]string(nil), gates...)
 }
 
 // baseAuditPolicy returns a copy so callers can add per-session URL resolvers
 // without mutating the shared policy.
 func (s *Server) baseAuditPolicy() debate.AuditPolicy {
+	s.auditMu.RLock()
+	defer s.auditMu.RUnlock()
 	if s.auditPolicy == nil {
 		return debate.AuditPolicy{}
 	}
@@ -124,11 +130,18 @@ func (s *Server) handleAuditPolicy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	resp := auditPolicyResponse{Configured: s.auditPolicy != nil, Path: s.auditPolicyPath, Gates: s.auditGates}
+	s.auditMu.RLock()
+	configured := s.auditPolicy != nil
+	path := s.auditPolicyPath
+	gates := append([]string(nil), s.auditGates...)
+	var summary *auditPolicySummary
 	if s.auditPolicy != nil {
-		summary := summarizeAuditPolicy(*s.auditPolicy)
-		resp.Policy = &summary
+		projected := summarizeAuditPolicy(*s.auditPolicy)
+		summary = &projected
 	}
+	s.auditMu.RUnlock()
+
+	resp := auditPolicyResponse{Configured: configured, Path: path, Gates: gates, Policy: summary}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -894,6 +907,13 @@ func (s *Server) handleSessionReceipt(w http.ResponseWriter, r *http.Request, id
 	report := debate.AuditSession(sess, policy)
 	status := debate.VerifySession(sess)
 
+	// Snapshot the policy fields under the lock; a concurrent SetAuditPolicy would
+	// otherwise race with this read.
+	s.auditMu.RLock()
+	gates := append([]string(nil), s.auditGates...)
+	hasPolicy := s.auditPolicy != nil
+	s.auditMu.RUnlock()
+
 	view := receipt.View{
 		SessionID:   sess.ID,
 		Topic:       sess.Topic,
@@ -903,10 +923,10 @@ func (s *Server) handleSessionReceipt(w http.ResponseWriter, r *http.Request, id
 		Signature:   status,
 		Approvals:   debate.VerifyApprovals(sess),
 		Verified:    false,
-		PolicyGates: s.auditGates,
+		PolicyGates: gates,
 		Language:    lang,
 	}
-	if s.auditPolicy != nil {
+	if hasPolicy {
 		view.PolicyVersion = "1"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

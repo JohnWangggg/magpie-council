@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -82,10 +81,12 @@ func (s *FSStore) ListOrphans(minAge time.Duration) ([]OrphanEntry, error) {
 // RemoveOrphan deletes an orphaned directory after re-checking the two safety
 // conditions. It refuses to touch a directory that has a session.json or whose
 // lock is held, because either means the name is not actually garbage.
-func (s *FSStore) RemoveOrphan(id string) error {
+func (s *FSStore) RemoveOrphan(id string, minAge time.Duration) error {
 	if err := validateSessionID(id); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if id == trashDirName {
 		return fmt.Errorf("refusing to remove %q", id)
 	}
@@ -99,13 +100,13 @@ func (s *FSStore) RemoveOrphan(id string) error {
 	if s.IsSessionLocked(id) {
 		return fmt.Errorf("refusing to remove %q: its run lock is held", id)
 	}
+	// Re-check the age floor: a directory created after the listing must not be
+	// swept away just because it appeared in an earlier scan.
+	if info, err := os.Stat(dir); err == nil && minAge > 0 && !info.ModTime().Before(time.Now().Add(-minAge)) {
+		return fmt.Errorf("refusing to remove %q: it is newer than %s", id, minAge)
+	}
 	if err := os.RemoveAll(dir); err != nil {
 		return fmt.Errorf("remove orphan %q: %w", id, err)
 	}
 	return nil
-}
-
-// OrphanPath is a small helper for error messages and tests.
-func (s *FSStore) OrphanPath(id string) string {
-	return filepath.Join(s.baseDir, strings.TrimSpace(id))
 }

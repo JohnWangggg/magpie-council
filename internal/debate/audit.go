@@ -155,7 +155,14 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 				case isHTTPURL(e.Source):
 					url := strings.TrimSpace(e.Source)
 					if policy.URLSourceMatches == nil {
-						report.add("source_url_unverified", AuditWarning, id,
+						// A policy that requires URL evidence must fail when nothing was
+						// fetched; otherwise the dashboard (which never fetches) would
+						// report a pass where the CLI reports a failure.
+						sev := AuditWarning
+						if policy.RequireURLSources {
+							sev = AuditError
+						}
+						report.add("source_url_unverified", sev, id,
 							"URL source is cited but not fetched: %s", url)
 						break
 					}

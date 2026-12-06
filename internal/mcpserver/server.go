@@ -478,18 +478,15 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 			policy.URLSourceMatches, policy.URLSourceFailure = debate.URLSourceResolver(refs)
 		}
 	}
-	report := debate.AuditSession(sess, policy)
-	if err := debate.CheckSignaturePins(report.Signature, debate.PinPolicy{
+	// Pins go through the policy so MCP and the CLI share one enforcement path;
+	// patching the report afterwards had to duplicate the issue shape.
+	policy.SignaturePins = debate.PinPolicy{
 		Fingerprint:    in.ExpectFingerprint,
 		FingerprintSet: strings.TrimSpace(in.ExpectFingerprint) != "",
 		PublicKey:      in.ExpectPublicKey,
 		PublicKeySet:   strings.TrimSpace(in.ExpectPublicKey) != "",
-	}); err != nil {
-		report.OK = false
-		report.Issues = append(report.Issues, debate.AuditIssue{
-			Code: "signature_pin_mismatch", Severity: debate.AuditError, Message: err.Error(),
-		})
 	}
+	report := debate.AuditSession(sess, policy)
 	explain := in.Explain == nil || *in.Explain
 	out := AuditOutput{AuditReport: report, Markdown: debate.FormatAuditMarkdown(report, "")}
 	if explain {

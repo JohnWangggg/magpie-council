@@ -229,6 +229,8 @@ func (s *FSStore) WriteSourceChecks(sessionID string, cache sourcecheck.Cache) e
 	if err := validateSessionID(sessionID); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if cache.Version == "" {
 		cache.Version = sourcecheck.CacheVersion
 	}
@@ -497,6 +499,10 @@ func (s *FSStore) Delete(sessionID string) error {
 	if err := validateSessionID(sessionID); err != nil {
 		return err
 	}
+	// Mutations take the store lock so a concurrent Save cannot write into a
+	// directory that is being renamed away.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	dir := filepath.Join(s.baseDir, sessionID)
 	if _, err := os.Stat(dir); err != nil {
 		if os.IsNotExist(err) {
@@ -532,6 +538,8 @@ func (s *FSStore) Purge(entry string) error {
 	if strings.ContainsAny(entry, "/\\") || entry == "" || entry == "." || entry == ".." {
 		return fmt.Errorf("invalid trash entry %q", entry)
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	target := filepath.Join(s.baseDir, trashDirName, entry)
 	if !strings.HasPrefix(target, filepath.Join(s.baseDir, trashDirName)+string(os.PathSeparator)) {
 		return fmt.Errorf("invalid trash entry %q", entry)
@@ -585,6 +593,8 @@ func (s *FSStore) RestoreTrash(entry string) (string, error) {
 	if strings.ContainsAny(entry, "/\\") || entry == "" || entry == "." || entry == ".." {
 		return "", fmt.Errorf("invalid trash entry %q", entry)
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	src := filepath.Join(s.baseDir, trashDirName, entry)
 	if _, err := os.Stat(src); err != nil {
 		return "", fmt.Errorf("trash entry %q: %w", entry, err)

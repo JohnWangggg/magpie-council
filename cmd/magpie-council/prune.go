@@ -13,14 +13,6 @@ import (
 	"magpie-council/internal/store"
 )
 
-// pruneTargets are the statuses `prune` will touch. Running is deliberately
-// absent: a running debate is live work, not clutter, and deleting it mid-flight
-// would be a data-loss bug rather than a cleanup.
-var pruneTargets = map[string]bool{
-	debate.SessionCompleted: true,
-	debate.SessionFailed:    true,
-}
-
 func runPruneCLI(args []string) error {
 	fs := flag.NewFlagSet("prune", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -115,14 +107,24 @@ func runPruneCLI(args []string) error {
 		return nil
 	}
 
-	pruned := 0
+	pruned, skipped := 0, 0
 	for _, sess := range matches {
 		if err := st.Delete(sess.ID); err != nil {
+			if errors.Is(err, store.ErrSessionLocked) {
+				// A run that started between listing and deleting is not ours to
+				// kill; skip it and keep going rather than aborting half-done.
+				fmt.Printf("skipped %s: still running\n", sess.ID)
+				skipped++
+				continue
+			}
 			return fmt.Errorf("prune %s: %w", sess.ID, err)
 		}
 		pruned++
 	}
 	fmt.Printf("\n%d session(s) moved to the trash; `magpie-council trash --restore latest` undoes the newest.\n", pruned)
+	if skipped > 0 {
+		fmt.Printf("%d session(s) skipped because they started running.\n", skipped)
+	}
 	return nil
 }
 
@@ -182,7 +184,7 @@ func runPruneOrphans(dataDir string, olderThan time.Duration, force bool) error 
 	}
 	removed := 0
 	for _, e := range entries {
-		if err := st.RemoveOrphan(e.ID); err != nil {
+		if err := st.RemoveOrphan(e.ID, olderThan); err != nil {
 			return err
 		}
 		removed++

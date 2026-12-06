@@ -192,3 +192,23 @@ func TestPruneRejectsNegativeAge(t *testing.T) {
 		t.Fatal("negative --older-than should be refused for orphans too")
 	}
 }
+
+func TestPruneSkipsSessionThatStartsRunning(t *testing.T) {
+	dir := pruneFixture(t)
+	st, _ := store.NewFSStore(dir)
+	unlock, err := st.TryLockSession("p-completed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+
+	// --include-running makes the running state eligible, but the lock is held, so
+	// the delete must be skipped rather than killing a live run or aborting the
+	// whole prune.
+	if err := runPruneCLI([]string{"--data-dir", dir, "--status", "completed", "--force"}); err != nil {
+		t.Fatalf("a locked session should be skipped, not fail the command: %v", err)
+	}
+	if _, err := st.Load("p-completed"); err != nil {
+		t.Fatal("locked session was deleted")
+	}
+}

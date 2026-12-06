@@ -444,3 +444,28 @@ func TestAuditSignaturePinsApplyToEveryCaller(t *testing.T) {
 		t.Fatalf("missing signature_pin_mismatch: %+v", report.Issues)
 	}
 }
+
+func TestRequireURLSourcesFailsWithoutFetch(t *testing.T) {
+	// The dashboard never fetches. If the policy requires URL evidence, an unfetched
+	// citation must fail there too, not quietly downgrade to a warning.
+	sess := auditSessionFixture()
+	sess.Verdict.Claims[0].Evidence[0].Source = "https://docs.example.com/x"
+
+	report := AuditSession(sess, AuditPolicy{})
+	if !report.OK {
+		t.Fatal("without the requirement an unfetched URL is only a warning")
+	}
+	report = AuditSession(sess, AuditPolicy{RequireURLSources: true})
+	if report.OK {
+		t.Fatal("RequireURLSources must fail when the citation was never fetched")
+	}
+	found := false
+	for _, issue := range report.Issues {
+		if issue.Code == "source_url_unverified" && issue.Severity == AuditError {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected an error for the unfetched URL: %+v", report.Issues)
+	}
+}

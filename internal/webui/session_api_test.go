@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -801,4 +802,55 @@ func TestSessionReceiptEndpoint(t *testing.T) {
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST status = %d", rec.Code)
 	}
+}
+
+func TestConcurrentPolicyAndRequests(t *testing.T) {
+	// SetAuditPolicy is normally called once at startup, but nothing in the type
+	// prevents a later call; the policy fields must be race-free either way.
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	sess := &debate.Session{
+		ID: "conc-1", Status: debate.SessionCompleted, Topic: "conc", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	stop := make(chan struct{})
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				srv.SetAuditPolicy(debate.AuditPolicy{RequireSignature: i%2 == 0}, "/tmp/p.json", []string{"signature"})
+			}
+		}
+	}()
+
+	paths := []string{
+		"/api/audit/policy",
+		"/api/audit/archive?limit=5",
+		"/api/sessions/conc-1/audit",
+		"/api/sessions/conc-1/receipt?lang=en",
+		"/api/sessions",
+	}
+	for i := 0; i < 30; i++ {
+		for _, p := range paths {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, authedReq(http.MethodGet, p, nil, srv.APIToken()))
+			if rec.Code >= 500 {
+				t.Fatalf("%s: %d %s", p, rec.Code, rec.Body.String())
+			}
+		}
+	}
+	close(stop)
+	wg.Wait()
 }

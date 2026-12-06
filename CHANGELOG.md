@@ -25,6 +25,15 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Fixed
 
+- `require_url_sources` downgraded to a warning when nothing had been fetched, so
+  the dashboard could pass a session the CLI would fail.
+- `bundle --policy` ignored the policy's `url_hosts`, timeouts, and URL caps; it now
+  applies them (with `--allow-url-hosts` as an explicit override).
+- Deleting while a session was running could move a live run's directory; store
+  mutations now share one lock, and a prune that loses the race skips that session
+  instead of aborting mid-way.
+- `RemoveOrphan` re-checks the age floor at removal time, so a directory created
+  after the scan is not swept away.
 - A policy file containing `null`, or a valid object followed by junk, was accepted
   (the former silently disabled every gate). Both are now parse errors, and a file
   that enables no gates prints a warning.
