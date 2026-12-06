@@ -23,6 +23,13 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 - `audit --all` skips running sessions: a live debate has no verdict yet, so it is
   not a failed audit. The skip count is printed; `--include-running` opts in.
 
+### Security
+
+- Shareable pages (receipt, report, event stream) no longer put the API token in
+  the URL. The dashboard now opens a 30-minute token scoped to one action and one
+  session, refreshed on click, so forwarding a link cannot be replayed to start
+  debates or read another session. Old `?token=` links keep working.
+
 ### Fixed
 
 - `require_url_sources` downgraded to a warning when nothing had been fetched, so

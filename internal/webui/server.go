@@ -226,15 +226,28 @@ func isLoopbackHost(rawHost string) bool {
 }
 
 func (s *Server) withAPIAuth(next http.HandlerFunc) http.HandlerFunc {
-	return s.withAuth(false, "GET, POST, PUT, PATCH, DELETE, OPTIONS", true, next)
+	return s.withAuth(false, "GET, POST, PUT, PATCH, DELETE, OPTIONS", true, next, nil)
 }
 
-func (s *Server) withReportAuth(next http.HandlerFunc) http.HandlerFunc {
-	return s.withAuth(true, "GET, OPTIONS", false, next)
+// withScopedAuth authorizes a shareable page. The URL carries either the API
+// token (backwards compatible for older links) or a short-lived token bound to
+// this one action and session, so a forwarded link cannot be replayed elsewhere.
+func (s *Server) withScopedAuth(scope string, next http.HandlerFunc) http.HandlerFunc {
+	return s.withAuth(true, "GET, OPTIONS", false, next, func(r *http.Request, got string) bool {
+		if tokenEquals(got, s.apiToken) {
+			return true
+		}
+		id, err := sessionIDFromPath(r.URL.Path)
+		if err != nil {
+			return false
+		}
+		return verifyScopedToken([]byte(s.apiToken), scope, id, got, time.Now())
+	})
 }
 
 // withAuth is the single shared authorization core for JSON APIs, HTML reports, and SSE streams.
-func (s *Server) withAuth(allowQueryToken bool, allowMethods string, jsonErrors bool, next http.HandlerFunc) http.HandlerFunc {
+// queryTokenOK, when non-nil, decides whether a URL-supplied token is acceptable.
+func (s *Server) withAuth(allowQueryToken bool, allowMethods string, jsonErrors bool, next http.HandlerFunc, queryTokenOK func(*http.Request, string) bool) http.HandlerFunc {
 	deny := func(w http.ResponseWriter, msg string) {
 		if jsonErrors {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": msg})
@@ -245,10 +258,18 @@ func (s *Server) withAuth(allowQueryToken bool, allowMethods string, jsonErrors 
 	return func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		gotToken := r.Header.Get("X-Council-Token")
+		fromQuery := false
 		if gotToken == "" && allowQueryToken {
 			gotToken = r.URL.Query().Get("token")
+			if gotToken == "" {
+				gotToken = r.URL.Query().Get("st") // scoped link token
+			}
+			fromQuery = gotToken != ""
 		}
 		validToken := tokenEquals(gotToken, s.apiToken)
+		if !validToken && fromQuery && queryTokenOK != nil {
+			validToken = queryTokenOK(r, gotToken)
+		}
 
 		if origin == "null" {
 			w.Header().Set("Access-Control-Allow-Origin", "null")
@@ -488,6 +509,11 @@ type sessionDetailResponse struct {
 	// URLSourceChecks maps a cited URL to whether its quote was found by an
 	// explicit `audit --check-urls` run. Empty when nothing was checked.
 	URLSourceChecks map[string]bool `json:"url_source_checks,omitempty"`
+	// ReportURL / ReceiptURL carry short-lived scoped tokens, so the page can be
+	// opened or forwarded without exposing the API token in the address bar.
+	ReportURL  string `json:"report_url,omitempty"`
+	ReceiptURL string `json:"receipt_url,omitempty"`
+	EventsURL  string `json:"events_url,omitempty"`
 }
 
 func (s *Server) sessionDetail(sess *debate.Session, runnerActive, orphaned bool) sessionDetailResponse {
@@ -503,6 +529,13 @@ func (s *Server) sessionDetail(sess *debate.Session, runnerActive, orphaned bool
 		if cache, err := s.store.ReadSourceChecks(sess.ID); err == nil && len(cache.Checks) > 0 {
 			resp.URLSourceChecks = cachedURLMatches(cache, sess)
 		}
+		now := time.Now()
+		base := "api/sessions/" + url.PathEscape(sess.ID)
+		exp := now.Add(scopedTokenTTL)
+		secret := []byte(s.apiToken)
+		resp.ReportURL = scopedLinkPath(base+"/report", issueScopedToken(secret, "report", sess.ID, exp))
+		resp.ReceiptURL = scopedLinkPath(base+"/receipt", issueScopedToken(secret, "receipt", sess.ID, exp))
+		resp.EventsURL = scopedLinkPath(base+"/events", issueScopedToken(secret, "events", sess.ID, exp))
 	}
 	return resp
 }
@@ -570,7 +603,7 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 	}
 	id := parts[0]
 	if len(parts) == 2 && parts[1] == "report" {
-		s.withReportAuth(func(w http.ResponseWriter, _ *http.Request) {
+		s.withScopedAuth("report", func(w http.ResponseWriter, _ *http.Request) {
 			html, err := s.store.ReadReportHTML(id)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusNotFound)
@@ -585,7 +618,7 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 2 && parts[1] == "events" {
-		s.withReportAuth(func(w http.ResponseWriter, r *http.Request) {
+		s.withScopedAuth("events", func(w http.ResponseWriter, r *http.Request) {
 			s.streamSessionEvents(w, r, id)
 		})(w, r)
 		return
@@ -616,8 +649,8 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(parts) == 2 && parts[1] == "receipt" {
 		// The receipt is a page the operator opens or forwards, not a JSON API,
-		// so it accepts the query token like report/events do.
-		s.withReportAuth(func(w http.ResponseWriter, r *http.Request) {
+		// so it accepts a scoped link token like report/events do.
+		s.withScopedAuth("receipt", func(w http.ResponseWriter, r *http.Request) {
 			s.handleSessionReceipt(w, r, id)
 		})(w, r)
 		return

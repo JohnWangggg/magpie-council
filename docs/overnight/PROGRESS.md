@@ -904,3 +904,27 @@ dashboard JS `node --check` clean.
 - Removed dead code (`pruneTargets`, `OrphanPath`).
 
 Gate: **262 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 20:45 — scoped link tokens
+
+The receipt and report links carried the full API token in the query string, so a
+forwarded link handed over control of the whole local API, not just that page.
+
+- `internal/webui/scoped.go`: HMAC-SHA256 over `<scope>\n<session>\n<exp>`, encoded
+  as `v1.<exp>.<sig>`, verified with `hmac.Equal`. Tokens are bound to one action
+  and one session and live 30 minutes.
+- `withScopedAuth(scope)` accepts either the scoped token (`?st=`) or the plain API
+  token (`?token=`, kept for older links). Report, receipt, and SSE now use it.
+- `/api/sessions/{id}` returns `report_url` / `receipt_url` / `events_url` with
+  scoped tokens, so the payload itself never contains the API token.
+- The dashboard opens a fresh link on click (the href's token may be 30 minutes
+  old), and falls back to the href if the refresh fails.
+- Tests: round trip, scope/session binding, wrong secret, expiry, garbage, a
+  receipt token rejected for report/another session, legacy `?token=` still works,
+  and the detail payload does not contain the API token.
+
+Verified in a real browser: both links carry `st=`, no `token=`, the receipt returns
+200, and the SSE stream opens with a scoped token.
+
+Gate: **267 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+dashboard JS `node --check` clean.
