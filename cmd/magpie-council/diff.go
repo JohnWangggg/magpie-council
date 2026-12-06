@@ -28,6 +28,15 @@ type diffLabels struct {
 	NoChanges   string
 	NoClaims    string
 	Decision    string
+	// Trust section: the parts a reviewer needs before trusting either verdict.
+	Trust         string
+	SignatureFrom string
+	SignatureTo   string
+	NoSignature   string
+	Fingerprint   string
+	Approvals     string
+	ApprovalGain  string
+	Rubric        string
 }
 
 func diffLabelsFor(lang string) diffLabels {
@@ -38,6 +47,9 @@ func diffLabelsFor(lang string) diffLabels {
 			Changed: "决策变化", AddedCons: "新增共识", RemovedCons: "移除共识",
 			AddedRecs: "新增建议", RemovedRecs: "移除建议", NoChanges: "两次裁决没有差异。",
 			NoClaims: "没有可比较的主张。", Decision: "决策",
+			Trust: "信任状态", SignatureFrom: "旧签名", SignatureTo: "新签名",
+			NoSignature: "未签名", Fingerprint: "指纹", Approvals: "审批记录",
+			ApprovalGain: "新增审批", Rubric: "评分标准",
 		}
 	}
 	return diffLabels{
@@ -47,6 +59,9 @@ func diffLabelsFor(lang string) diffLabels {
 		AddedRecs: "Added recommendations", RemovedRecs: "Removed recommendations",
 		NoChanges: "No differences between the two verdicts.", NoClaims: "No claims to compare.",
 		Decision: "Decision",
+		Trust:    "Trust state", SignatureFrom: "Old signature", SignatureTo: "New signature",
+		NoSignature: "unsigned", Fingerprint: "Fingerprint", Approvals: "Approvals",
+		ApprovalGain: "New approvals", Rubric: "Rubric",
 	}
 }
 
@@ -153,6 +168,10 @@ func renderDiff(from, to *debate.Session, lang string) string {
 		}
 	}
 
+	// Trust differences are usually the reason someone diffs two verdicts: the
+	// claims may read identically while one is signed, approved, and scored.
+	trustChanged := writeTrustDiff(&b, l, from, to)
+
 	changedAny := writeSection(&b, l.AddedClaims, added)
 	changedAny = writeSection(&b, l.Removed, removed) || changedAny
 	changedAny = writeSection(&b, l.Changed, changed) || changedAny
@@ -161,7 +180,7 @@ func renderDiff(from, to *debate.Session, lang string) string {
 		changedAny = writeStringDiff(&b, l.AddedCons, l.RemovedCons, from.Verdict.Consensus, to.Verdict.Consensus) || changedAny
 		changedAny = writeStringDiff(&b, l.AddedRecs, l.RemovedRecs, from.Verdict.Recommendations, to.Verdict.Recommendations) || changedAny
 	}
-	if !changedAny {
+	if !changedAny && !trustChanged {
 		fmt.Fprintf(&b, "\n%s\n", l.NoChanges)
 	}
 	return b.String()
@@ -234,4 +253,109 @@ func runDiffCLI(args []string) error {
 	}
 	fmt.Print(renderDiff(from, to, *langFlag))
 	return nil
+}
+
+// signatureState renders one session's signature as a comparable line.
+func signatureState(s *debate.Session, none string) string {
+	if s == nil || s.Signature == nil {
+		return none
+	}
+	st := debate.VerifySession(s)
+	if st.Valid {
+		return "valid · " + st.Fingerprint
+	}
+	reason := st.Error
+	if reason == "" {
+		reason = "invalid"
+	}
+	return "INVALID · " + reason
+}
+
+// approvalSummary reduces approvals to "n signed / m total" plus the operator
+// set, which is what actually changes between runs.
+func approvalSummary(s *debate.Session) (signed, total int, operators []string) {
+	if s == nil || s.Verdict == nil {
+		return 0, 0, nil
+	}
+	summary := debate.VerifyApprovals(s)
+	seen := map[string]bool{}
+	for _, c := range s.Verdict.Claims {
+		for _, a := range c.Approvals {
+			name := strings.TrimSpace(a.Operator)
+			if name == "" {
+				name = "(unnamed)"
+			}
+			if !seen[name] {
+				seen[name] = true
+				operators = append(operators, name)
+			}
+		}
+	}
+	sort.Strings(operators)
+	return summary.Signed, summary.Total, operators
+}
+
+func rubricSummary(s *debate.Session) (criteria, scored int) {
+	if s == nil || s.Verdict == nil {
+		return 0, 0
+	}
+	criteria = len(s.Criteria)
+	for _, c := range s.Criteria {
+		if _, ok := debate.CriterionScoreFor(s.Verdict.Scores, c.Name); ok {
+			scored++
+		}
+	}
+	return criteria, scored
+}
+
+// writeTrustDiff emits the trust section and reports whether anything changed.
+func writeTrustDiff(b *strings.Builder, l diffLabels, from, to *debate.Session) bool {
+	fromSig := signatureState(from, l.NoSignature)
+	toSig := signatureState(to, l.NoSignature)
+	fromSigned, fromTotal, fromOps := approvalSummary(from)
+	toSigned, toTotal, toOps := approvalSummary(to)
+	fromCrit, fromScored := rubricSummary(from)
+	toCrit, toScored := rubricSummary(to)
+
+	newOps := diffOperators(fromOps, toOps)
+	sigChanged := fromSig != toSig
+	approvalChanged := fromSigned != toSigned || fromTotal != toTotal || len(newOps) > 0
+	rubricChanged := fromScored != toScored || fromCrit != toCrit
+	if !sigChanged && !approvalChanged && !rubricChanged {
+		return false
+	}
+
+	fmt.Fprintf(b, "\n## %s\n\n", l.Trust)
+	if sigChanged {
+		fmt.Fprintf(b, "- **%s**: %s → %s\n", l.SignatureFrom, fromSig, toSig)
+	} else {
+		fmt.Fprintf(b, "- **%s**: %s\n", l.SignatureFrom, fromSig)
+	}
+	if approvalChanged {
+		fmt.Fprintf(b, "- **%s**: %d/%d → %d/%d\n", l.Approvals, fromSigned, fromTotal, toSigned, toTotal)
+		if len(newOps) > 0 {
+			fmt.Fprintf(b, "- **%s**: %s\n", l.ApprovalGain, strings.Join(newOps, ", "))
+		}
+	} else {
+		fmt.Fprintf(b, "- **%s**: %d/%d\n", l.Approvals, fromSigned, fromTotal)
+	}
+	if rubricChanged {
+		fmt.Fprintf(b, "- **%s**: %d/%d → %d/%d\n", l.Rubric, fromScored, fromCrit, toScored, toCrit)
+	}
+	return true
+}
+
+// diffOperators returns operators present in `to` but not in `from`.
+func diffOperators(from, to []string) []string {
+	seen := make(map[string]bool, len(from))
+	for _, name := range from {
+		seen[name] = true
+	}
+	var added []string
+	for _, name := range to {
+		if !seen[name] {
+			added = append(added, name)
+		}
+	}
+	return added
 }

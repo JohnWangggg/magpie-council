@@ -2,6 +2,32 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.21-dev] — unreleased
+
+### Added
+
+- `diff` now reports a **trust section**: signature state (unsigned → valid, or an
+  invalid reason), approval counts, newly added operators, and rubric coverage.
+  Two verdicts can read identically while only one is signed and approved, which is
+  exactly what a reviewer needs to see.
+- Archive health shows a **trend** against the previous scan: how many failures are
+  new, how many were fixed, or "same as last check".
+
+### Fixed
+
+- URL quote matching required only a 4-character substring, so `test` verified
+  against a page saying `latest`. It now needs a 12-rune phrase with ASCII word
+  boundaries, CJK-safe matching, and typographic quote/dash folding.
+- URL checks now have an overall wall-clock budget (`Options.TotalTimeout`, 60s in
+  the MCP path) instead of up to 20 × 10s.
+- `--check-urls` / `--require-url-sources` were accepted under `--all` and silently
+  ignored; they now run per session.
+- `/api/audit/archive` treats `limit=0` as "all" (matching the CLI) and rejects
+  negative values.
+- CI actions upgraded to Node 24 (`checkout@v7`, `setup-go@v7`, `setup-node@v7`,
+  `download-artifact@v8`, `goreleaser-action@v7`), and the manifest job no longer
+  pins an EOL Node 20.
+
 ## [0.2.20] — 2026-12-06
 
 ### Added

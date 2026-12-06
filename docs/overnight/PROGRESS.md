@@ -618,3 +618,25 @@ showing only the surviving session.
   `atStart` branch.
 - Gate: **196 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   dashboard JS `node --check` clean.
+
+## 2026-12-06 17:35 — 0.2.21-dev: diff trust section, CI on Node 24, archive trend
+
+- **`diff` trust section.** Two verdicts can have identical claims while only one is
+  signed and approved; the old diff showed neither. It now emits a trust block with
+  signature state (`unsigned → valid · SHA256:...`, or the invalid reason), approval
+  counts, newly added operators, and rubric coverage. The section is omitted when
+  nothing changed, so ordinary claim diffs stay clean. Covered by three tests
+  (gain, rubric change, unchanged-omitted).
+- **CI on Node 24.** Verified each action's `runs.using` via the GitHub API rather
+  than guessing: checkout v7, setup-go v7, setup-node v7, download-artifact v8,
+  goreleaser-action v7 all run on node24. 18 references updated across five
+  workflows. `download-artifact` v8 now defaults `digest-mismatch` to `error`
+  (good for an audit gate) and its `path` change only affects `artifact-ids`
+  downloads, which we do not use. The manifest job's own Node moved 20 → 24.
+  All YAML parses; `actionlint` clean.
+- **Archive health trend.** The overlay remembers the previous scan's failing ids in
+  memory and reports "N new failures", "N fixed", "same as last check", or "first
+  check — saved as baseline". Verified all three transitions in a browser against a
+  temp archive: baseline → tampered (+1 new) → restored (+1 fixed).
+- Gate: **199 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  dashboard JS `node --check` clean, five workflow YAMLs parse.

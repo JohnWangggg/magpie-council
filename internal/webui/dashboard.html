@@ -897,6 +897,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       archiveRow: (e, w) => `${e} 个错误 · ${w} 个警告`,
       archiveNotAuditable: "没有裁决，无法审计",
       archiveAria: "打开归档健康",
+      archiveTrendNew: (n) => `比上次新增 ${n} 个失败`,
+      archiveTrendFixed: (n) => `比上次修复 ${n} 个`,
+      archiveTrendSame: "和上次一样",
+      archiveTrendFirst: "首次检查，已记下作为对比基线",
       approvalInvalidPill: "审批签名无效",
       operatorPrompt: "你的名字（写入审批记录）",
       stepRound: (n) => `第 ${n} 轮`,
@@ -1167,6 +1171,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       archiveRow: (e, w) => `${e} error(s) · ${w} warning(s)`,
       archiveNotAuditable: "no verdict — not auditable",
       archiveAria: "Open archive health",
+      archiveTrendNew: (n) => `${n} new failure(s) since last check`,
+      archiveTrendFixed: (n) => `${n} fixed since last check`,
+      archiveTrendSame: "same as last check",
+      archiveTrendFirst: "first check — saved as the comparison baseline",
       approvalInvalidPill: "approval sig invalid",
       operatorPrompt: "Your name (recorded in the approval history)",
       stepRound: (n) => `R${n}`,
@@ -2096,6 +2104,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   let archiveReturnFocus = null;
   let archiveInFlight = false;
   let lastSessionFingerprint = "";
+  // The previous scan's failing session ids. Kept in memory only: the trend is
+  // "since you last looked", not a historical record.
+  let archivePreviousFailures = null;
   let pendingAuditFor = null;
 
   function archiveEls() {
@@ -2186,6 +2197,19 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     };
 
     let html = tiles;
+    if (archivePreviousFailures) {
+      const prev = archivePreviousFailures;
+      const now = new Set(failures.map(e => e.session_id));
+      const newOnes = failures.filter(e => !prev.has(e.session_id)).length;
+      const fixed = [...prev].filter(id => !now.has(id)).length;
+      let trend = t.archiveTrendSame;
+      if (newOnes > 0 && fixed > 0) trend = `${t.archiveTrendNew(newOnes)} · ${t.archiveTrendFixed(fixed)}`;
+      else if (newOnes > 0) trend = t.archiveTrendNew(newOnes);
+      else if (fixed > 0) trend = t.archiveTrendFixed(fixed);
+      html += `<div class="muted" style="margin:6px 0 2px">${esc(trend)}</div>`;
+    } else {
+      html += `<div class="muted" style="margin:6px 0 2px">${esc(t.archiveTrendFirst)}</div>`;
+    }
     if (!data.failed) {
       html += `<div class="muted" style="margin-top:10px">${esc(t.archiveAllPass(data.sessions))}</div>`;
     } else {
@@ -2238,6 +2262,14 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     renderArchiveLoading();
     try {
       const data = await apiFetch("./api/audit/archive?limit=30&lang=" + encodeURIComponent(lang));
+      // Remember what failed in the previous completed scan, then replace it.
+      // Doing this at fetch time (not render time) keeps the comparison stable
+      // when the overlay is reopened from cache.
+      if (archiveCache) {
+        archivePreviousFailures = new Set(
+          (archiveCache.entries || []).filter(e => !e.ok).map(e => e.session_id)
+        );
+      }
       archiveCache = data;
       renderArchiveReport(data);
       syncArchiveEntry();
