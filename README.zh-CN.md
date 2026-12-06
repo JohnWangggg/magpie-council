@@ -9,6 +9,7 @@
     <a href="#mcp-工具与评审场景">MCP 工具</a> ·
     <a href="#magpie-原生侧栏插件">原生插件</a> ·
     <a href="#数据隐私与安全边界">安全边界</a> ·
+    <a href="CHANGELOG.md">更新日志</a> ·
     <a href="PUBLISHING.md">发布指南</a>
   </p>
   <p>

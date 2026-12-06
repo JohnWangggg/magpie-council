@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to Magpie Council are recorded here. Versions follow SemVer.
+
+## [0.2.20-dev] — unreleased
+
+### Added
+
+- Dashboard **Audit** panel on completed sessions: claims/sign-off, verified
+  evidence, session signature, approval coverage, and every audit issue.
+- `GET /api/sessions/{id}/audit` returns the same auditable report as the CLI/MCP
+  tools.
+
+## [0.2.19] — 2026-12-06
+
+### Added
+
+- **`magpie-council audit`** — a CI-ready gate for session signature + pin,
+  approval-signature coverage, per-claim verbatim evidence, `file:line` sources,
+  operator sign-off, rubric completeness, and minimum approvers.
+- **`council_audit` MCP tool** — the same policy as a structured agent tool.
+- **Per-operator approval signatures** — `--operator-key` /
+  `MAGPIE_COUNCIL_OPERATOR_KEY`; each approval binds the claim content hash,
+  action, note, operator, source, and time.
+- **Operator key pins and quorum** — `--expect-operator alice=SHA256:...` and
+  `--require-distinct-operators N`; mismatches fail, unpinned operators warn.
+- **Portable artifact audit** — `verify` / `audit --session-file ./session.json`
+  without the local data directory.
+- **Reusable GitHub Actions workflow** — downloads a verdict artifact, runs the
+  gate, comments the Markdown report on the PR, and fails on a bad audit.
+- URL evidence is kept as a citation and never fetched implicitly; unresolved
+  `file:line` sources fail the audit.
+
+### Fixed
+
+- Dashboard signature-invalid hint now includes the exact
+  `magpie-council sign <session_id>` command.
+- `verify` reports approval-signature coverage and fails on tampered approvals.
+
+## [0.2.18] — 2026-12-06
+
+### Added
+
+- Ed25519 signed verdicts with canonical JSON payloads.
+- Out-of-band signer pinning via `--expect-fingerprint` / `--expect-public-key`.
+- Append-only claim approval history with operator, timestamp, source, and note.
+- Re-sign hint on the dashboard when a signed verdict changes.
+- macOS CI job (`go vet` + `go test -race`).
+
+## [0.2.17] and earlier
+
+See the GitHub releases: <https://github.com/JohnWangggg/magpie-council/releases>.

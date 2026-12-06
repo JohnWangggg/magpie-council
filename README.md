@@ -9,6 +9,7 @@
     <a href="#mcp-tools--presets">MCP Tools</a> ·
     <a href="#native-magpie-page-plugin">Magpie Plugin</a> ·
     <a href="#data-and-security">Security</a> ·
+    <a href="CHANGELOG.md">Changelog</a> ·
     <a href="PUBLISHING.md">Publishing</a>
   </p>
   <p>
