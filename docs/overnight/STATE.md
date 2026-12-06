@@ -49,6 +49,13 @@ Updated by the overnight worker after every task. Do not ask the owner.
 - [x] Audit report exposes distinct/pinned operator counts and `operator_key_mismatch`
   / `operator_unpinned` findings.
 
+## Release 0.2.19 (2026-12-06 13:25)
+
+- Shipped `v0.2.19` with the audit gate, `council_audit`, per-operator approval
+  signatures, operator pins/quorum, `--session-file`, and the reusable CI workflow.
+  GitHub Release 7 assets; npm both packages latest; MCP registry active; local
+  binary 0.2.19 checksum-verified.
+
 ## Status notes
 
 - 2026-12-06 00:40 — worker loop initialized. Latest release: 0.2.17. Main: 0.2.18-dev.

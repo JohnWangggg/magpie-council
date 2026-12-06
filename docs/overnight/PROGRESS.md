@@ -337,3 +337,16 @@ identity).
   Full gate: 128 passed / 10 packages, `-race` clean, `go vet` clean.
 - Real check: signed Alice approval + correct pin + quorum 1 passes; wrong pin emits
   `operator_key_mismatch` and exits 1.
+
+## 2026-12-06 13:25 — Release 0.2.19 shipped
+
+- Commit `8cf41f4` `release: v0.2.19`; tag `v0.2.19`.
+- GitHub Release workflow `47612773849` green in ~1m; 7 assets, not a draft:
+  `checksums.txt` + darwin/linux/windows amd64/arm64.
+- npm: `magpie-council@0.2.19` and `magpie-council-plugin@0.2.19` published; latest
+  propagated in ~2 min; `npx ... magpie-council@0.2.19 version` → 0.2.19.
+- MCP Registry: `io.github.JohnWangggg/magpie-council@0.2.19` active.
+- Local binary: downloaded `magpie-council_darwin_arm64.tar.gz`, checksum OK,
+  installed to `/opt/homebrew/bin/magpie-council`; `version` → 0.2.19.
+- Smoke: `audit` on the real signed session passes (4 claims, 6/6 verified quotes);
+  `audit --session-file ... --require-signature --json` returns ok=true.
