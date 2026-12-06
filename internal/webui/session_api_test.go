@@ -669,3 +669,96 @@ func TestSessionAuditReturnsRemedies(t *testing.T) {
 	}
 	t.Fatalf("unexpected remedies: %+v", got.Remedies)
 }
+
+func TestAuditPolicyEndpointAndApplication(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+
+	// Unconfigured: the UI must say it is on defaults, not pretend a policy ran.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/audit/policy", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("policy status %d", rec.Code)
+	}
+	var before auditPolicyResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &before); err != nil {
+		t.Fatal(err)
+	}
+	if before.Configured {
+		t.Fatal("policy should start unconfigured")
+	}
+
+	sess := &debate.Session{
+		ID: "policy-session", Status: debate.SessionCompleted, Topic: "policy", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	// Defaults: unsigned sessions are only a warning, so this passes.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/policy-session/audit", nil, srv.APIToken()))
+	var relaxed debate.AuditReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &relaxed); err != nil {
+		t.Fatal(err)
+	}
+	if !relaxed.OK {
+		t.Fatalf("defaults should pass an unsigned session: %+v", relaxed.Issues)
+	}
+
+	// With require_signature the same session fails — the dashboard now matches CI.
+	srv.SetAuditPolicy(debate.AuditPolicy{RequireSignature: true}, "/tmp/policy.json", []string{"signature"})
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/policy-session/audit", nil, srv.APIToken()))
+	var strict debate.AuditReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &strict); err != nil {
+		t.Fatal(err)
+	}
+	if strict.OK {
+		t.Fatal("a policy requiring signatures must fail an unsigned session")
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/audit/policy", nil, srv.APIToken()))
+	var after auditPolicyResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &after); err != nil {
+		t.Fatal(err)
+	}
+	if !after.Configured || after.Path != "/tmp/policy.json" || len(after.Gates) != 1 || after.Gates[0] != "signature" {
+		t.Fatalf("policy response = %+v", after)
+	}
+}
+
+func TestAuditPolicyResponseIsSerializable(t *testing.T) {
+	// debate.AuditPolicy has func fields, which json.Marshal rejects. The handler
+	// must project it instead, or the body comes back empty and the dashboard
+	// silently claims no policy is configured.
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	srv.SetAuditPolicy(debate.AuditPolicy{
+		RequireSignature: true,
+		OperatorPins:     map[string]string{"bob": "SHA256:bbbbbbbbbbbbbbbb", "alice": "SHA256:aaaaaaaaaaaaaaaa"},
+		URLSourceMatches: func(string, string) bool { return true },
+	}, "/tmp/p.json", []string{"signature"})
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/audit/policy", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if rec.Body.Len() == 0 {
+		t.Fatal("empty body: the policy struct was likely serialized directly")
+	}
+	var got auditPolicyResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("invalid JSON: %v (%s)", err, rec.Body.String())
+	}
+	if !got.Configured || got.Policy == nil || !got.Policy.RequireSignature {
+		t.Fatalf("policy = %+v", got.Policy)
+	}
+	if len(got.Policy.OperatorPins) != 2 || got.Policy.OperatorPins[0] != "alice" {
+		t.Fatalf("operator pins should be sorted names: %+v", got.Policy.OperatorPins)
+	}
+}

@@ -28,8 +28,15 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
   under, and `bundle verify --expect-policy` fails if the receipt was sealed under
   different rules.
 
+- **Dashboard uses the team policy** — `ui --policy <file>` applies the same gates
+  as `audit`/CI; the overlay shows the path and enabled gates, and states plainly
+  when it is on built-in defaults.
+
 ### Fixed
 
+- The audit-policy API returned an empty body because `debate.AuditPolicy` carries
+  function fields that `json.Marshal` rejects; it now returns a JSON-safe
+  projection (the dashboard would otherwise always claim no policy was set).
 - URL quote matching required only a 4-character substring, so `test` verified
   against a page saying `latest`. It now needs a 12-rune phrase with ASCII word
   boundaries, CJK-safe matching, and typographic quote/dash folding.

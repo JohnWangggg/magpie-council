@@ -253,3 +253,49 @@ func samePolicy(a, b policyFile) bool {
 	}
 	return bytes.Equal(norm(a), norm(b))
 }
+
+// policyGateLabels lists the gates a policy turns on, for the UI banner and the
+// CLI startup line. Empty gates means the file only loosens nothing; say so.
+func policyGateLabels(p policyFile) []string {
+	var gates []string
+	if p.Strict {
+		gates = append(gates, "strict")
+	}
+	if p.RequireSignature {
+		gates = append(gates, "signature")
+	}
+	if p.RequireEvidence {
+		gates = append(gates, "evidence")
+	}
+	if p.RequireSignOff {
+		gates = append(gates, "sign-off")
+	}
+	if p.RequireApprovals {
+		gates = append(gates, "signed-approvals")
+	}
+	if p.RequireRubric {
+		gates = append(gates, "rubric")
+	}
+	if p.MinEvidenceRatio != nil {
+		gates = append(gates, "evidence-ratio")
+	}
+	if p.RequireDistinctOperators > 0 {
+		gates = append(gates, "operator-quorum")
+	}
+	if len(p.OperatorPins) > 0 {
+		gates = append(gates, "operator-pins")
+	}
+	if p.ExpectFingerprint != "" || p.ExpectPublicKey != "" {
+		gates = append(gates, "signer-pin")
+	}
+	if p.CheckURLs {
+		gates = append(gates, "url-check")
+	}
+	if p.RequireURLSources {
+		gates = append(gates, "url-required")
+	}
+	if len(gates) == 0 {
+		gates = append(gates, "advisory")
+	}
+	return gates
+}

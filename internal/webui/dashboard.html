@@ -427,6 +427,8 @@
   .audit-issues code { font-size: 11px; }
   .audit-fix { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line-strong); }
   .audit-fix .archive-group { margin-top: 0; }
+  .audit-policy { font-size: 11px; margin: 0 0 8px; padding: 5px 8px; border-radius: var(--radius);
+    background: var(--subtle); border: 1px solid var(--line); word-break: break-all; }
   .audit-ok { color: var(--ok-fg); }
   .audit-bad { color: var(--warn-fg); }
   @media (max-width: 720px) { .audit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -881,6 +883,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       auditClose: "关闭",
       auditURLSources: (ok, total) => `URL 来源：${ok}/${total} 条引用已在页面中核对`,
       auditFixes: "怎么修",
+      auditPolicyOn: (path) => `按策略文件审计：${path}`,
+      auditPolicyGates: (gates) => `启用的门禁：${gates}`,
+      auditPolicyDefault: "未指定策略文件，按内置默认审计（可能比 CI 宽松）",
       urlCheckedOk: "已抓取页面并确认引文存在",
       urlCheckedMiss: "已抓取页面，但未找到该引文",
       urlNotChecked: "未抓取：运行 magpie-council audit --check-urls 可核对",
@@ -1156,6 +1161,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       auditClose: "Close",
       auditURLSources: (ok, total) => `URL sources: ${ok}/${total} quotes found on the page`,
       auditFixes: "How to fix",
+      auditPolicyOn: (path) => `Auditing under policy: ${path}`,
+      auditPolicyGates: (gates) => `Gates: ${gates}`,
+      auditPolicyDefault: "No policy file set; auditing with built-in defaults (may be looser than CI)",
       urlCheckedOk: "page fetched and the quote was found",
       urlCheckedMiss: "page fetched but the quote was not found",
       urlNotChecked: "not fetched — run magpie-council audit --check-urls",
@@ -2111,6 +2119,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   // The previous scan's failing session ids. Kept in memory only: the trend is
   // "since you last looked", not a historical record.
   let archivePreviousFailures = null;
+  let auditPolicyInfo = null;
   let pendingAuditFor = null;
 
   function archiveEls() {
@@ -2126,6 +2135,31 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       label: document.getElementById("archiveEntryLabel"),
       badge: document.getElementById("archiveEntryBadge"),
     };
+  }
+
+  // The policy banner matters more than it looks: a dashboard auditing with
+  // defaults shows greener numbers than CI for the same session, and without a
+  // label the operator has no way to know that.
+  async function loadAuditPolicy(force) {
+    if (auditPolicyInfo && !force) return auditPolicyInfo;
+    try {
+      auditPolicyInfo = await apiFetch("./api/audit/policy");
+    } catch {
+      auditPolicyInfo = null;
+    }
+    return auditPolicyInfo;
+  }
+
+  function auditPolicyBanner() {
+    const t = T();
+    const info = auditPolicyInfo;
+    if (!info) return "";
+    if (!info.configured) {
+      return `<div class="muted audit-policy">${esc(t.auditPolicyDefault)}</div>`;
+    }
+    const gates = (info.gates || []).join(", ");
+    return `<div class="muted audit-policy">${esc(t.auditPolicyOn(info.path))}` +
+      (gates ? ` · ${esc(t.auditPolicyGates(gates))}` : "") + `</div>`;
   }
 
   function syncArchiveEntry() {
@@ -2175,8 +2209,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (refresh) { refresh.hidden = false; refresh.textContent = t.archiveRefresh; }
     if (footMeta) footMeta.textContent = t.archiveFoot(data.limit);
     if (!body) return;
+    const banner = auditPolicyBanner();
     if (!data.sessions) {
-      body.innerHTML = `<div class="muted">${esc(t.archiveEmpty)}</div>`;
+      body.innerHTML = banner + `<div class="muted">${esc(t.archiveEmpty)}</div>`;
       return;
     }
     const failures = (data.entries || []).filter(e => !e.ok);
@@ -2200,7 +2235,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       </button>`;
     };
 
-    let html = tiles;
+    let html = banner + tiles;
     if (archivePreviousFailures) {
       const prev = archivePreviousFailures;
       const now = new Set(failures.map(e => e.session_id));
@@ -2295,6 +2330,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       close.focus();
     }
     if (refresh) refresh.onclick = () => loadArchive(true);
+    loadAuditPolicy(false).then(() => { if (archiveCache) renderArchiveReport(archiveCache); });
     loadArchive(false);
   }
 

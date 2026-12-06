@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,6 +50,85 @@ type Server struct {
 
 	runMu      sync.Mutex
 	runCancels map[string]context.CancelFunc
+
+	// Audit policy the dashboard applies, set by `ui --policy`. Nil means the
+	// built-in defaults, which the UI states explicitly rather than silently
+	// showing weaker numbers than the CI gate.
+	auditPolicy     *debate.AuditPolicy
+	auditPolicyPath string
+	auditGates      []string
+}
+
+// SetAuditPolicy makes the dashboard judge sessions with the same policy file the
+// CLI uses. Without it the UI falls back to defaults and says so.
+func (s *Server) SetAuditPolicy(policy debate.AuditPolicy, path string, gates []string) {
+	s.auditPolicy = &policy
+	s.auditPolicyPath = path
+	s.auditGates = gates
+}
+
+// baseAuditPolicy returns a copy so callers can add per-session URL resolvers
+// without mutating the shared policy.
+func (s *Server) baseAuditPolicy() debate.AuditPolicy {
+	if s.auditPolicy == nil {
+		return debate.AuditPolicy{}
+	}
+	return *s.auditPolicy
+}
+
+// auditPolicyResponse is a JSON-safe projection. debate.AuditPolicy carries
+// function fields (URL resolvers) that json.Marshal rejects, so serializing the
+// struct directly produced an empty body and a swallowed encode error.
+type auditPolicyResponse struct {
+	Configured bool                `json:"configured"`
+	Path       string              `json:"path,omitempty"`
+	Gates      []string            `json:"gates,omitempty"`
+	Policy     *auditPolicySummary `json:"policy,omitempty"`
+}
+
+type auditPolicySummary struct {
+	Strict                   bool     `json:"strict"`
+	RequireSignature         bool     `json:"require_signature"`
+	RequireSignOff           bool     `json:"require_sign_off"`
+	RequireEvidence          bool     `json:"require_evidence"`
+	RequireApprovals         bool     `json:"require_signed_approvals"`
+	RequireRubric            bool     `json:"require_rubric"`
+	MinEvidenceRatio         float64  `json:"min_evidence_ratio,omitempty"`
+	RequireDistinctOperators int      `json:"require_distinct_operators,omitempty"`
+	OperatorPins             []string `json:"operator_pins,omitempty"`
+	RequireURLSources        bool     `json:"require_url_sources"`
+}
+
+func summarizeAuditPolicy(p debate.AuditPolicy) auditPolicySummary {
+	out := auditPolicySummary{
+		Strict:                   p.Strict,
+		RequireSignature:         p.RequireSignature,
+		RequireSignOff:           p.RequireSignOff,
+		RequireEvidence:          p.RequireEvidence,
+		RequireApprovals:         p.RequireApprovals,
+		RequireRubric:            p.RequireRubric,
+		MinEvidenceRatio:         p.MinEvidenceRatio,
+		RequireDistinctOperators: p.RequireDistinctOperators,
+		RequireURLSources:        p.RequireURLSources,
+	}
+	for name := range p.OperatorPins {
+		out.OperatorPins = append(out.OperatorPins, name)
+	}
+	sort.Strings(out.OperatorPins)
+	return out
+}
+
+func (s *Server) handleAuditPolicy(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	resp := auditPolicyResponse{Configured: s.auditPolicy != nil, Path: s.auditPolicyPath, Gates: s.auditGates}
+	if s.auditPolicy != nil {
+		summary := summarizeAuditPolicy(*s.auditPolicy)
+		resp.Policy = &summary
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // New creates a new Web UI & API server.
@@ -99,6 +179,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/sessions/", s.handleSessionByID)
 	mux.HandleFunc("/api/debates", s.withAPIAuth(s.handleDebates))
 	mux.HandleFunc("/api/audit/archive", s.withAPIAuth(s.handleArchiveAudit))
+	mux.HandleFunc("/api/audit/policy", s.withAPIAuth(s.handleAuditPolicy))
 	return withLoopbackHost(mux)
 }
 
@@ -741,9 +822,10 @@ func (s *Server) handleArchiveAudit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for _, sess := range auditable {
-		archivePolicy := debate.AuditPolicy{
-			Strict:        strict,
-			RequireRubric: len(sess.Criteria) > 0,
+		archivePolicy := s.baseAuditPolicy()
+		archivePolicy.RequireRubric = archivePolicy.RequireRubric || len(sess.Criteria) > 0
+		if strict {
+			archivePolicy.Strict = true
 		}
 		if cache, err := s.store.ReadSourceChecks(sess.ID); err == nil && len(cache.Checks) > 0 {
 			archivePolicy.URLSourceMatches, archivePolicy.URLSourceFailure =
@@ -795,9 +877,10 @@ func (s *Server) handleSessionAudit(w http.ResponseWriter, r *http.Request, id s
 	lang := r.URL.Query().Get("lang")
 	// The dashboard never fetches: it only reuses URL checks the operator already
 	// ran with `magpie-council audit --check-urls`.
-	panelPolicy := debate.AuditPolicy{
-		Strict:        strict,
-		RequireRubric: len(sess.Criteria) > 0,
+	panelPolicy := s.baseAuditPolicy()
+	panelPolicy.RequireRubric = panelPolicy.RequireRubric || len(sess.Criteria) > 0
+	if strict {
+		panelPolicy.Strict = true
 	}
 	if r.URL.Query().Get("use_cached_urls") == "1" {
 		if cache, err := s.store.ReadSourceChecks(sess.ID); err == nil && len(cache.Checks) > 0 {

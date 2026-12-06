@@ -690,3 +690,20 @@ showing only the surviving session.
   `evidence_unverified` with its advice, and the warning `unsigned_session` gets no
   fix line (warnings are not actionable failures).
 - Gate: **214 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 18:20 — 0.2.21-dev: dashboard applies the team policy
+
+- `ui --policy <file>` loads the same policy file as `audit` and hands it to the
+  web server; `SetAuditPolicy` stores a copy plus the gate labels.
+- Both dashboard audit paths (single session and archive overlay) now start from
+  that policy instead of zero, so a session that fails in CI fails here too.
+- New `GET /api/audit/policy` returns `{configured, path, gates, policy}`; the
+  overlay renders "按策略文件审计：… · 启用的门禁：…" or "未指定策略文件，按内置
+  默认审计（可能比 CI 宽松）".
+- **Bug found while testing:** serializing `debate.AuditPolicy` directly produced an
+  empty body, because it holds `func` fields that `json.Marshal` rejects, and the
+  encode error was swallowed. The handler now projects to a JSON-safe struct;
+  a regression test asserts the body is non-empty and pins are sorted.
+- Verified in a browser: with `--policy`, the banner names the file and gates; with
+  no policy, the banner warns it may be looser than CI.
+- Gate: **216 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

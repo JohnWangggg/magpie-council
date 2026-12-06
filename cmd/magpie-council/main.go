@@ -198,6 +198,7 @@ func runUICLI(ctx context.Context, args []string) error {
 	dataDir := fs.String("data-dir", "", "Session storage directory")
 	fastTimeout := fs.Int("fast-timeout", 0, "Per-model call timeout in fast mode (seconds, 0 = config)")
 	deepTimeout := fs.Int("deep-timeout", 0, "Per-model call timeout in deep mode (seconds, 0 = config)")
+	policyPath := fs.String("policy", "", "Judge sessions with this audit policy file (same gates as CI)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -216,6 +217,14 @@ func runUICLI(ctx context.Context, args []string) error {
 	client := magpie.NewClient(magpie.Config{BaseURL: *baseURL, APIKey: *apiKey})
 	uiSrv := webui.New(version, client.BaseURL(), client, st, newEngineWithConfig(client, st, userCfg))
 	defer uiSrv.Close()
+	if path := strings.TrimSpace(*policyPath); path != "" {
+		file, err := loadPolicyFile(path)
+		if err != nil {
+			return err
+		}
+		uiSrv.SetAuditPolicy(file.auditPolicy(), path, policyGateLabels(file))
+		fmt.Fprintf(os.Stderr, "audit policy: %s (%s)\n", path, strings.Join(policyGateLabels(file), ", "))
+	}
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
