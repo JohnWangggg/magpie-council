@@ -42,6 +42,16 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Fixed
 
+- A gate over an **empty archive** exited 0, so a mis-pointed `--data-dir` produced a
+  green CI check. `--all` with any requirement now fails when zero sessions were
+  audited; advisory runs stay quiet.
+- A `--policy` file pin was dropped whenever the caller also passed
+  `--expect-operator`; pins now merge per operator, with the flag winning only for
+  the operator it names.
+- The URL quote floor was 12 runes for every script, which rejected ordinary
+  Chinese citations. CJK now uses an 8-rune floor.
+- `--policy -` on an interactive terminal hung waiting for input; it now explains
+  that it expects a pipe.
 - The audit-policy API returned an empty body because `debate.AuditPolicy` carries
   function fields that `json.Marshal` rejects; it now returns a JSON-safe
   projection (the dashboard would otherwise always claim no policy was set).

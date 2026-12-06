@@ -210,9 +210,20 @@ func runAuditCLI(args []string) error {
 		if merged.URLTotalBudget > 0 && !explicit["url-total-budget"] {
 			*urlTotalBudget = time.Duration(merged.URLTotalBudget) * time.Second
 		}
-		if pins := merged.OperatorPins; len(pins) > 0 && len(operatorPins) == 0 {
-			names := sortedOperatorNames(pins)
-			for _, name := range names {
+		// Merge file pins with explicit flags per operator instead of letting one
+		// source replace the other. Replacing would silently drop a required pin
+		// whenever the caller added one operator on the command line.
+		if pins := merged.OperatorPins; len(pins) > 0 {
+			explicitOps := make(map[string]bool, len(operatorPins))
+			for _, raw := range operatorPins {
+				if name, _, ok := strings.Cut(raw, "="); ok {
+					explicitOps[strings.TrimSpace(name)] = true
+				}
+			}
+			for _, name := range sortedOperatorNames(pins) {
+				if explicitOps[name] {
+					continue // the flag wins for this operator
+				}
 				operatorPins = append(operatorPins, name+"="+pins[name])
 			}
 		}
@@ -442,6 +453,12 @@ func runAuditCLI(args []string) error {
 			if n := len(delta.NewFailures); n > 0 {
 				return fmt.Errorf("batch audit found %d new failure(s) against baseline %s", n, *baselinePath)
 			}
+		}
+		// A gate over zero sessions proves nothing. Reporting success here is how
+		// a mis-pointed data directory turns into a green CI check, so treat an
+		// empty archive as a failure whenever the caller asked for a gate.
+		if gateMode && batch.Sessions == 0 {
+			return errors.New("no sessions were audited; check --data-dir / --limit")
 		}
 		if gateMode && !batch.OK() {
 			return fmt.Errorf("batch audit failed: %d of %d session(s)", batch.Failed, batch.Sessions)

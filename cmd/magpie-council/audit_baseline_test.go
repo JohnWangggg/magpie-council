@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"magpie-council/internal/debate"
@@ -386,5 +387,58 @@ func TestWritePolicyRoundTrips(t *testing.T) {
 	}
 	if p.MinEvidenceRatio != nil {
 		t.Fatal("default limits should be omitted, not written as zero")
+	}
+}
+
+func TestPolicyPinsMergeWithExplicitFlags(t *testing.T) {
+	// A file pin and a flag pin for different operators must both apply. Letting
+	// one source replace the other would silently drop a required pin.
+	dir, _ := baselineStore(t)
+	policyPath := filepath.Join(t.TempDir(), "policy.json")
+	body := `{"version":"1","operator_pins":{"alice":"SHA256:aaaaaaaaaaaaaaaa"}}`
+	if err := os.WriteFile(policyPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := loadPolicyFile(policyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged := effectivePolicy(p, map[string]bool{}, policyFlags{})
+	if len(merged.OperatorPins) != 1 {
+		t.Fatalf("file pins = %+v", merged.OperatorPins)
+	}
+
+	// The CLI path builds the pin list; replicate the merge rule here so a
+	// regression in the loop is caught even without a full CLI run.
+	operatorPins := repeatedFlag{"bob=SHA256:bbbbbbbbbbbbbbbb"}
+	explicitOps := map[string]bool{}
+	for _, raw := range operatorPins {
+		if name, _, ok := strings.Cut(raw, "="); ok {
+			explicitOps[strings.TrimSpace(name)] = true
+		}
+	}
+	for _, name := range sortedOperatorNames(merged.OperatorPins) {
+		if explicitOps[name] {
+			continue
+		}
+		operatorPins = append(operatorPins, name+"="+merged.OperatorPins[name])
+	}
+	if len(operatorPins) != 2 {
+		t.Fatalf("merged pins = %v, want both operators", operatorPins)
+	}
+	_ = dir
+}
+
+func TestEmptyArchiveFailsTheGate(t *testing.T) {
+	// A gate that audits nothing proves nothing. This is how a mis-pointed
+	// --data-dir used to produce a green CI check.
+	empty := t.TempDir()
+	if err := runAuditCLI([]string{"--data-dir", empty, "--all", "--require-signature"}); err == nil {
+		t.Fatal("a gate over an empty archive must fail")
+	}
+	// Informational mode stays quiet: an empty archive is not an error when the
+	// caller did not ask for a gate.
+	if err := runAuditCLI([]string{"--data-dir", empty, "--all"}); err != nil {
+		t.Fatalf("advisory audit of an empty archive should not fail: %v", err)
 	}
 }

@@ -741,3 +741,28 @@ showing only the surviving session.
   set the `X-Council-Token` header. The route now uses the report auth path (query
   token), like `report`/`events`; browser fetch of the real link returns 200.
 - Gate: **227 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 18:35 — 0.2.21 pre-release audit (self-run; the agent died mid-review)
+
+Reviewed the 11 commits since v0.2.20 by hand after the delegated auditor lost its
+connection. Four real issues found and fixed:
+
+1. **Empty archive passed the gate.** `audit --all --data-dir <wrong> --require-signature`
+   printed "没有失败项" and exited 0 — the same failure mode already fixed inside the
+   CI workflow, but still present in the CLI. Gate mode now fails when zero sessions
+   were audited; advisory mode stays quiet.
+2. **Policy pins could be silently dropped.** `--policy` file pins were ignored
+   wholesale when the caller also passed `--expect-operator`. Now merged per
+   operator: the flag wins only for the operator it names, other file pins survive.
+3. **CJK quote floor regression.** A flat 12-rune minimum rejected ordinary Chinese
+   citations; Han quotes now use an 8-rune floor, ASCII keeps 12 (ASCII needs word
+   boundaries to be meaningful).
+4. **`--policy -` hung on a terminal.** It now refuses a char device and explains
+   that it expects a pipe.
+
+Checked and found sound: batch URL closure captures `refs` per block (no loop-var
+aliasing), `policyFor` copies the policy value, `bundleManifest` field order keeps
+old manifests byte-identical (Policy is omitted when nil, before BundleSignature),
+`SetAuditPolicy` runs before serving so `auditGates` has no race.
+
+Gate: **231 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

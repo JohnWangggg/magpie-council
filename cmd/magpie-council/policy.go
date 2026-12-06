@@ -58,6 +58,12 @@ func loadPolicyFile(path string) (policyFile, error) {
 	var data []byte
 	var err error
 	if path == "-" {
+		// Reading from an interactive terminal would look like a hang. Refuse with
+		// a usable message instead of blocking forever.
+		if info, statErr := os.Stdin.Stat(); statErr == nil && info.Mode()&os.ModeCharDevice != 0 {
+			// A char device is a terminal or /dev/null; neither can carry a policy.
+			return p, errors.New("--policy - expects a pipe (e.g. `cat policy.json | magpie-council audit --policy -`); stdin looks like a terminal or /dev/null")
+		}
 		data, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
 		if err != nil {
 			return p, fmt.Errorf("read policy from stdin: %w", err)

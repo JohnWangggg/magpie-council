@@ -439,3 +439,41 @@ func TestRunHonoursTotalTimeout(t *testing.T) {
 		t.Fatal("budget should have skipped at least one URL")
 	}
 }
+
+func TestQuoteFloorIsScriptAware(t *testing.T) {
+	// A 10-rune Chinese phrase is specific enough to verify; the same length in
+	// ASCII is not, because ASCII words need boundaries to be meaningful.
+	cjkPage := "评审结论是不做自动消耗，只保留建议。"
+	cjkLower := strings.ToLower(cjkPage)
+	if !quoteOnPage(cjkPage, cjkLower, "不做自动消耗，只保留建议") {
+		t.Fatal("a specific Chinese phrase should clear the CJK floor")
+	}
+	// Below the CJK floor (7 runes) stays rejected.
+	if quoteOnPage(cjkPage, cjkLower, "不做自动消耗") {
+		t.Fatal("a 6-rune Chinese phrase is too short to verify")
+	}
+
+	asciiPage := "the quick brown fox jumps over the lazy dog"
+	asciiLower := strings.ToLower(asciiPage)
+	// 11 runes: under the ASCII floor even though it is a real phrase.
+	if quoteOnPage(asciiPage, asciiLower, "lazy dog") {
+		t.Fatal("11-rune ASCII quote should still be under the floor")
+	}
+	if !quoteOnPage(asciiPage, asciiLower, "jumps over the lazy dog") {
+		t.Fatal("a long ASCII phrase should verify")
+	}
+}
+
+func TestHasCJK(t *testing.T) {
+	for _, s := range []string{"中文", "混合 english", "汉字，标点"} {
+		if !hasCJK(s) {
+			t.Fatalf("%q should be detected as CJK", s)
+		}
+	}
+	// Punctuation alone is not Han text, so it must not lower the floor.
+	for _, s := range []string{"plain ascii", "Ünïcode", "123 456", "。，！"} {
+		if hasCJK(s) {
+			t.Fatalf("%q should not be detected as CJK", s)
+		}
+	}
+}

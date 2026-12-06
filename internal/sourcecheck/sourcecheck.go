@@ -539,10 +539,27 @@ func collapseSpace(s string) string {
 	return strings.TrimSpace(b.String())
 }
 
-// minQuoteRunes is the shortest quote we will call "verified". A shorter string
-// matches too much by accident, and `verified` is the only evidence a URL
-// citation has, so a false positive here is worse than a false negative.
-const minQuoteRunes = 12
+// Quote length floors. A short quote matches too much by accident, and `verified`
+// is the only evidence a URL citation has, so a false positive is worse than a
+// false negative. CJK gets a lower floor because characters carry more meaning
+// each: a 12-rune floor would reject ordinary Chinese citations like
+// "分类器只做建议不做自动消耗" (12) but also "不做自动消耗" style phrases, while an
+// 8-rune Chinese phrase is already specific.
+const (
+	minQuoteRunesASCII = 12
+	minQuoteRunesCJK   = 8
+)
+
+// hasCJK reports whether the quote contains Han characters, which decides the
+// length floor above.
+func hasCJK(s string) bool {
+	for _, r := range s {
+		if r >= 0x4E00 && r <= 0x9FFF || r >= 0x3400 && r <= 0x4DBF || r >= 0xF900 && r <= 0xFAFF {
+			return true
+		}
+	}
+	return false
+}
 
 // normalizeQuotes folds the typographic quote and dash variants that renderers
 // substitute, on both sides of the comparison. Applying it to the page too is what
@@ -560,7 +577,11 @@ func normalizeQuotes(s string) string {
 // never says it.
 func quoteOnPage(text, lowerText, quote string) bool {
 	q := collapseSpace(strings.TrimSpace(quote))
-	if len([]rune(q)) < minQuoteRunes {
+	floor := minQuoteRunesASCII
+	if hasCJK(q) {
+		floor = minQuoteRunesCJK
+	}
+	if len([]rune(q)) < floor {
 		return false
 	}
 	q = normalizeQuotes(q)
