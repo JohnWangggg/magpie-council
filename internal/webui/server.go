@@ -23,6 +23,7 @@ import (
 	"magpie-council/internal/config"
 	"magpie-council/internal/debate"
 	"magpie-council/internal/magpie"
+	"magpie-council/internal/receipt"
 	"magpie-council/internal/report"
 	"magpie-council/internal/selector"
 	"magpie-council/internal/sourcecheck"
@@ -600,6 +601,14 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 		})(w, r)
 		return
 	}
+	if len(parts) == 2 && parts[1] == "receipt" {
+		// The receipt is a page the operator opens or forwards, not a JSON API,
+		// so it accepts the query token like report/events do.
+		s.withReportAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.handleSessionReceipt(w, r, id)
+		})(w, r)
+		return
+	}
 	if len(parts) == 2 && parts[1] == "audit" {
 		s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 			s.handleSessionAudit(w, r, id)
@@ -859,6 +868,52 @@ func (s *Server) handleArchiveAudit(w http.ResponseWriter, r *http.Request) {
 		resp.Entries = append(resp.Entries, entry)
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleSessionReceipt renders the same receipt page as `bundle verify --html`,
+// but straight from the store. The page states that it was generated live, not
+// from a hash-verified bundle, so it can never be mistaken for a checked artifact.
+func (s *Server) handleSessionReceipt(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	sess, err := s.store.Load(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	lang := r.URL.Query().Get("lang")
+
+	policy := s.baseAuditPolicy()
+	policy.RequireRubric = policy.RequireRubric || len(sess.Criteria) > 0
+	if cache, err := s.store.ReadSourceChecks(sess.ID); err == nil && len(cache.Checks) > 0 {
+		policy.URLSourceMatches, policy.URLSourceFailure =
+			debate.URLSourceResolver(sourceCheckRefs(cache))
+	}
+	report := debate.AuditSession(sess, policy)
+	status := debate.VerifySession(sess)
+
+	view := receipt.View{
+		SessionID:   sess.ID,
+		Topic:       sess.Topic,
+		CreatedAt:   sess.CreatedAt,
+		ToolVersion: s.version,
+		Audit:       report,
+		Signature:   status,
+		Approvals:   debate.VerifyApprovals(sess),
+		Verified:    false,
+		PolicyGates: s.auditGates,
+		Language:    lang,
+	}
+	if s.auditPolicy != nil {
+		view.PolicyVersion = "1"
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", "receipt-"+sess.ID+".html"))
+	_, _ = w.Write([]byte(receipt.Render(view)))
 }
 
 // handleSessionAudit returns the audit report for one session. It is read-only;

@@ -762,3 +762,43 @@ func TestAuditPolicyResponseIsSerializable(t *testing.T) {
 		t.Fatalf("operator pins should be sorted names: %+v", got.Policy.OperatorPins)
 	}
 }
+
+func TestSessionReceiptEndpoint(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	sess := &debate.Session{
+		ID: "receipt-1", Status: debate.SessionCompleted, Topic: "receipt <script>", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/receipt-1/receipt?lang=en", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Fatalf("content type = %q", ct)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Verdict receipt") || !strings.Contains(body, "receipt-1") {
+		t.Fatalf("receipt body missing facts")
+	}
+	// Escaping and provenance are the two things that must never regress.
+	if strings.Contains(body, "<script>") {
+		t.Fatal("topic was not escaped")
+	}
+	if !strings.Contains(body, "not hash-verified as a bundle") {
+		t.Fatal("live receipt must say it is not a verified bundle")
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/receipt-1/receipt", nil, srv.APIToken()))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST status = %d", rec.Code)
+	}
+}

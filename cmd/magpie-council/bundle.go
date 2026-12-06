@@ -415,12 +415,7 @@ func runBundleVerifyCLI(args []string) error {
 		if !result.OK {
 			return fmt.Errorf("refusing to render a receipt for an unverified bundle")
 		}
-		view := receiptView{
-			Manifest:               manifest,
-			Signature:              status,
-			ManifestSignatureValid: manifestPresent && manifestValid,
-			Language:               "zh",
-		}
+		view := buildReceiptView(manifest, status, manifestPresent && manifestValid, "zh")
 		if err := writeReceiptHTML(path, view); err != nil {
 			return err
 		}

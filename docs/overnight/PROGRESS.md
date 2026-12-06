@@ -726,3 +726,18 @@ showing only the surviving session.
   - English and Chinese; verified in a browser on a real passing and a real failing
     session.
 - Gate: **224 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 18:50 — 0.2.21-dev: receipt page shared with the dashboard
+
+- Moved the receipt template into `internal/receipt` so the CLI and the dashboard
+  render the same page from one implementation; the CLI test file shrank to the
+  bundle-integration case, the rendering tests now cover the shared package.
+- Added `Verified` to the view: a bundle receipt says "hashes and signatures
+  checked"; a dashboard receipt says "generated live, not hash-verified". Without
+  that distinction a rendered page could be mistaken for a checked artifact.
+- `GET /api/sessions/{id}/receipt?lang=…` renders from the store with the current
+  policy; the session page has a 收据 link.
+- **Bug found in verification:** the link returned 403 because a plain `<a>` cannot
+  set the `X-Council-Token` header. The route now uses the report auth path (query
+  token), like `report`/`events`; browser fetch of the real link returns 200.
+- Gate: **227 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

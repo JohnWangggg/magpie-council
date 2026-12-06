@@ -883,6 +883,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       auditClose: "关闭",
       auditURLSources: (ok, total) => `URL 来源：${ok}/${total} 条引用已在页面中核对`,
       auditFixes: "怎么修",
+      receiptBtn: "收据",
       auditPolicyOn: (path) => `按策略文件审计：${path}`,
       auditPolicyGates: (gates) => `启用的门禁：${gates}`,
       auditPolicyDefault: "未指定策略文件，按内置默认审计（可能比 CI 宽松）",
@@ -1161,6 +1162,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       auditClose: "Close",
       auditURLSources: (ok, total) => `URL sources: ${ok}/${total} quotes found on the page`,
       auditFixes: "How to fix",
+      receiptBtn: "Receipt",
       auditPolicyOn: (path) => `Auditing under policy: ${path}`,
       auditPolicyGates: (gates) => `Gates: ${gates}`,
       auditPolicyDefault: "No policy file set; auditing with built-in defaults (may be looser than CI)",
@@ -3204,6 +3206,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           ${s.verdict ? `<button class="btn" id="exportAdrBtn" type="button">${esc(t.exportAdr)}</button>` : ""}
           ${s.verdict ? `<button class="btn" id="copyVerdictBtn" type="button">${esc(t.copyVerdict)}</button>` : ""}
           ${s.verdict ? `<button class="btn" id="auditBtn" type="button">${esc(t.auditBtn)}</button>` : ""}
+          <a class="btn" href="./api/sessions/${encodeURIComponent(s.id)}/receipt?lang=${encodeURIComponent(lang)}&token=${encodeURIComponent(TOKEN)}" target="_blank" rel="noopener">${esc(t.receiptBtn)}</a>
           ${canContinue ? `<button class="btn ${isResuming ? "primary" : ""}" id="toggleFuBtn" type="button">${esc(isResuming ? t.resumeBtn : t.followUpBtn)}</button>` : ""}
           <a class="btn" href="./api/sessions/${encodeURIComponent(s.id)}/report?token=${encodeURIComponent(TOKEN)}" target="_blank">${esc(t.openReport)}</a>
         </div>
