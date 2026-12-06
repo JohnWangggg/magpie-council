@@ -6,6 +6,9 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Fixed
 
+- **`prune` by status** — `magpie-council prune --status failed [--older-than 48h]`
+  previews matches and only deletes with `--force`; running sessions are refused
+  unless `--include-running` is passed explicitly. Deletions go to the trash.
 - **Deleting a session is now recoverable.** `Delete` moves the session into
   `.trash/<id>-<timestamp>` instead of erasing it, so a mistaken "clear completed"
   click can be undone. `magpie-council trash` lists entries, `--restore latest`

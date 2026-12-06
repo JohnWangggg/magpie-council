@@ -1,0 +1,108 @@
+package main
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"magpie-council/internal/debate"
+	"magpie-council/internal/store"
+)
+
+func pruneFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(id, status string, age time.Duration) *debate.Session {
+		return &debate.Session{
+			ID: id, Status: status, Topic: id, Provider: "auto", Mode: "fast", MaxRounds: 1,
+			CreatedAt: time.Now().UTC().Add(-age),
+		}
+	}
+	for _, s := range []*debate.Session{
+		mk("p-completed", debate.SessionCompleted, time.Hour),
+		mk("p-failed", debate.SessionFailed, 48*time.Hour),
+		mk("p-running", debate.SessionRunning, time.Minute),
+	} {
+		if _, err := st.Save(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestPruneRequiresStatus(t *testing.T) {
+	dir := pruneFixture(t)
+	// No status means no deletion: the command must not guess.
+	if err := runPruneCLI([]string{"--data-dir", dir}); err == nil {
+		t.Fatal("prune without --status should be refused")
+	}
+	if err := runPruneCLI([]string{"--data-dir", dir, "--status", "nonsense"}); err == nil {
+		t.Fatal("unknown status should be refused")
+	}
+}
+
+func TestPruneRefusesRunningByDefault(t *testing.T) {
+	dir := pruneFixture(t)
+	err := runPruneCLI([]string{"--data-dir", dir, "--status", "running"})
+	if err == nil {
+		t.Fatal("pruning running sessions should require --include-running")
+	}
+}
+
+func TestPrunePreviewsThenForces(t *testing.T) {
+	dir := pruneFixture(t)
+	// Preview must not delete anything.
+	if err := runPruneCLI([]string{"--data-dir", dir, "--status", "failed"}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := store.NewFSStore(dir)
+	if _, err := st.Load("p-failed"); err != nil {
+		t.Fatal("preview deleted the session")
+	}
+
+	if err := runPruneCLI([]string{"--data-dir", dir, "--status", "failed", "--force"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Load("p-failed"); err == nil {
+		t.Fatal("--force should have moved the failed session")
+	}
+	// Completed ones are untouched because they were not named.
+	if _, err := st.Load("p-completed"); err != nil {
+		t.Fatal("unrelated status was pruned")
+	}
+	// And it is recoverable.
+	entries, err := st.ListTrash()
+	if err != nil || len(entries) != 1 || entries[0].SessionID != "p-failed" {
+		t.Fatalf("trash = %+v err=%v", entries, err)
+	}
+}
+
+func TestPruneOlderThan(t *testing.T) {
+	dir := pruneFixture(t)
+	// 24h cutoff excludes the 1h-old completed session but keeps the 48h failed one.
+	if err := runPruneCLI([]string{"--data-dir", dir, "--status", "completed,failed", "--older-than", "24h", "--force"}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := store.NewFSStore(dir)
+	if _, err := st.Load("p-failed"); err == nil {
+		t.Fatal("48h failed session should have been pruned")
+	}
+	if _, err := st.Load("p-completed"); err != nil {
+		t.Fatal("1h completed session is newer than the cutoff and should survive")
+	}
+}
+
+func TestPruneDoesNotTouchRunningEvenWhenOtherStatusesNamed(t *testing.T) {
+	dir := pruneFixture(t)
+	if err := runPruneCLI([]string{"--data-dir", dir, "--status", "completed,failed", "--force"}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := store.NewFSStore(filepath.Clean(dir))
+	if _, err := st.Load("p-running"); err != nil {
+		t.Fatal("running session must survive a status-scoped prune")
+	}
+}

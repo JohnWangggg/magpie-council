@@ -223,6 +223,10 @@ magpie-council audit <session_id> --require-signed-approvals \
   --expect-operator alice=SHA256:... --expect-operator bob=SHA256:... \
   --require-distinct-operators 2
 
+# 按状态清理：先预览，加 --force 才真删（running 默认拒绝）
+magpie-council prune --status failed
+magpie-council prune --status failed --older-than 48h --force
+
 # 删除可恢复：会话先移入 .trash，再决定是否真的清掉
 magpie-council trash                      # 列出可恢复的删除
 magpie-council trash --restore latest     # 恢复最近删掉的那个

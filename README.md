@@ -229,6 +229,10 @@ magpie-council audit <session_id> --require-signed-approvals \
   --expect-operator alice=SHA256:... --expect-operator bob=SHA256:... \
   --require-distinct-operators 2
 
+# Prune by status: preview first, then --force (running is refused by default)
+magpie-council prune --status failed
+magpie-council prune --status failed --older-than 48h --force
+
 # Deleting is recoverable: sessions go to .trash before removal
 magpie-council trash                      # list recoverable deletions
 magpie-council trash --restore latest     # bring the newest one back

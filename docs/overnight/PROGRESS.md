@@ -792,3 +792,20 @@ irreversible. Fixed:
   path-traversal rejection.
 
 Gate: **234 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 18:45 — prune by status
+
+The owner confirmed the deleted sessions were their own cleanup, and that they had
+meant to delete the *failed* ones too — the dashboard's "clear completed" only
+touches `completed`, so `failed` survived.
+
+- `magpie-council prune --status failed[,completed] [--older-than 48h] [--force]`
+  - previews by default; nothing is deleted without `--force`
+  - refuses `running` unless `--include-running` is given, because a live debate is
+    not clutter
+  - deletions go through `Delete`, so they land in `.trash` and are recoverable
+- Ran it on the owner's store: 7 failed sessions moved to trash, 2 entries left
+  (one running, one orphaned lock dir with no `session.json`).
+- Tests: status required, unknown status, running refusal, preview-does-not-delete,
+  force+trash round trip, `--older-than` cutoff, running survives a mixed prune.
+- Gate: **239 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
