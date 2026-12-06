@@ -10,6 +10,7 @@ import (
 
 	"magpie-council/internal/config"
 	"magpie-council/internal/debate"
+	"magpie-council/internal/signing"
 	"magpie-council/internal/store"
 )
 
@@ -270,6 +271,10 @@ func (f *repeatedFlag) Set(value string) error {
 	return nil
 }
 
+func claimOperatorKeyDefault() string {
+	return strings.TrimSpace(os.Getenv("MAGPIE_COUNCIL_OPERATOR_KEY"))
+}
+
 func claimOperatorDefault() string {
 	if v := strings.TrimSpace(os.Getenv("MAGPIE_COUNCIL_OPERATOR")); v != "" {
 		return v
@@ -291,6 +296,7 @@ func runClaimsCLI(args []string) error {
 	fs.Var(&decides, "decide", "Record an operator decision as CLAIM=approve|revise|hold, or CLAIM= to clear (repeatable)")
 	note := fs.String("note", "", "Note stored with every --decide entry (max 300 characters)")
 	operator := fs.String("operator", claimOperatorDefault(), "Operator name recorded in the approval history")
+	operatorKey := fs.String("operator-key", claimOperatorKeyDefault(), "Ed25519 private key that signs each approval (default: MAGPIE_COUNCIL_OPERATOR_KEY)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
@@ -341,8 +347,15 @@ func runClaimsCLI(args []string) error {
 		if noteSet {
 			notePtr = note
 		}
-		if sess, err = st.SetClaimDecision(sess.ID, ref, decision, notePtr,
-			store.ClaimActionMeta{Operator: *operator, Source: "cli"}); err != nil {
+		meta := store.ClaimActionMeta{Operator: *operator, Source: "cli"}
+		if path := strings.TrimSpace(*operatorKey); path != "" {
+			key, keyErr := signing.LoadPrivateKey(path)
+			if keyErr != nil {
+				return keyErr
+			}
+			meta.SigningKey = key
+		}
+		if sess, err = st.SetClaimDecision(sess.ID, ref, decision, notePtr, meta); err != nil {
 			return err
 		}
 	}

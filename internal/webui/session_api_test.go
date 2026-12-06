@@ -355,3 +355,43 @@ func TestSessionDetailSignatureInvalidAfterClaimChange(t *testing.T) {
 		t.Fatalf("signature status after claim change = %+v", got.SignatureStatus)
 	}
 }
+
+func TestSessionDetailApprovalStatus(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID:        "approval-status",
+		Status:    debate.SessionCompleted,
+		Topic:     "approval status",
+		Provider:  "auto",
+		Mode:      "fast",
+		MaxRounds: 1,
+		Verdict: &debate.Verdict{Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "sign approvals", Decision: debate.ClaimHold},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.store.SetClaimDecision(sess.ID, "C1", debate.ClaimApprove, nil,
+		store.ClaimActionMeta{Operator: "alice", Source: "cli", SigningKey: key}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/approval-status", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detail: %d %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		ApprovalStatus debate.ApprovalSummary `json:"approval_status"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ApprovalStatus.Total != 1 || got.ApprovalStatus.Signed != 1 || got.ApprovalStatus.Valid != 1 {
+		t.Fatalf("approval status = %+v", got.ApprovalStatus)
+	}
+}

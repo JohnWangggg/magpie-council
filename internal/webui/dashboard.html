@@ -381,6 +381,10 @@
   .claim-history ol { margin:6px 0 0; padding-left:18px; }
   .claim-history li { margin:3px 0; }
   .claim-history .who { color:var(--fg); font-weight:600; }
+  .claim-history .sig-ok { color:var(--ok-fg); }
+  .claim-history .sig-bad { color:var(--warn-fg); font-weight:600; }
+  .approval-summary { margin:4px 0 0; font-size:11px; color:var(--muted); }
+  .approval-summary.bad { color:var(--warn-fg); }
   .claim-text { margin:5px 0 7px; font-weight:600; }
   .claim-copy { font-size:12px; margin:6px 0; padding:7px 9px; border-radius:7px; background:var(--card); border:1px dashed var(--line-strong); }
   .claim-copy-label { display:block; font-size:10.5px; color:var(--muted); margin-bottom:2px; }
@@ -800,6 +804,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       approvalHistory: "审批记录",
       approvalCleared: "清除裁决",
       approvalNote: "备注",
+      approvalSigned: "已签",
+      approvalUnsigned: "未签",
+      approvalCheckBad: "有审批签名校验失败，请运行 magpie-council verify",
+      approvalInvalidPill: "审批签名无效",
       operatorPrompt: "你的名字（写入审批记录）",
       stepRound: (n) => `第 ${n} 轮`,
       stepJudge: "裁判",
@@ -1032,6 +1040,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       approvalHistory: "Approval history",
       approvalCleared: "Cleared decision",
       approvalNote: "Note",
+      approvalSigned: "signed",
+      approvalUnsigned: "unsigned",
+      approvalCheckBad: "Some approval signatures failed to verify — run magpie-council verify",
+      approvalInvalidPill: "approval sig invalid",
       operatorPrompt: "Your name (recorded in the approval history)",
       stepRound: (n) => `R${n}`,
       stepJudge: "Judge",
@@ -2461,7 +2473,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       const history = approvals.length ? `
         <details class="claim-history">
           <summary>${esc(t.approvalHistory)} (${approvals.length})</summary>
-          <ol>${approvals.map(a => `<li><span class="who">${esc(a.operator || "unknown")}</span> · ${esc(approvalLabel(a))} · ${esc(new Date(a.at).toLocaleString())}${a.note ? ` · ${esc(a.note)}` : ""}</li>`).join("")}</ol>
+          <ol>${approvals.map(a => {
+            const signed = !!(a.signature && a.public_key);
+            const sig = signed
+              ? `<span class="sig-ok" title="${esc(a.public_key)}">✓ ${esc(t.approvalSigned)}</span>`
+              : `<span class="sig-bad">⚠ ${esc(t.approvalUnsigned)}</span>`;
+            return `<li><span class="who">${esc(a.operator || "unknown")}</span> · ${esc(approvalLabel(a))} · ${esc(new Date(a.at).toLocaleString())} · ${sig}${a.note ? ` · ${esc(a.note)}` : ""}</li>`;
+          }).join("")}</ol>
         </details>` : "";
       const note = editable ? `
         <div class="claim-note-edit">
@@ -2732,6 +2750,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (s.total_duration_ms > 0) pills.push(`<span class="pill">${esc(t.duration((s.total_duration_ms / 1000).toFixed(1)))}</span>`);
     if (s.total_prompt_tokens > 0 || s.total_completion_tokens > 0) pills.push(`<span class="pill">${esc(t.tokens(s.total_prompt_tokens || 0, s.total_completion_tokens || 0))}</span>`);
     if (s.estimated_cost_usd > 0 || s.max_cost_usd > 0) pills.push(`<span class="pill">${esc(t.costText((s.estimated_cost_usd || 0).toFixed(4), (s.max_cost_usd || 0).toFixed(4)))}</span>`);
+    if (s.approval_status && s.approval_status.signed > 0) {
+      const aOK = (s.approval_status.invalid || 0) === 0;
+      const aLabel = aOK
+        ? `${s.approval_status.valid}/${s.approval_status.signed} ` + t.approvalSigned
+        : `${s.approval_status.invalid} ` + t.approvalInvalidPill;
+      pills.push(`<span class="pill" title="${esc(t.approvalCheckBad)}" style="${aOK ? "" : "color:var(--warn-fg);border-color:var(--warn);"}">${aOK ? "✓ " : "⚠ "}${esc(aLabel)}</span>`);
+    }
     if (s.signature_status && s.signature_status.present) {
       const sigOK = s.signature_status.valid;
       const sigTitle = t.signatureTitle + (s.signature_status.fingerprint ? " · " + s.signature_status.fingerprint : "");

@@ -114,6 +114,7 @@ Environment Variables:
   MAGPIE_COUNCIL_ALLOWED_ROOTS Optional colon-separated allowed root directories for context_files
   MAGPIE_COUNCIL_SIGN_KEY      Optional Ed25519 key file; signs completed sessions automatically
   MAGPIE_COUNCIL_OPERATOR      Default operator name recorded in claim approval history
+  MAGPIE_COUNCIL_OPERATOR_KEY  Optional Ed25519 key that signs each claim approval
 `, version)
 }
 

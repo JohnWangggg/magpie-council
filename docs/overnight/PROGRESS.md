@@ -262,3 +262,28 @@ is 0.2.18 and verifies + pins correctly on a real signed session. Suite stays at
 tests, race and vet clean. Nothing is blocked; the only open items are the
 non-blocking follow-ups listed above (top one: per-operator authenticated approval
 identity).
+
+## 2026-12-06 12:50 — Post-night: per-operator approval signatures (P1 follow-up)
+
+- Motivation: `--operator alice` was self-asserted, so the approval history could
+  not prove who acted. Now each approval can be signed by the operator's own key.
+- Change:
+  - `internal/debate/approval.go` — `ApprovalPayload` binds session, claim ID,
+    claim content hash, action, decision, note, operator, source, and time.
+    `ClaimContentHash` covers the judge claim + evidence + proposed copy, **not**
+    operator fields or approvals, so later notes/decisions stay valid.
+  - `ClaimApproval` gained `public_key`, `signature`, `payload_sha256`.
+  - Store: `ClaimActionMeta.SigningKey`; signed approvals are written by both
+    `SetClaimDecision` and `SetClaimNote`.
+  - CLI: `claims --operator-key` / `MAGPIE_COUNCIL_OPERATOR_KEY`.
+  - `verify` prints `approval signatures: N signed, M invalid` and exits 1 if any
+    approval fails; `--json` returns `session_signature` + `approvals`.
+  - Dashboard: approval pill (`✓ 1/1 已签`), per-entry `✓ 已签` / `⚠ 未签`,
+    detail API `approval_status`.
+  - ADR + transcript: each approval line now ends with signed/unsigned status.
+- Tests: 116 passed / 10 packages, `-race` clean, `go vet` clean, `gofmt -l` empty.
+- End-to-end (temp copies): alice signs an approval with her key, bob records an
+  unsigned note, `verify` reports `1 signed, all valid`; editing the claim text
+  makes both the session signature and the approval invalid with explicit errors;
+  ADR shows `alice · adopt · 2026-12-06 04:58 · signed`; dashboard shows
+  `✓ 1/1 已签` and `✓ 已签` in the expanded history.

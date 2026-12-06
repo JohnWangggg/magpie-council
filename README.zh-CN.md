@@ -158,7 +158,10 @@ magpie-council session <session_id> --report
 magpie-council claims <session_id>
 
 # 记录人工裁决；与裁判建议并存持久化
-magpie-council claims <session_id> --operator alice --decide C2=approve --decide C3=hold --note "已在预发环境核对"
+magpie-council claims <session_id> --operator alice --operator-key ~/.config/magpie-council/alice.key \
+  --decide C2=approve --decide C3=hold --note "已在预发环境核对"
+# verify 同时汇总审批签名覆盖，审批被篡改会直接失败
+magpie-council verify <session_id> --expect-fingerprint SHA256:...
 magpie-council claims <session_id> --decide C2=          # 清除某条人工裁决
 
 magpie-council claims <session_id> --json
@@ -267,6 +270,7 @@ magpie-council verify <session_id> --expect-fingerprint SHA256:<fingerprint>
 | `MAGPIE_COUNCIL_ALLOWED_ROOTS` | *(不限)* | 可选冒号分隔允许根目录列表，用于限制 `context_files` 可读取范围 |
 | `MAGPIE_COUNCIL_SIGN_KEY` | *(未设置)* | 可选 Ed25519 私钥文件；会话完成后自动签名 |
 | `MAGPIE_COUNCIL_OPERATOR` | `$USER` | 审批记录中默认的操作人名称 |
+| `MAGPIE_COUNCIL_OPERATOR_KEY` | *(未设置)* | 可选 Ed25519 私钥，为每条审批签名并绑定当时的结论内容 |
 | `MAGPIE_COUNCIL_BIN` | 自动探测 | 显式指定供 `magpie-plugin/index.mjs` 启动的可执行文件路径 |
 
 ## 数据隐私与安全边界

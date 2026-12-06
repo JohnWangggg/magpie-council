@@ -180,19 +180,39 @@ func runVerifyCLI(args []string) error {
 	}
 	status := debate.VerifySession(sess)
 	pinErr := checkSignaturePins(status, pins)
+	approvals := debate.VerifyApprovals(sess)
 	if *asJSON {
-		if err := writeJSON(os.Stdout, status); err != nil {
+		if err := writeJSON(os.Stdout, struct {
+			Session   debate.SignatureStatus `json:"session_signature"`
+			Approvals debate.ApprovalSummary `json:"approvals"`
+		}{status, approvals}); err != nil {
 			return err
 		}
-	} else if !status.Present {
-		fmt.Println("unsigned: no signature on this session")
-	} else if status.Valid {
-		fmt.Printf("valid signature\nfingerprint: %s\nsigned at: %s\n", status.Fingerprint, status.SignedAt.Format("2006-01-02 15:04:05 MST"))
-	} else {
-		fmt.Printf("INVALID signature: %s\n", status.Error)
+	}
+	if !*asJSON {
+		if approvals.Signed > 0 {
+			if approvals.Invalid > 0 {
+				fmt.Printf("approval signatures: %d signed, %d invalid\n", approvals.Signed, approvals.Invalid)
+				for _, msg := range approvals.Errors {
+					fmt.Printf("  - %s\n", msg)
+				}
+			} else {
+				fmt.Printf("approval signatures: %d signed, all valid\n", approvals.Signed)
+			}
+		}
+		if !status.Present {
+			fmt.Println("unsigned: no signature on this session")
+		} else if status.Valid {
+			fmt.Printf("valid signature\nfingerprint: %s\nsigned at: %s\n", status.Fingerprint, status.SignedAt.Format("2006-01-02 15:04:05 MST"))
+		} else {
+			fmt.Printf("INVALID signature: %s\n", status.Error)
+		}
 	}
 	if pinErr != nil {
 		return pinErr
+	}
+	if approvals.Invalid > 0 {
+		return fmt.Errorf("%d approval signature(s) invalid", approvals.Invalid)
 	}
 	if !status.Present {
 		return errors.New("session is unsigned")

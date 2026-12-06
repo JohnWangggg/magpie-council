@@ -310,6 +310,12 @@ func normalizeEvidenceText(s string) string {
 // Markdown transcript. Ordering, IDs, and evidence flags match the CLI so an
 // offline transcript and `magpie-council claims` agree line for line.
 func formatClaimsLedgerMarkdown(claims []ClaimVerdict, lang string) string {
+	return formatClaimsLedgerMarkdownForSession("", claims, lang)
+}
+
+// formatClaimsLedgerMarkdownForSession renders the ledger with session-scoped
+// approval verification, so signature status and replay checks are correct.
+func formatClaimsLedgerMarkdownForSession(sessionID string, claims []ClaimVerdict, lang string) string {
 	if len(claims) == 0 {
 		return ""
 	}
@@ -388,7 +394,16 @@ func formatClaimsLedgerMarkdown(claims []ClaimVerdict, lang string) string {
 				} else if a.Action == "clear" {
 					action = text("清除裁决", "cleared")
 				}
-				line := fmt.Sprintf("    - %s · %s · %s", a.Operator, action, a.At.Format("2006-01-02 15:04"))
+				sigStatus := VerifyApproval(sessionID, c, a)
+				sigLabel := text("未签", "unsigned")
+				if sigStatus.Present {
+					if sigStatus.Valid {
+						sigLabel = text("已签", "signed")
+					} else {
+						sigLabel = text("签名无效", "signature invalid")
+					}
+				}
+				line := fmt.Sprintf("    - %s · %s · %s · %s", a.Operator, action, a.At.Format("2006-01-02 15:04"), sigLabel)
 				if n := strings.TrimSpace(a.Note); n != "" {
 					line += " · " + n
 				}

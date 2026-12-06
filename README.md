@@ -163,7 +163,10 @@ magpie-council session <session_id> --report
 magpie-council claims <session_id>
 
 # Record a human decision on claims; it is persisted beside the judge's call
-magpie-council claims <session_id> --operator alice --decide C2=approve --decide C3=hold --note "verified in staging"
+magpie-council claims <session_id> --operator alice --operator-key ~/.config/magpie-council/alice.key \
+  --decide C2=approve --decide C3=hold --note "verified in staging"
+# `verify` also reports approval-signature coverage and fails on tampered approvals
+magpie-council verify <session_id> --expect-fingerprint SHA256:...
 magpie-council claims <session_id> --decide C2=          # clear an operator override
 
 magpie-council claims <session_id> --json
@@ -281,6 +284,7 @@ The native page plugin in [`magpie-plugin/`](magpie-plugin) follows Magpie's `ki
 | `MAGPIE_COUNCIL_ALLOWED_ROOTS` | *(unrestricted)* | Optional colon-separated allowlist restricting which root directories `context_files` may read |
 | `MAGPIE_COUNCIL_SIGN_KEY` | *(unset)* | Optional Ed25519 key file; completed sessions are signed automatically |
 | `MAGPIE_COUNCIL_OPERATOR` | `$USER` | Default operator name recorded in claim approval history |
+| `MAGPIE_COUNCIL_OPERATOR_KEY` | *(unset)* | Optional Ed25519 key that signs each claim approval, binding it to the claim content |
 | `MAGPIE_COUNCIL_BIN` | Auto-resolved | Explicit path to the `magpie-council` binary used by `magpie-plugin/index.mjs` |
 
 ## Data and Security

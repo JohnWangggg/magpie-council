@@ -12,42 +12,46 @@ import (
 )
 
 type adrLabels struct {
-	Title           string
-	Status          string
-	Proposed        string
-	Accepted        string
-	Partially       string
-	Session         string
-	Date            string
-	Judge           string
-	Rounds          string
-	Cost            string
-	Budget          string
-	Context         string
-	Decision        string
-	Consequences    string
-	Consensus       string
-	Disagreement    string
-	Pro             string
-	Con             string
-	Ledger          string
-	Provenance      string
-	Transcript      string
-	Report          string
-	OperatorNote    string
-	JudgeCall       string
-	NoClaims        string
-	Signature       string
-	Signed          string
-	Unsigned        string
-	SignatureOK     string
-	SignatureBad    string
-	Fingerprint     string
-	SignedAt        string
-	VerifyWith      string
-	ApprovalHistory string
-	ApprovalCleared string
-	ApprovalNote    string
+	Title             string
+	Status            string
+	Proposed          string
+	Accepted          string
+	Partially         string
+	Session           string
+	Date              string
+	Judge             string
+	Rounds            string
+	Cost              string
+	Budget            string
+	Context           string
+	Decision          string
+	Consequences      string
+	Consensus         string
+	Disagreement      string
+	Pro               string
+	Con               string
+	Ledger            string
+	Provenance        string
+	Transcript        string
+	Report            string
+	OperatorNote      string
+	JudgeCall         string
+	NoClaims          string
+	Signature         string
+	Signed            string
+	Unsigned          string
+	SignatureOK       string
+	SignatureBad      string
+	Fingerprint       string
+	SignedAt          string
+	VerifyWith        string
+	ApprovalHistory   string
+	ApprovalCleared   string
+	ApprovalNote      string
+	ApprovalSigned    string
+	ApprovalUnsigned  string
+	ApprovalInvalid   string
+	ApprovalSummaryLn string
 }
 
 func adrLabelsFor(lang string) adrLabels {
@@ -65,6 +69,7 @@ func adrLabelsFor(lang string) adrLabels {
 			Fingerprint: "指纹", SignedAt: "签名时间",
 			VerifyWith: "验证命令", ApprovalHistory: "审批记录",
 			ApprovalCleared: "清除裁决", ApprovalNote: "备注",
+			ApprovalSigned: "已签", ApprovalUnsigned: "未签", ApprovalInvalid: "签名无效",
 		}
 	}
 	return adrLabels{
@@ -80,6 +85,7 @@ func adrLabelsFor(lang string) adrLabels {
 		Fingerprint: "Fingerprint", SignedAt: "Signed at",
 		VerifyWith: "Verify with", ApprovalHistory: "Approval history",
 		ApprovalCleared: "cleared", ApprovalNote: "note",
+		ApprovalSigned: "signed", ApprovalUnsigned: "unsigned", ApprovalInvalid: "signature invalid",
 	}
 }
 
@@ -197,7 +203,16 @@ func RenderADR(sess *debate.Session, lang string) string {
 				} else if a.Action == "clear" {
 					action = l.ApprovalCleared
 				}
-				line := fmt.Sprintf("- %s · %s · %s", a.Operator, action, a.At.Format("2006-01-02 15:04"))
+				sigStatus := debate.VerifyApproval(sess.ID, c, a)
+				sigLabel := l.ApprovalUnsigned
+				if sigStatus.Present {
+					if sigStatus.Valid {
+						sigLabel = l.ApprovalSigned
+					} else {
+						sigLabel = l.ApprovalInvalid
+					}
+				}
+				line := fmt.Sprintf("- %s · %s · %s · %s", a.Operator, action, a.At.Format("2006-01-02 15:04"), sigLabel)
 				if n := strings.TrimSpace(a.Note); n != "" {
 					line += " · " + n
 				}

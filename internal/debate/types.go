@@ -161,12 +161,15 @@ type CriterionScore struct {
 // ClaimApproval is one append-only operator action on a claim. It preserves
 // who acted, what they did, and when, instead of only the latest value.
 type ClaimApproval struct {
-	Operator string        `json:"operator,omitempty"`
-	Action   string        `json:"action"` // decide, note, clear
-	Decision ClaimDecision `json:"decision,omitempty"`
-	Note     string        `json:"note,omitempty"`
-	At       time.Time     `json:"at"`
-	Source   string        `json:"source,omitempty"` // cli, dashboard, api
+	Operator      string        `json:"operator,omitempty"`
+	Action        string        `json:"action"` // decide, note, clear
+	Decision      ClaimDecision `json:"decision,omitempty"`
+	Note          string        `json:"note,omitempty"`
+	At            time.Time     `json:"at"`
+	Source        string        `json:"source,omitempty"` // cli, dashboard, api
+	PublicKey     string        `json:"public_key,omitempty"`
+	Signature     string        `json:"signature,omitempty"`
+	PayloadSHA256 string        `json:"payload_sha256,omitempty"`
 }
 
 // ClaimVerdict is one auditable decision in the verdict ledger.
@@ -665,7 +668,7 @@ func FormatVerdictSummaryLocalized(s *Session, lang string) string {
 		}
 	}
 
-	sb.WriteString(formatClaimsLedgerMarkdown(s.Verdict.Claims, lang))
+	sb.WriteString(formatClaimsLedgerMarkdownForSession(s.ID, s.Verdict.Claims, lang))
 
 	return sb.String()
 }

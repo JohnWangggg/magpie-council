@@ -1,6 +1,8 @@
 package store
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"os"
 	"strings"
@@ -382,5 +384,62 @@ func TestFSStoreClaimApprovalHistory(t *testing.T) {
 	}
 	if updated.Verdict.Claims[0].OperatorDecision != "" || updated.Verdict.Claims[0].OperatorNote != "" {
 		t.Fatalf("latest fields not cleared: %+v", updated.Verdict.Claims[0])
+	}
+}
+
+func TestFSStoreSignedApproval(t *testing.T) {
+	st, err := NewFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID:        "signed-approval",
+		Status:    debate.SessionCompleted,
+		Topic:     "signed approval",
+		Provider:  "auto",
+		Mode:      selector.ModeFast,
+		MaxRounds: 1,
+		Verdict: &debate.Verdict{Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "sign each approval", Decision: debate.ClaimHold},
+		}},
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := st.SetClaimDecision(sess.ID, "C1", debate.ClaimApprove, nil,
+		ClaimActionMeta{Operator: "alice", Source: "cli", SigningKey: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := updated.Verdict.Claims[0]
+	if len(claim.Approvals) != 1 {
+		t.Fatalf("approvals = %+v", claim.Approvals)
+	}
+	if claim.Approvals[0].Signature == "" || claim.Approvals[0].PublicKey == "" {
+		t.Fatalf("approval not signed: %+v", claim.Approvals[0])
+	}
+	status := debate.VerifyApproval(sess.ID, claim, claim.Approvals[0])
+	if !status.Valid {
+		t.Fatalf("stored approval invalid: %+v", status)
+	}
+
+	// Without a key the approval is still recorded, just unsigned.
+	plain := "plain note"
+	unsigned, err := st.SetClaimNote(sess.ID, "C1", &plain,
+		ClaimActionMeta{Operator: "bob", Source: "dashboard"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := unsigned.Verdict.Claims[0].Approvals
+	if len(last) != 2 || last[1].Signature != "" {
+		t.Fatalf("unsigned approval = %+v", last)
+	}
+	summary := debate.VerifyApprovals(unsigned)
+	if summary.Total != 2 || summary.Signed != 1 || summary.Valid != 1 {
+		t.Fatalf("summary = %+v", summary)
 	}
 }

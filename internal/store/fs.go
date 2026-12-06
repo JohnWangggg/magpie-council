@@ -1,6 +1,7 @@
 package store
 
 import (
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -276,8 +277,9 @@ func findClaim(claims []debate.ClaimVerdict, ref string) (int, bool) {
 // claim to the judge's call.
 // ClaimActionMeta identifies who performed a claim action and where it came from.
 type ClaimActionMeta struct {
-	Operator string
-	Source   string
+	Operator   string
+	Source     string
+	SigningKey ed25519.PrivateKey
 }
 
 const maxClaimApprovals = 50
@@ -366,14 +368,20 @@ func (s *FSStore) SetClaimDecision(sessionID, claimRef string, decision debate.C
 	if !hasDecision {
 		action = "clear"
 	}
-	appendClaimApproval(claim, debate.ClaimApproval{
+	entry := debate.ClaimApproval{
 		Operator: operator,
 		Action:   action,
 		Decision: claim.OperatorDecision,
 		Note:     claim.OperatorNote,
 		At:       now,
 		Source:   source,
-	})
+	}
+	if len(meta) > 0 && len(meta[0].SigningKey) > 0 {
+		if err := debate.SignApproval(sessionID, *claim, &entry, meta[0].SigningKey); err != nil {
+			return nil, err
+		}
+	}
+	appendClaimApproval(claim, entry)
 	sess.UpdatedAt = now
 	if _, err := s.Save(sess); err != nil {
 		return nil, err
@@ -419,14 +427,20 @@ func (s *FSStore) SetClaimNote(sessionID, claimRef string, note *string, meta ..
 		claim.OperatorNoteAt = &now
 	}
 	operator, source := claimActionMeta(meta)
-	appendClaimApproval(claim, debate.ClaimApproval{
+	entry := debate.ClaimApproval{
 		Operator: operator,
 		Action:   "note",
 		Decision: claim.OperatorDecision,
 		Note:     claim.OperatorNote,
 		At:       now,
 		Source:   source,
-	})
+	}
+	if len(meta) > 0 && len(meta[0].SigningKey) > 0 {
+		if err := debate.SignApproval(sessionID, *claim, &entry, meta[0].SigningKey); err != nil {
+			return nil, err
+		}
+	}
+	appendClaimApproval(claim, entry)
 	sess.UpdatedAt = now
 	if _, err := s.Save(sess); err != nil {
 		return nil, err

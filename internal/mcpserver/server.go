@@ -89,6 +89,7 @@ type DebateOutput struct {
 	MaxCostUSD       float64                 `json:"max_cost_usd,omitempty"`
 	BudgetExceeded   bool                    `json:"budget_exceeded,omitempty"`
 	SignatureStatus  *debate.SignatureStatus `json:"signature_status,omitempty"`
+	ApprovalStatus   *debate.ApprovalSummary `json:"approval_status,omitempty"`
 	TranscriptPath   string                  `json:"transcript_path"`
 	ReportHTMLPath   string                  `json:"report_html_path,omitempty"`
 	ProgressMessage  string                  `json:"progress_message,omitempty"`
@@ -120,6 +121,7 @@ type SessionOutput struct {
 	MaxCostUSD       float64                 `json:"max_cost_usd,omitempty"`
 	BudgetExceeded   bool                    `json:"budget_exceeded,omitempty"`
 	SignatureStatus  *debate.SignatureStatus `json:"signature_status,omitempty"`
+	ApprovalStatus   *debate.ApprovalSummary `json:"approval_status,omitempty"`
 	Error            string                  `json:"error,omitempty"`
 	TranscriptPath   string                  `json:"transcript_path"`
 	ReportHTMLPath   string                  `json:"report_html_path,omitempty"`
@@ -447,6 +449,7 @@ func (s *Server) handleSession(_ context.Context, _ *mcp.CallToolRequest, in Ses
 		MaxCostUSD:       sess.MaxCostUSD,
 		BudgetExceeded:   sess.BudgetExceeded,
 		SignatureStatus:  signatureStatus(sess),
+		ApprovalStatus:   approvalStatus(sess),
 		Error:            sess.Error,
 		TranscriptPath:   sess.TranscriptPath,
 		ReportHTMLPath:   sess.ReportHTMLPath,
@@ -526,6 +529,7 @@ func sessionToDebateOutput(sess *debate.Session) DebateOutput {
 		MaxCostUSD:       sess.MaxCostUSD,
 		BudgetExceeded:   sess.BudgetExceeded,
 		SignatureStatus:  signatureStatus(sess),
+		ApprovalStatus:   approvalStatus(sess),
 		TranscriptPath:   sess.TranscriptPath,
 		ReportHTMLPath:   sess.ReportHTMLPath,
 		ProgressMessage:  sess.ProgressMessage,
@@ -539,6 +543,17 @@ func signatureStatus(sess *debate.Session) *debate.SignatureStatus {
 	}
 	status := debate.VerifySession(sess)
 	return &status
+}
+
+func approvalStatus(sess *debate.Session) *debate.ApprovalSummary {
+	if sess == nil {
+		return nil
+	}
+	summary := debate.VerifyApprovals(sess)
+	if summary.Total == 0 {
+		return nil
+	}
+	return &summary
 }
 
 func formatSeatsInline(seats []selector.SeatConfig) string {

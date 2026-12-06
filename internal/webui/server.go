@@ -386,6 +386,7 @@ type sessionDetailResponse struct {
 	RunnerActive    bool                    `json:"runner_active,omitempty"`
 	Orphaned        bool                    `json:"orphaned,omitempty"`
 	SignatureStatus *debate.SignatureStatus `json:"signature_status,omitempty"`
+	ApprovalStatus  *debate.ApprovalSummary `json:"approval_status,omitempty"`
 }
 
 func (s *Server) sessionDetail(sess *debate.Session, runnerActive, orphaned bool) sessionDetailResponse {
@@ -393,6 +394,11 @@ func (s *Server) sessionDetail(sess *debate.Session, runnerActive, orphaned bool
 	if sess != nil && sess.Signature != nil {
 		status := debate.VerifySession(sess)
 		resp.SignatureStatus = &status
+	}
+	if sess != nil {
+		if summary := debate.VerifyApprovals(sess); summary.Total > 0 {
+			resp.ApprovalStatus = &summary
+		}
 	}
 	return resp
 }

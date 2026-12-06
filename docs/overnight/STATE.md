@@ -10,12 +10,23 @@ Updated by the overnight worker after every task. Do not ask the owner.
 
 ## Follow-ups (not blocking release)
 
-- P1: per-operator signatures / authenticated approval identity
+- [x] P1: per-operator approval signatures (`--operator-key` / `MAGPIE_COUNCIL_OPERATOR_KEY`; `verify` summarizes)
 - P1: `council_verify` MCP tool or a `signature_status` health check in CI
 - P2: GitHub Action PR comment / Magpie marketplace listing
 - P2: URL source fetching for evidence (security-sensitive; do not rush)
 - P3: GitHub Actions pins still target Node 20 (runner deprecation annotation on
   `checkout@v4` / `setup-go@v5` / `setup-node@v4`); bump action majors when time permits.
+
+## Post-night batch (2026-12-06 afternoon)
+
+- Per-operator approval signatures: each ClaimApproval can carry an Ed25519
+  signature bound to the claim content hash (judge claim + evidence, not operator
+  fields), so later notes/decisions stay valid while content edits fail.
+- `verify` reports approval-signature coverage and exits non-zero on any invalid
+  approval; `--json` returns `session_signature` + `approvals`.
+- Dashboard shows an approval pill (`✓ 1/1 已签`), per-entry signed/unsigned marks,
+  and detail API returns `approval_status`.
+- ADR + transcript list each approval with signed/unsigned status.
 
 ## Status notes
 
