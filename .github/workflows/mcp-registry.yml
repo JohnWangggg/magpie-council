@@ -1,0 +1,68 @@
+name: Publish to MCP Registry
+
+# The registry JWT from `mcp-publisher login github` expires, and the interactive
+# device flow needs a browser, so publishing used to fail silently on a machine
+# where nobody was watching. GitHub Actions OIDC has no long-lived credential and
+# is accepted by the registry for the io.github.<owner> namespace.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to publish (defaults to the latest release)
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: tag
+        run: |
+          set -euo pipefail
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            echo "ref=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+            echo "ref=$tag" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tag.outputs.ref }}
+
+      - name: Verify manifest version matches the tag
+        run: |
+          set -euo pipefail
+          tag="${{ steps.tag.outputs.ref }}"
+          manifest=$(node -p "require('./server.json').version")
+          if [ "v$manifest" != "$tag" ]; then
+            echo "server.json says $manifest but the tag is $tag" >&2
+            exit 1
+          fi
+
+      - name: Install mcp-publisher
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" \
+            | tar -xz mcp-publisher
+          ./mcp-publisher --version
+
+      - name: Login with OIDC
+        # OIDC proves the workflow runs in JohnWangggg/magpie-council, which is the
+        # namespace server.json publishes under; no token is stored anywhere.
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish
+        run: ./mcp-publisher publish
