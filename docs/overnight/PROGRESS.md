@@ -287,3 +287,22 @@ identity).
   makes both the session signature and the approval invalid with explicit errors;
   ADR shows `alice · adopt · 2026-12-06 04:58 · signed`; dashboard shows
   `✓ 1/1 已签` and `✓ 已签` in the expanded history.
+
+## 2026-12-06 13:12 — Post-night batch 2: audit gate + council_audit
+
+- Added `internal/debate/audit.go`: `AuditSession` produces an `AuditReport` with
+  session signature/pin, approval-signature coverage, per-claim verified evidence,
+  operator sign-off, rubric completeness, and explicit error/warning issues.
+- Added `magpie-council audit <id>` with `--strict`, `--require-signature`,
+  `--require-sign-off`, `--require-evidence`, `--require-signed-approvals`,
+  `--require-rubric`, `--min-evidence-ratio`, `--json`, and the same
+  `--expect-fingerprint` / `--expect-public-key` pins as `verify`.
+- Added `council_audit` MCP tool with the same policy and a Markdown summary.
+- Moved pin checking into `debate.CheckSignaturePins` so CLI, audit, and MCP share
+  one implementation.
+- Tests: audit policy matrix (clean, unverified evidence, missing sign-off, missing
+  rubric, signed/tampered/strict, approval signatures), MCP tool output, tool count.
+  Full gate: 125 passed / 10 packages, `-race` clean, `go vet` clean, `gofmt` empty.
+- Real-session check: `audit 20261205-161425-3bb4f954` passes; `--require-sign-off`
+  lists C1–C4 as errors and exits 1; a wrong fingerprint pin fails with
+  `signature_pin_mismatch`.

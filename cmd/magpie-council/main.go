@@ -29,7 +29,7 @@ import (
 	"magpie-council/internal/webui"
 )
 
-var version = "0.2.18"
+var version = "0.2.19-dev"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -69,6 +69,8 @@ func run(args []string) error {
 		return runSignCLI(args[1:])
 	case "verify":
 		return runVerifyCLI(args[1:])
+	case "audit":
+		return runAuditCLI(args[1:])
 	case "config":
 		return runConfigCLI(args[1:])
 	case "ui":
@@ -100,6 +102,7 @@ Usage:
   magpie-council keygen [flags]               Create an Ed25519 signing key
   magpie-council sign [flags] <id>            Sign a session's current verdict/ledger
   magpie-council verify [flags] <id>          Verify a session signature (--expect-fingerprint pins the signer)
+  magpie-council audit [flags] <id>           Gate on evidence, sign-off, rubric, and signatures
   magpie-council config [show|set|reset]     View or update default preferences (~/.config/magpie-council/config.json)
   magpie-council ui [flags]                  Serve local spectator & archive panel (used by Magpie page plugin)
   magpie-council version                     Print version

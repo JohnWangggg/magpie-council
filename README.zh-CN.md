@@ -12,7 +12,7 @@
     <a href="PUBLISHING.md">发布指南</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.2.18-3b5fe0?style=flat-square" alt="Version 0.2.18">
+    <img src="https://img.shields.io/badge/version-0.2.19--dev-3b5fe0?style=flat-square" alt="Version 0.2.19-dev">
     <img src="https://img.shields.io/badge/Go-1.26%2B%20·%20零%20CGO-00ADD8?style=flat-square" alt="Go Zero CGO">
     <img src="https://img.shields.io/badge/Magpie-%3E%3D0.1.1340-6366f1?style=flat-square" alt="Magpie >=0.1.1340">
     <img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License">
@@ -162,6 +162,8 @@ magpie-council claims <session_id> --operator alice --operator-key ~/.config/mag
   --decide C2=approve --decide C3=hold --note "已在预发环境核对"
 # verify 同时汇总审批签名覆盖，审批被篡改会直接失败
 magpie-council verify <session_id> --expect-fingerprint SHA256:...
+# CI 门禁：证据未验证、未签核或签名异常都会退出非零
+magpie-council audit <session_id> --require-signature --require-sign-off --require-evidence --min-evidence-ratio 1
 magpie-council claims <session_id> --decide C2=          # 清除某条人工裁决
 
 magpie-council claims <session_id> --json
@@ -204,6 +206,10 @@ magpie-council verify <session_id>
 
 # 带外固定签名密钥（指纹由 keygen 打印）
 magpie-council verify <session_id> --expect-fingerprint SHA256:<fingerprint>
+
+# CI 门禁：未签核、证据未验证或签名异常都会退出非零
+magpie-council audit <session_id> --require-signature --require-sign-off \
+  --require-evidence --expect-fingerprint SHA256:<fingerprint>
 ```
 
 ## MCP 工具与评审场景
@@ -215,6 +221,7 @@ magpie-council verify <session_id> --expect-fingerprint SHA256:<fingerprint>
 | `council_providers` | 列出当前可用供应商、自定义显示名、路由组、模型与额度健康度 | `provider`（供应商 ID、显示名或子串） |
 | `council_debate` | 发起新会议或基于 `session_id` 追问续辩（支持 12s 进度心跳与 `async: true` 后台执行） | `topic`、`provider`、`all_models`、`seats`、`models`、`mode`、`preset`、`cost_preference`、`context`、`context_files`（支持 `:start-end` 行号区间）、`max_context_runes`、`criteria`、`drafts`、`max_cost_usd`、`session_id`、`follow_up`、`async` |
 | `council_session` | 查询运行进度（含活跃锁状态与孤儿恢复指引）或读取终局裁决、`report.html` 路径与完整实录 | `session_id`、`include_transcript`、`round` |
+| `council_audit` | 把已落盘的裁决当门禁审：签名与指纹、审批签名覆盖、逐条证据、人工签核、评分完整性 | `session_id`、`strict`、`require_signature`、`require_sign_off`、`require_evidence`、`require_signed_approvals`、`require_rubric`、`min_evidence_ratio`、`expect_fingerprint` |
 
 ### 深度模式与评审预设
 

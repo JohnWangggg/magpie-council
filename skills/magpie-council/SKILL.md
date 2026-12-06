@@ -29,6 +29,7 @@ description: Run an auditable multi-model council for decisions that are expensi
    - 只有“选错很贵”且用户接受成本时，才传 `drafts: 2` 或 `drafts: 3` 做 Best-of-N；每席调用量约为 N+1 倍，不要默认开启。
 4. **长会议异步模式与状态跟进**：
    - 当参会模型数 >= 4 或 `mode: "deep"` 时，优先传 `async: true` 立即拿到 `session_id`，随后定时调用 `council_session(session_id)` 轮询直到状态变为 `completed`，避免客户端单次工具调用超时。
+   - 把裁决写进 PR、发布说明或决策记录前，先调 `council_audit(session_id, require_signature=true, require_sign_off=true, require_evidence=true, expect_fingerprint="SHA256:...")`；`ok=false` 就当门禁失败，不要继续。
    - 若用户对终局裁决有新约束或想针对某个分歧点继续深挖，调用 `council_debate(session_id, follow_up)` 原班席位追问续辩。
 5. **输出落地**：
    - 会议完成后，向用户简明汇报：参会模型阵容、核心共识、未解决分歧与可执行行动项，并附上持久化战报 `report.html` 路径；如用户要求直接修复，再基于裁决逐项评估并动手验证。

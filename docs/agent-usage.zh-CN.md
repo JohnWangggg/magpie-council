@@ -8,7 +8,7 @@
 
 | 入口 | 适用 | 一次性成本 |
 | --- | --- | --- |
-| **MCP 工具** `council_debate` / `council_session`（推荐） | Agent 会调工具，且它手上已经有本次会话的上下文，一次调用即可开会 | 注册一次 |
+| **MCP 工具** `council_debate` / `council_session` / `council_audit`（推荐） | Agent 会调工具，且它手上已经有本次会话的上下文，一次调用即可开会 | 注册一次 |
 | **CLI** `magpie-council run` | 没有 MCP、写脚本或 CI/无人值守 | 二进制在 `PATH` |
 | **侧栏页面**（议会 / Council） | 看 SSE 实时进度、回看历史、导出 2x PNG、续跑被中断的会议 | `magpie plugin add` |
 
@@ -21,15 +21,16 @@ magpie library mcp add council \
   call-timeout=300 idle=never
 ```
 
-工具名是 `council_providers`、`council_debate`、`council_session`（部分宿主会加前缀，例如 `mcp__council__council_debate`）。
+工具名是 `council_providers`、`council_debate`、`council_session`、`council_audit`（部分宿主会加前缀，例如 `mcp__council__council_debate`）。
 
-## 会话中途开会的五步
+## 会话中途开会的六步
 
 1. **先判断值不值得开会**：适用于判断型且有分歧的决策——方案取舍、原因不明但线索多条的问题、安全评审、路线图权衡。查资料、改单文件、本地可验证的事不值得；一场会要多次模型调用，把成本花在「选错很贵」的地方。
 2. **让 Agent 写简报，而不是让你重述**：它已经读过代码，让它把**核实过的事实**压成 `context`（现状、发现、已试过的方案、约束、要裁决的问题），再用 `context_files` 指向绝对路径与精确行号。绝不要「盲开会」：前提错了，会议只会更自信地错。
 3. **按问题类型选 preset**：`code_review`（为何坏/该优化什么）、`security`（威胁建模）、`architecture`（结构与演进）、`product`（范围与优先级）；单次工作内的决定用 `fast`，不可逆的决定用 `deep`。
 4. **开完就继续干活**：`deep` 或席位 ≥4 时传 `async: true`，立刻拿 `session_id`，之后用 `council_session(session_id)` 轮询，避免单次工具调用被长时间占用。
-5. **把裁决落回当前会话**：向用户汇报共识、未解决分歧、行动项，附上 `report.html` 路径；若某个分歧重要，用 `follow_up` 让原班席位续辩。之后可在侧栏页面回看归档。
+5. **交给别人或写进决策记录前，先过审计门禁**：用 `council_audit(session_id, require_signature=true, require_sign_off=true, require_evidence=true, expect_fingerprint="SHA256:...")` 检查签名、指纹、审批签名、逐条证据与签核。`ok` 为 false 或 CLI 退出非零时可当 CI 门禁。
+6. **把裁决落回当前会话**：向用户汇报共识、未解决分歧、行动项，附上 `report.html` 路径；若某个分歧重要，用 `follow_up` 让原班席位续辩。之后可在侧栏页面回看归档。
 
 ### 可直接粘贴给 Agent 的话术
 

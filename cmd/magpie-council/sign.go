@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
@@ -114,38 +113,12 @@ type verifyPins struct {
 // checkSignaturePins enforces out-of-band trust anchors so that rewriting
 // session.json and re-signing with an attacker's key cannot pass verify.
 func checkSignaturePins(status debate.SignatureStatus, pins verifyPins) error {
-	if !pins.fingerprintSet && !pins.publicKeySet {
-		return nil
-	}
-	if !status.Present {
-		return errors.New("cannot check the pinned key: session is unsigned")
-	}
-	if pins.fingerprintSet {
-		want, err := signing.ParseFingerprint(pins.fingerprint)
-		if err != nil {
-			return fmt.Errorf("invalid --expect-fingerprint: %w", err)
-		}
-		if status.Fingerprint == "" {
-			return errors.New("cannot check --expect-fingerprint: the session's public key is unreadable")
-		}
-		if !strings.EqualFold(want, status.Fingerprint) {
-			return fmt.Errorf("fingerprint mismatch: session is signed by %s, expected %s", status.Fingerprint, want)
-		}
-	}
-	if pins.publicKeySet {
-		want, err := signing.DecodePublicKey(pins.publicKey)
-		if err != nil {
-			return fmt.Errorf("invalid --expect-public-key: %w", err)
-		}
-		got, err := signing.DecodePublicKey(status.PublicKey)
-		if err != nil {
-			return errors.New("cannot check --expect-public-key: the session's public key is unreadable")
-		}
-		if !bytes.Equal(want, got) {
-			return fmt.Errorf("public key mismatch: session is signed by %s, expected %s", signing.Fingerprint(got), signing.Fingerprint(want))
-		}
-	}
-	return nil
+	return debate.CheckSignaturePins(status, debate.PinPolicy{
+		Fingerprint:    pins.fingerprint,
+		FingerprintSet: pins.fingerprintSet,
+		PublicKey:      pins.publicKey,
+		PublicKeySet:   pins.publicKeySet,
+	})
 }
 
 func runVerifyCLI(args []string) error {

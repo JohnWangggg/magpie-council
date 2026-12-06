@@ -12,7 +12,7 @@
     <a href="PUBLISHING.md">Publishing</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.2.18-3b5fe0?style=flat-square" alt="Version 0.2.18">
+    <img src="https://img.shields.io/badge/version-0.2.19--dev-3b5fe0?style=flat-square" alt="Version 0.2.19-dev">
     <img src="https://img.shields.io/badge/Go-1.26%2B%20·%20Zero%20CGO-00ADD8?style=flat-square" alt="Go Zero CGO">
     <img src="https://img.shields.io/badge/Magpie-%3E%3D0.1.1340-6366f1?style=flat-square" alt="Magpie >=0.1.1340">
     <img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License">
@@ -167,6 +167,8 @@ magpie-council claims <session_id> --operator alice --operator-key ~/.config/mag
   --decide C2=approve --decide C3=hold --note "verified in staging"
 # `verify` also reports approval-signature coverage and fails on tampered approvals
 magpie-council verify <session_id> --expect-fingerprint SHA256:...
+# Audit gate for CI: exit non-zero on unverified evidence, missing sign-off, or a bad signature
+magpie-council audit <session_id> --require-signature --require-sign-off --require-evidence --min-evidence-ratio 1
 magpie-council claims <session_id> --decide C2=          # clear an operator override
 
 magpie-council claims <session_id> --json
@@ -210,6 +212,10 @@ magpie-council verify <session_id>
 
 # Pin the signer out of band (use the fingerprint printed by keygen)
 magpie-council verify <session_id> --expect-fingerprint SHA256:<fingerprint>
+
+# CI gate: unsigned claims, unverified quotes, or a bad signature exit non-zero
+magpie-council audit <session_id> --require-signature --require-sign-off \
+  --require-evidence --expect-fingerprint SHA256:<fingerprint>
 ```
 
 ## MCP Tools & Presets
@@ -221,6 +227,7 @@ magpie-council verify <session_id> --expect-fingerprint SHA256:<fingerprint>
 | `council_providers` | List enabled Magpie providers, custom display names, routing groups, models, context windows, and quota health | `provider` (ID, display name, or substring) |
 | `council_debate` | Convene a new debate or continue an existing `session_id` (supports 12s progress heartbeats and `async: true` background execution) | `topic`, `provider`, `all_models`, `seats`, `models`, `mode`, `preset`, `cost_preference`, `context`, `context_files` (supports `:start-end`), `max_context_runes`, `criteria`, `drafts`, `max_cost_usd`, `session_id`, `follow_up`, `async` |
 | `council_session` | Poll running progress (including live lock & orphan recovery hints) or fetch the final verdict, `report.html` path, and optional verbatim transcript | `session_id`, `include_transcript`, `round` |
+| `council_audit` | Gate a persisted verdict on signature validity/pin, approval-signature coverage, per-claim evidence, sign-off, and rubric completeness | `session_id`, `strict`, `require_signature`, `require_sign_off`, `require_evidence`, `require_signed_approvals`, `require_rubric`, `min_evidence_ratio`, `expect_fingerprint` |
 
 ### Modes & Presets
 

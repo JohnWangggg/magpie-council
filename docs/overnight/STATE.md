@@ -28,6 +28,12 @@ Updated by the overnight worker after every task. Do not ask the owner.
   and detail API returns `approval_status`.
 - ADR + transcript list each approval with signed/unsigned status.
 
+## Post-night batch 2 (2026-12-06 13:10)
+
+- [x] `magpie-council audit` — CI gate for signature/pin, approval signatures, per-claim
+  evidence, sign-off, rubric completeness; `--json` + exit code.
+- [x] `council_audit` MCP tool — same policy, structured `ok` + human-readable Markdown.
+
 ## Status notes
 
 - 2026-12-06 00:40 — worker loop initialized. Latest release: 0.2.17. Main: 0.2.18-dev.

@@ -11,7 +11,7 @@ a prerequisite for starting.
 
 | Path | When | Cost of setup |
 | --- | --- | --- |
-| **MCP tools** `council_debate` / `council_session` (recommended) | The agent can call tools. It already holds the session context, so it can summarize and launch in one call. | Register once (below) |
+| **MCP tools** `council_debate` / `council_session` / `council_audit` (recommended) | The agent can call tools. It already holds the session context, so it can summarize and launch in one call. | Register once (below) |
 | **CLI** `magpie-council run` | No MCP, scripted, or a headless/CI job. | Binary on `PATH` |
 | **Sidebar page** (`Council / 议会`) | Watch SSE live, replay archived sessions, export 2x PNG share cards, resume an orphaned run. | `magpie plugin add` |
 
@@ -24,7 +24,7 @@ magpie library mcp add council \
   call-timeout=300 idle=never
 ```
 
-Tools appear as `council_providers`, `council_debate`, `council_session` (client-prefixed in some
+Tools appear as `council_providers`, `council_debate`, `council_session`, `council_audit` (client-prefixed in some
 harnesses, e.g. `mcp__council__council_debate`).
 
 ## Mid-session playbook
@@ -44,7 +44,8 @@ harnesses, e.g. `mcp__council__council_debate`).
 4. **Launch, then keep working.** Pass `async: true` whenever the run is `deep` or has 4+ seats; the call
    returns a `session_id` immediately instead of blocking the tool call. Poll with
    `council_session(session_id)` — status, live round, then the verdict.
-5. **Land the verdict in the session.** Summarize consensus, unresolved disagreements and action items in
+5. **Gate the verdict before handing it off.** Call `council_audit(session_id, require_signature=true, require_sign_off=true, require_evidence=true, expect_fingerprint="SHA256:...")` when the decision is going into a PR, release, or compliance record. Its `ok` field and non-zero CLI exit make it usable as CI.
+6. **Land the verdict in the session.** Summarize consensus, unresolved disagreements and action items in
    the conversation; link the persisted `report.html`; continue the same seats with `follow_up` when a
    disagreement matters. The archive is then browsable from the sidebar page.
 

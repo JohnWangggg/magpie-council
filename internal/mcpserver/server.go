@@ -128,6 +128,26 @@ type SessionOutput struct {
 	Transcript       string                  `json:"transcript,omitempty"`
 }
 
+// AuditInput defines parameters for council_audit.
+type AuditInput struct {
+	SessionID         string  `json:"session_id" jsonschema:"Debate session ID to audit"`
+	Strict            bool    `json:"strict,omitempty" jsonschema:"Treat warnings as failures"`
+	RequireSignature  bool    `json:"require_signature,omitempty" jsonschema:"Fail when the session is unsigned"`
+	RequireSignOff    bool    `json:"require_sign_off,omitempty" jsonschema:"Fail unless every claim has an operator decision"`
+	RequireEvidence   bool    `json:"require_evidence,omitempty" jsonschema:"Fail when a claim has no verified supporting quote"`
+	RequireApprovals  bool    `json:"require_signed_approvals,omitempty" jsonschema:"Fail when any approval lacks an operator signature"`
+	RequireRubric     bool    `json:"require_rubric,omitempty" jsonschema:"Fail when a declared criterion has no score"`
+	MinEvidenceRatio  float64 `json:"min_evidence_ratio,omitempty" jsonschema:"Minimum verified evidence ratio (0-1; 0 disables)"`
+	ExpectFingerprint string  `json:"expect_fingerprint,omitempty" jsonschema:"Require the signing key to match this pinned fingerprint (SHA256:...)"`
+	ExpectPublicKey   string  `json:"expect_public_key,omitempty" jsonschema:"Require the signing key to match this pinned Ed25519 public key (base64 or hex)"`
+}
+
+// AuditOutput is the structured output of council_audit.
+type AuditOutput struct {
+	debate.AuditReport
+	Markdown string `json:"markdown,omitempty"`
+}
+
 // New creates a pure-tool MCP Server registered with council_providers, council_debate, and council_session.
 func New(version string, gw magpie.Gateway, st *store.FSStore, engine *debate.Engine) *Server {
 	if strings.TrimSpace(version) == "" {
@@ -185,6 +205,11 @@ func (s *Server) registerTools() {
 		Name:        "council_session",
 		Description: "Check progress or retrieve the final verdict, HTML report path, and optional verbatim transcript of a running or persisted debate session by session_id.",
 	}, s.handleSession)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "council_audit",
+		Description: "Gate a persisted debate on auditability: signature validity and pin, approval-signature coverage, per-claim verbatim evidence, operator sign-off, and rubric completeness. Returns a structured report and non-zero gate semantics for CI.",
+	}, s.handleAudit)
 }
 
 func (s *Server) handleProviders(ctx context.Context, _ *mcp.CallToolRequest, in ProvidersInput) (*mcp.CallToolResult, ProvidersOutput, error) {
@@ -391,6 +416,46 @@ func (s *Server) handleDebate(ctx context.Context, req *mcp.CallToolRequest, in 
 			&mcp.TextContent{Text: debate.FormatVerdictSummaryLocalized(completed, cfg.EffectiveLanguage())},
 		},
 	}, out, nil
+}
+
+func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in AuditInput) (*mcp.CallToolResult, AuditOutput, error) {
+	id := strings.TrimSpace(in.SessionID)
+	if id == "" {
+		return nil, AuditOutput{}, fmt.Errorf("session_id is required")
+	}
+	if in.MinEvidenceRatio < 0 || in.MinEvidenceRatio > 1 {
+		return nil, AuditOutput{}, fmt.Errorf("min_evidence_ratio must be between 0 and 1")
+	}
+	sess, err := s.store.Load(id)
+	if err != nil {
+		return nil, AuditOutput{}, err
+	}
+	report := debate.AuditSession(sess, debate.AuditPolicy{
+		Strict:           in.Strict,
+		RequireSignature: in.RequireSignature,
+		RequireSignOff:   in.RequireSignOff,
+		RequireEvidence:  in.RequireEvidence,
+		RequireApprovals: in.RequireApprovals,
+		RequireRubric:    in.RequireRubric || len(sess.Criteria) > 0,
+		MinEvidenceRatio: in.MinEvidenceRatio,
+	})
+	if err := debate.CheckSignaturePins(report.Signature, debate.PinPolicy{
+		Fingerprint:    in.ExpectFingerprint,
+		FingerprintSet: strings.TrimSpace(in.ExpectFingerprint) != "",
+		PublicKey:      in.ExpectPublicKey,
+		PublicKeySet:   strings.TrimSpace(in.ExpectPublicKey) != "",
+	}); err != nil {
+		report.OK = false
+		report.Issues = append(report.Issues, debate.AuditIssue{
+			Code: "signature_pin_mismatch", Severity: debate.AuditError, Message: err.Error(),
+		})
+	}
+	out := AuditOutput{AuditReport: report, Markdown: debate.FormatAuditMarkdown(report, "")}
+	text := out.Markdown
+	if !report.OK {
+		text += "\nAudit failed."
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, out, nil
 }
 
 func (s *Server) handleSession(_ context.Context, _ *mcp.CallToolRequest, in SessionInput) (*mcp.CallToolResult, SessionOutput, error) {

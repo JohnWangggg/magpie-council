@@ -120,8 +120,8 @@ func TestCLISubcommandsAndStdioMCPEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stdio ListTools failed: %v", err)
 	}
-	if len(tools.Tools) != 3 {
-		t.Fatalf("stdio MCP exposed %d tools, want 3", len(tools.Tools))
+	if len(tools.Tools) != 4 {
+		t.Fatalf("stdio MCP exposed %d tools, want 4", len(tools.Tools))
 	}
 
 	callRes, err := session.CallTool(ctx, &mcp.CallToolParams{

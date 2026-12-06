@@ -108,19 +108,19 @@ func TestMCPServerPureToolsProvidersSyncProgressAndSession(t *testing.T) {
 	_, clientSession, notifications, progressMu := setupInMemoryPair(t, &mockGateway{})
 	ctx := context.Background()
 
-	// 1. Verify exactly 3 tools are registered.
+	// 1. Verify exactly 4 tools are registered.
 	toolsRes, err := clientSession.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(toolsRes.Tools) != 3 {
-		t.Fatalf("got %d tools, want 3", len(toolsRes.Tools))
+	if len(toolsRes.Tools) != 4 {
+		t.Fatalf("got %d tools, want 4", len(toolsRes.Tools))
 	}
 	toolNames := map[string]bool{}
 	for _, tool := range toolsRes.Tools {
 		toolNames[tool.Name] = true
 	}
-	for _, expected := range []string{"council_providers", "council_debate", "council_session"} {
+	for _, expected := range []string{"council_providers", "council_debate", "council_session", "council_audit"} {
 		if !toolNames[expected] {
 			t.Errorf("missing expected tool %q", expected)
 		}
@@ -307,5 +307,50 @@ func TestMCPServerContextFilesAndFollowUpContinuation(t *testing.T) {
 	_ = json.Unmarshal(b2, &out2)
 	if out2.RoundsCompleted != out1.RoundsCompleted+1 {
 		t.Fatalf("expected continuation rounds=%d, got %d", out1.RoundsCompleted+1, out2.RoundsCompleted)
+	}
+}
+
+func TestCouncilAuditTool(t *testing.T) {
+	srv, clientSession, _, _ := setupInMemoryPair(t, &mockGateway{})
+	st := srv.store
+	sess := &debate.Session{
+		ID:        "audit-tool",
+		Status:    debate.SessionCompleted,
+		Topic:     "audit tool",
+		Provider:  "auto",
+		Mode:      "fast",
+		MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "audit it", Decision: debate.ClaimApprove, OperatorDecision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "audit it", Verified: true, Round: 1}}},
+		}},
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	res, out, err := srv.handleAudit(context.Background(), nil, AuditInput{SessionID: "audit-tool", RequireSignOff: true, RequireEvidence: true})
+	if err != nil {
+		t.Fatalf("handleAudit: %v", err)
+	}
+	if !out.OK || out.Claims != 1 || out.ClaimsSignedOff != 1 {
+		t.Fatalf("audit output = %+v", out.AuditReport)
+	}
+	if res == nil || len(res.Content) == 0 {
+		t.Fatal("missing text content")
+	}
+	callRes, err := clientSession.CallTool(context.Background(), &mcp.CallToolParams{
+		Name: "council_audit",
+		Arguments: AuditInput{
+			SessionID:        "audit-tool",
+			RequireSignOff:   true,
+			RequireEvidence:  true,
+			RequireSignature: true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("council_audit call: %v", err)
+	}
+	if callRes.IsError {
+		t.Fatalf("council_audit returned an error: %+v", callRes.Content)
 	}
 }
