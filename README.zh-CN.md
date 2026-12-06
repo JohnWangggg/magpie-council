@@ -210,6 +210,10 @@ magpie-council verify <session_id> --expect-fingerprint SHA256:<fingerprint>
 # CI 门禁：未签核、证据未验证或签名异常都会退出非零
 magpie-council audit <session_id> --require-signature --require-sign-off \
   --require-evidence --expect-fingerprint SHA256:<fingerprint>
+
+# 直接审计导出的 session.json，不依赖本地数据目录
+magpie-council audit --session-file ./session.json \
+  --require-signature --require-evidence
 ```
 
 ## MCP 工具与评审场景

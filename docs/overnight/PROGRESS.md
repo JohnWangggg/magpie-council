@@ -306,3 +306,18 @@ identity).
 - Real-session check: `audit 20261205-161425-3bb4f954` passes; `--require-sign-off`
   lists C1–C4 as errors and exits 1; a wrong fingerprint pin fails with
   `signature_pin_mismatch`.
+
+## 2026-12-06 13:22 — Post-night batch 3: artifact mode + CI workflow
+
+- `cmd/magpie-council/session_file.go`: shared loader for `--session-file`; checks
+  JSON, non-empty ID, and an optional ID mismatch. Wired into `verify` and `audit`
+  (store mode unchanged).
+- New reusable GitHub workflow `.github/workflows/council-audit.yml`: builds the
+  CLI from the called ref, downloads a `session.json` artifact, runs the audit,
+  posts the Markdown report to the PR, and fails the job on a bad gate.
+- `docs/ci/README.md` documents the local and GitHub usage.
+- Tests: session-file loader (valid, id mismatch, bad JSON, missing file, empty
+  args). Full gate: 127 passed / 10 packages, `-race` clean, `go vet` clean.
+- Real-session check: `verify --session-file` and `audit --session-file` both pass
+  on the signed 0.2.18 smoke session; `--json` returns `ok=true`, 4 claims,
+  6 verified quotes.

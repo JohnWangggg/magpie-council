@@ -1,0 +1,144 @@
+name: Council audit
+
+# Reusable gate for a verdict artifact produced elsewhere.
+# Call it from a PR workflow after uploading session.json as an artifact:
+#
+#   jobs:
+#     council:
+#       uses: JohnWangggg/magpie-council/.github/workflows/council-audit.yml@main
+#       with:
+#         session-artifact: council-session
+#         expect-fingerprint: SHA256:...
+#       permissions:
+#         contents: read
+#         pull-requests: write
+#
+# It builds the CLI from the checked-out ref, so it works before a release
+# contains the `audit` command. Switch to a release binary once 0.2.19 ships.
+
+on:
+  workflow_call:
+    inputs:
+      session-artifact:
+        description: Name of the uploaded artifact containing session.json
+        required: true
+        type: string
+      session-path:
+        description: Path to session.json inside the artifact
+        required: false
+        default: session.json
+        type: string
+      expect-fingerprint:
+        description: Optional pinned signer fingerprint (SHA256:...)
+        required: false
+        default: ""
+        type: string
+      require-signature:
+        description: Fail when the session is unsigned
+        required: false
+        default: true
+        type: boolean
+      require-sign-off:
+        description: Fail unless every claim has an operator decision
+        required: false
+        default: true
+        type: boolean
+      require-evidence:
+        description: Fail when a claim has no verified quote
+        required: false
+        default: true
+        type: boolean
+      comment:
+        description: Post the audit report to the pull request
+        required: false
+        default: true
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      session-artifact:
+        description: Name of an uploaded artifact containing session.json
+        required: true
+        type: string
+      session-path:
+        description: Path to session.json inside the artifact
+        required: false
+        default: session.json
+        type: string
+      expect-fingerprint:
+        description: Optional pinned signer fingerprint (SHA256:...)
+        required: false
+        default: ""
+        type: string
+      require-signature:
+        description: Fail when the session is unsigned
+        required: false
+        default: true
+        type: boolean
+      require-sign-off:
+        description: Fail unless every claim has an operator decision
+        required: false
+        default: true
+        type: boolean
+      require-evidence:
+        description: Fail when a claim has no verified quote
+        required: false
+        default: true
+        type: boolean
+      comment:
+        description: Post the report to the current pull request (if any)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build magpie-council
+        run: go build -o "$RUNNER_TEMP/magpie-council" ./cmd/magpie-council
+
+      - name: Download the verdict artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.session-artifact }}
+          path: ${{ runner.temp }}/council-artifact
+
+      - name: Audit the verdict
+        id: audit
+        shell: bash
+        run: |
+          set +e
+          args=(audit --session-file "$RUNNER_TEMP/council-artifact/${{ inputs.session-path }}")
+          args+=(--require-signature=${{ inputs.require-signature }})
+          args+=(--require-sign-off=${{ inputs.require-sign-off }})
+          args+=(--require-evidence=${{ inputs.require-evidence }})
+          if [ -n "${{ inputs.expect-fingerprint }}" ]; then
+            args+=(--expect-fingerprint "${{ inputs.expect-fingerprint }}")
+          fi
+          "$RUNNER_TEMP/magpie-council" "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/audit.md"
+          echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Post the audit report
+        if: always() && inputs.comment && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -s "$RUNNER_TEMP/audit.md" ]; then
+            gh pr comment "${{ github.event.pull_request.number }}" \
+              --body-file "$RUNNER_TEMP/audit.md"
+          fi
+
+      - name: Enforce the gate
+        if: steps.audit.outputs.status != '0'
+        run: exit 1

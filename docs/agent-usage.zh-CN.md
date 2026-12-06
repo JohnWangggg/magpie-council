@@ -29,7 +29,7 @@ magpie library mcp add council \
 2. **让 Agent 写简报，而不是让你重述**：它已经读过代码，让它把**核实过的事实**压成 `context`（现状、发现、已试过的方案、约束、要裁决的问题），再用 `context_files` 指向绝对路径与精确行号。绝不要「盲开会」：前提错了，会议只会更自信地错。
 3. **按问题类型选 preset**：`code_review`（为何坏/该优化什么）、`security`（威胁建模）、`architecture`（结构与演进）、`product`（范围与优先级）；单次工作内的决定用 `fast`，不可逆的决定用 `deep`。
 4. **开完就继续干活**：`deep` 或席位 ≥4 时传 `async: true`，立刻拿 `session_id`，之后用 `council_session(session_id)` 轮询，避免单次工具调用被长时间占用。
-5. **交给别人或写进决策记录前，先过审计门禁**：用 `council_audit(session_id, require_signature=true, require_sign_off=true, require_evidence=true, expect_fingerprint="SHA256:...")` 检查签名、指纹、审批签名、逐条证据与签核。`ok` 为 false 或 CLI 退出非零时可当 CI 门禁。
+5. **交给别人或写进决策记录前，先过审计门禁**：用 `council_audit(session_id, require_signature=true, require_sign_off=true, require_evidence=true, expect_fingerprint="SHA256:...")` 检查签名、指纹、审批签名、逐条证据与签核。`ok` 为 false 或 CLI 退出非零时可当 CI 门禁；裁决以 `session.json` 产物传递时用 `magpie-council audit --session-file session.json`，不依赖本地数据目录。
 6. **把裁决落回当前会话**：向用户汇报共识、未解决分歧、行动项，附上 `report.html` 路径；若某个分歧重要，用 `follow_up` 让原班席位续辩。之后可在侧栏页面回看归档。
 
 ### 可直接粘贴给 Agent 的话术

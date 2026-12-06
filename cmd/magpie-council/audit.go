@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"magpie-council/internal/config"
 	"magpie-council/internal/debate"
@@ -16,6 +17,7 @@ func runAuditCLI(args []string) error {
 	fs := flag.NewFlagSet("audit", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	dataDir := fs.String("data-dir", "", "Session storage directory")
+	sessionFile := fs.String("session-file", "", "Read an exported session.json instead of the store")
 	langFlag := fs.String("lang", userCfg.EffectiveLanguage(), "Output language: zh or en")
 	asJSON := fs.Bool("json", false, "Output the audit report as JSON")
 	strict := fs.Bool("strict", false, "Treat warnings as failures")
@@ -31,8 +33,8 @@ func runAuditCLI(args []string) error {
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
-	if fs.NArg() == 0 {
-		return errors.New("audit requires a session id")
+	if fs.NArg() == 0 && strings.TrimSpace(*sessionFile) == "" {
+		return errors.New("audit requires a session id (or --session-file)")
 	}
 	if *minRatio < 0 || *minRatio > 1 {
 		return errors.New("--min-evidence-ratio must be between 0 and 1")
@@ -63,7 +65,7 @@ func runAuditCLI(args []string) error {
 	if err != nil {
 		return err
 	}
-	sess, err := st.Load(fs.Arg(0))
+	sess, err := loadSessionArg(st, fs.Arg(0), *sessionFile)
 	if err != nil {
 		return err
 	}

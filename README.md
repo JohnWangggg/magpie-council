@@ -216,6 +216,10 @@ magpie-council verify <session_id> --expect-fingerprint SHA256:<fingerprint>
 # CI gate: unsigned claims, unverified quotes, or a bad signature exit non-zero
 magpie-council audit <session_id> --require-signature --require-sign-off \
   --require-evidence --expect-fingerprint SHA256:<fingerprint>
+
+# Audit an exported artifact without the local data directory
+magpie-council audit --session-file ./session.json \
+  --require-signature --require-evidence
 ```
 
 ## MCP Tools & Presets

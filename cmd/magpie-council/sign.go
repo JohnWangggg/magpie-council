@@ -125,14 +125,15 @@ func runVerifyCLI(args []string) error {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	dataDir := fs.String("data-dir", "", "Session storage directory")
+	sessionFile := fs.String("session-file", "", "Read an exported session.json instead of the store")
 	asJSON := fs.Bool("json", false, "Output verification status as JSON")
 	expectFingerprint := fs.String("expect-fingerprint", "", "Require the signing key to match this pinned fingerprint (SHA256:...)")
 	expectPublicKey := fs.String("expect-public-key", "", "Require the signing key to match this pinned Ed25519 public key (base64 or hex)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
-	if fs.NArg() == 0 {
-		return errors.New("verify requires a session id")
+	if fs.NArg() == 0 && strings.TrimSpace(*sessionFile) == "" {
+		return errors.New("verify requires a session id (or --session-file)")
 	}
 	pins := verifyPins{}
 	fs.Visit(func(f *flag.Flag) {
@@ -147,7 +148,7 @@ func runVerifyCLI(args []string) error {
 	if err != nil {
 		return err
 	}
-	sess, err := st.Load(fs.Arg(0))
+	sess, err := loadSessionArg(st, fs.Arg(0), *sessionFile)
 	if err != nil {
 		return err
 	}

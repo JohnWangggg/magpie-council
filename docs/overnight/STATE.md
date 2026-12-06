@@ -34,6 +34,13 @@ Updated by the overnight worker after every task. Do not ask the owner.
   evidence, sign-off, rubric completeness; `--json` + exit code.
 - [x] `council_audit` MCP tool — same policy, structured `ok` + human-readable Markdown.
 
+## Post-night batch 3 (2026-12-06 13:20)
+
+- [x] `verify` / `audit` `--session-file` — run on an exported session.json without
+  the local data directory (CI/artifact mode).
+- [x] Reusable `.github/workflows/council-audit.yml` + `docs/ci/README.md` — artifact
+  download, audit gate, PR comment, non-zero exit.
+
 ## Status notes
 
 - 2026-12-06 00:40 — worker loop initialized. Latest release: 0.2.17. Main: 0.2.18-dev.

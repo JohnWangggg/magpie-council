@@ -44,7 +44,7 @@ harnesses, e.g. `mcp__council__council_debate`).
 4. **Launch, then keep working.** Pass `async: true` whenever the run is `deep` or has 4+ seats; the call
    returns a `session_id` immediately instead of blocking the tool call. Poll with
    `council_session(session_id)` — status, live round, then the verdict.
-5. **Gate the verdict before handing it off.** Call `council_audit(session_id, require_signature=true, require_sign_off=true, require_evidence=true, expect_fingerprint="SHA256:...")` when the decision is going into a PR, release, or compliance record. Its `ok` field and non-zero CLI exit make it usable as CI.
+5. **Gate the verdict before handing it off.** Call `council_audit(session_id, require_signature=true, require_sign_off=true, require_evidence=true, expect_fingerprint="SHA256:...")` when the decision is going into a PR, release, or compliance record. Its `ok` field and non-zero CLI exit make it usable as CI. If the verdict travels as an artifact, run `magpie-council audit --session-file session.json` instead of relying on the local data directory.
 6. **Land the verdict in the session.** Summarize consensus, unresolved disagreements and action items in
    the conversation; link the persisted `report.html`; continue the same seats with `follow_up` when a
    disagreement matters. The archive is then browsable from the sidebar page.
