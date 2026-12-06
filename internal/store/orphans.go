@@ -23,6 +23,11 @@ type OrphanEntry struct {
 // lock is not currently held. The lock probe is what makes deletion safe: a
 // directory may exist for a moment before the first session.json is written, and
 // that window belongs to a live run.
+//
+// On non-Unix platforms the lock is in-process only, so a directory written by a
+// *different* process is not detectable; the age floor is the only guard there.
+// The default is an hour, which no healthy run should spend without writing a
+// session.json.
 func (s *FSStore) ListOrphans(minAge time.Duration) ([]OrphanEntry, error) {
 	entries, err := os.ReadDir(s.baseDir)
 	if err != nil {

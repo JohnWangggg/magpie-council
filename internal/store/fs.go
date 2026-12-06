@@ -24,6 +24,9 @@ const (
 	reportHTMLFile  = "report.html"
 	sourceCheckFile = "source-check.json"
 	trashDirName    = ".trash"
+	// runLockFile lives here, not in flock_unix.go, so orphan detection compiles
+	// on every platform. The lock *mechanism* stays platform-specific.
+	runLockFile = ".run.lock"
 )
 
 var (

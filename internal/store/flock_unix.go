@@ -11,8 +11,6 @@ import (
 	"syscall"
 )
 
-const runLockFile = ".run.lock"
-
 // TryLockSession acquires an exclusive non-blocking cross-process advisory lock for a session.
 // The OS kernel releases the lock automatically if the owning process exits or crashes.
 func (s *FSStore) TryLockSession(sessionID string) (func(), error) {
