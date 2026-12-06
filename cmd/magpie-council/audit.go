@@ -42,9 +42,9 @@ func splitCSV(raw string) []string {
 // runURLChecks opts into fetching URL evidence exactly once per unique URL and
 // caches the result next to the session. It returns nil maps when disabled, so
 // the audit keeps treating URL citations as "not fetched".
-func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, opt urlCheckOptions) (map[string]bool, map[string]string, error) {
+func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, opt urlCheckOptions) ([]debate.SourceCheckRef, error) {
 	if !opt.Enabled {
-		return nil, nil, nil
+		return nil, nil
 	}
 	var items []sourcecheck.Item
 	if sess.Verdict != nil {
@@ -58,10 +58,8 @@ func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, 
 			}
 		}
 	}
-	matches := map[string]bool{}
-	errorsByURL := map[string]string{}
 	if len(items) == 0 {
-		return matches, errorsByURL, nil
+		return nil, nil
 	}
 	// Checks may only be cached for a session that lives in this store. An
 	// `audit --session-file` run must never overwrite another session's cache.
@@ -73,7 +71,7 @@ func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, 
 	}
 	cache, err := st.ReadSourceChecks(sess.ID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	cached := map[string]sourcecheck.SourceCheck{}
 	for _, c := range cache.Checks {
@@ -89,7 +87,7 @@ func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, 
 		cached[url] = res
 	}
 	for _, url := range skipped {
-		errorsByURL[url] = "skipped: per-run URL limit reached"
+		cached[url] = sourcecheck.SourceCheck{URL: url, Status: "skipped", Detail: "per-run URL limit reached"}
 	}
 	// Refresh the cache with every check we now know about.
 	fresh := make([]sourcecheck.SourceCheck, 0, len(cached))
@@ -99,27 +97,18 @@ func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, 
 	sort.Slice(fresh, func(i, j int) bool { return fresh[i].URL < fresh[j].URL })
 	if persist {
 		if err := st.WriteSourceChecks(sess.ID, sourcecheck.Cache{Checks: fresh}); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
-	for _, item := range items {
-		check, ok := cached[item.URL]
-		if !ok {
-			continue
-		}
-		if check.Status == sourcecheck.StatusVerified && check.MatchesQuote(item.Quote) {
-			matches[item.URL] = true
-			continue
-		}
-		if _, ok := errorsByURL[item.URL]; !ok {
-			if check.Detail != "" {
-				errorsByURL[item.URL] = check.Status + ": " + check.Detail
-			} else {
-				errorsByURL[item.URL] = check.Status
-			}
-		}
+	// Return raw fetch results; AuditPolicy resolves them per (url, quote) so one
+	// matched quote cannot vouch for another claim citing the same page.
+	refs := make([]debate.SourceCheckRef, 0, len(fresh))
+	for _, c := range fresh {
+		refs = append(refs, debate.SourceCheckRef{
+			URL: c.URL, Status: c.Status, Detail: c.Detail, MatchedQuotes: c.MatchedQuotes,
+		})
 	}
-	return matches, errorsByURL, nil
+	return refs, nil
 }
 
 func runAuditCLI(args []string) error {
@@ -186,6 +175,10 @@ func runAuditCLI(args []string) error {
 	if *failOnNew && strings.TrimSpace(*baselinePath) == "" {
 		return errors.New("--fail-on-new requires --baseline")
 	}
+	if strings.TrimSpace(*baselinePath) != "" && strings.TrimSpace(*writeBaseline) != "" &&
+		*baselinePath == *writeBaseline {
+		return errors.New("--baseline and --write-baseline point at the same file; read and write a baseline in separate runs")
+	}
 
 	// Any explicit requirement implies gate semantics, so CI can simply pass flags.
 	gateMode := *gate
@@ -234,6 +227,14 @@ func runAuditCLI(args []string) error {
 		OperatorPins:             pinsByOperator,
 		RequireDistinctOperators: *requireDistinct,
 	}
+	// Pins live in the policy so `audit --all` enforces them too; the single
+	// session path below no longer patches the report by hand.
+	policy.SignaturePins = debate.PinPolicy{
+		Fingerprint:    pins.fingerprint,
+		FingerprintSet: pins.fingerprintSet,
+		PublicKey:      pins.publicKey,
+		PublicKeySet:   pins.publicKeySet,
+	}
 
 	st, err := store.NewFSStore(*dataDir)
 	if err != nil {
@@ -259,19 +260,6 @@ func runAuditCLI(args []string) error {
 			delta = debate.DiffBatch(batch, base)
 			haveDelta = true
 		}
-		if path := strings.TrimSpace(*writeBaseline); path != "" {
-			// A baseline is meant to describe the whole archive, so recording one
-			// from a --limit slice would make every older session look new on the
-			// next full run. Warn rather than refuse: capturing a slice on purpose
-			// is legitimate.
-			if *limit > 0 && batch.Sessions == *limit {
-				fmt.Fprintf(os.Stderr, "warning: --write-baseline records only the %d newest session(s) due to --limit\n", batch.Sessions)
-			}
-			if err := debate.BuildBaseline(batch).Save(path); err != nil {
-				return err
-			}
-		}
-
 		if *asJSON {
 			// The batch document always carries both keys so a consumer can read
 			// one fixed shape; `delta` simply holds empty lists when no baseline
@@ -291,24 +279,31 @@ func runAuditCLI(args []string) error {
 				// keeps the combined document valid Markdown in one stream.
 				fmt.Print("\n" + debate.FormatDeltaMarkdown(batch, delta, *langFlag))
 			}
-			if path := strings.TrimSpace(*writeBaseline); path != "" {
-				// stderr keeps the Markdown document on stdout intact when it is
-				// redirected to a file or a PR comment.
-				fmt.Fprintf(os.Stderr, "baseline written to %s\n", path)
-			}
 		}
 
-		// --fail-on-new replaces the full-report gate with a regression gate: an
-		// archive with known defects can be adopted as-is and still block on new
-		// ones. Without the flag the existing semantics are untouched.
+		// --fail-on-new adds a regression gate on top of whatever gates the caller
+		// asked for; it must not replace them. An archive that is entirely red
+		// used to pass `--require-signature --fail-on-new` as long as nothing got
+		// worse, which silently disabled signature and pin enforcement.
 		if *failOnNew && haveDelta {
 			if n := len(delta.NewFailures); n > 0 {
 				return fmt.Errorf("batch audit found %d new failure(s) against baseline %s", n, *baselinePath)
 			}
-			return nil
 		}
 		if gateMode && !batch.OK() {
 			return fmt.Errorf("batch audit failed: %d of %d session(s)", batch.Failed, batch.Sessions)
+		}
+		// Record the baseline only after every gate passed. Writing it first let a
+		// failing run adopt its own regressions, so the next identical run was
+		// green: the gate healed itself exactly once.
+		if path := strings.TrimSpace(*writeBaseline); path != "" {
+			if *limit > 0 && batch.Sessions == *limit {
+				fmt.Fprintf(os.Stderr, "warning: --write-baseline records only the %d newest session(s) due to --limit\n", batch.Sessions)
+			}
+			if err := debate.BuildBaseline(batch).Save(path); err != nil {
+				return err
+			}
+			fmt.Fprintf(os.Stderr, "baseline written to %s\n", path)
 		}
 		return nil
 	}
@@ -320,7 +315,7 @@ func runAuditCLI(args []string) error {
 	if len(sess.Criteria) > 0 {
 		policy.RequireRubric = true
 	}
-	urlMatches, urlErrors, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
+	refs, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
 		Enabled:      *checkURLs || *requireURLs,
 		Persist:      strings.TrimSpace(*sessionFile) == "",
 		AllowPrivate: *allowPrivate,
@@ -331,18 +326,12 @@ func runAuditCLI(args []string) error {
 	if err != nil {
 		return err
 	}
-	policy.URLSourceChecks = urlMatches
-	policy.URLSourceErrors = urlErrors
+	if refs != nil {
+		policy.URLSourceMatches, policy.URLSourceFailure = debate.URLSourceResolver(refs)
+	}
 	policy.RequireURLSources = *requireURLs
 
 	report := debate.AuditSession(sess, policy)
-	pinErr := checkSignaturePins(report.Signature, pins)
-	if pinErr != nil {
-		report.OK = false
-		report.Issues = append(report.Issues, debate.AuditIssue{
-			Code: "signature_pin_mismatch", Severity: debate.AuditError, Message: pinErr.Error(),
-		})
-	}
 
 	if *asJSON {
 		if err := writeJSON(os.Stdout, report); err != nil {
@@ -354,9 +343,6 @@ func runAuditCLI(args []string) error {
 
 	if gateMode && !report.OK {
 		return fmt.Errorf("audit failed for session %s", report.SessionID)
-	}
-	if pinErr != nil {
-		return pinErr
 	}
 	return nil
 }

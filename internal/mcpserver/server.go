@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -452,15 +453,7 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 	if err != nil {
 		return nil, AuditOutput{}, err
 	}
-	var urlMatches map[string]bool
-	var urlErrors map[string]string
-	if in.CheckURLs || in.RequireURLSources {
-		urlMatches, urlErrors, err = s.checkSessionURLs(sess)
-		if err != nil {
-			return nil, AuditOutput{}, err
-		}
-	}
-	report := debate.AuditSession(sess, debate.AuditPolicy{
+	policy := debate.AuditPolicy{
 		Strict:                   in.Strict,
 		RequireSignature:         in.RequireSignature,
 		RequireSignOff:           in.RequireSignOff,
@@ -470,10 +463,18 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 		MinEvidenceRatio:         in.MinEvidenceRatio,
 		OperatorPins:             pinsByOperator,
 		RequireDistinctOperators: in.RequireDistinctOperators,
-		URLSourceChecks:          urlMatches,
-		URLSourceErrors:          urlErrors,
 		RequireURLSources:        in.RequireURLSources,
-	})
+	}
+	if in.CheckURLs || in.RequireURLSources {
+		refs, err := s.checkSessionURLs(sess)
+		if err != nil {
+			return nil, AuditOutput{}, err
+		}
+		if refs != nil {
+			policy.URLSourceMatches, policy.URLSourceFailure = debate.URLSourceResolver(refs)
+		}
+	}
+	report := debate.AuditSession(sess, policy)
 	if err := debate.CheckSignaturePins(report.Signature, debate.PinPolicy{
 		Fingerprint:    in.ExpectFingerprint,
 		FingerprintSet: strings.TrimSpace(in.ExpectFingerprint) != "",
@@ -493,9 +494,13 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, out, nil
 }
 
-// checkSessionURLs fetches cited URLs once per unique URL and caches the result
-// next to the session. It is only called after an explicit opt-in.
-func (s *Server) checkSessionURLs(sess *debate.Session) (map[string]bool, map[string]string, error) {
+// checkSessionURLs fetches cited URLs once per unique URL and merges the result
+// into the session's cache. It is only called after an explicit opt-in.
+//
+// The result is returned as raw fetch records, not a url->bool map: keying by
+// URL alone would let one matched quote vouch for every other claim citing the
+// same page, which is exactly what --require-url-sources is supposed to prevent.
+func (s *Server) checkSessionURLs(sess *debate.Session) ([]debate.SourceCheckRef, error) {
 	var items []sourcecheck.Item
 	if sess.Verdict != nil {
 		for _, c := range sess.Verdict.Claims {
@@ -509,40 +514,43 @@ func (s *Server) checkSessionURLs(sess *debate.Session) (map[string]bool, map[st
 			}
 		}
 	}
-	matches := map[string]bool{}
-	errorsByURL := map[string]string{}
 	if len(items) == 0 {
-		return matches, errorsByURL, nil
+		return nil, nil
+	}
+
+	// Merge into the existing cache: the CLI may have already checked more URLs.
+	cache, err := s.store.ReadSourceChecks(sess.ID)
+	if err != nil {
+		return nil, err
+	}
+	byURL := make(map[string]sourcecheck.SourceCheck, len(cache.Checks))
+	for _, c := range cache.Checks {
+		byURL[c.URL] = c
 	}
 	results, skipped := sourcecheck.Run(context.Background(), items, sourcecheck.Options{})
 	for url, res := range results {
-		if res.Status == sourcecheck.StatusVerified {
-			for _, item := range items {
-				if item.URL == url && res.MatchesQuote(item.Quote) {
-					matches[url] = true
-					break
-				}
-			}
-		}
-		if _, ok := matches[url]; !ok {
-			detail := res.Detail
-			if detail == "" {
-				detail = res.Status
-			}
-			errorsByURL[url] = res.Status + ": " + detail
-		}
+		byURL[url] = res
 	}
 	for _, url := range skipped {
-		errorsByURL[url] = "skipped: per-run URL limit reached"
+		byURL[url] = sourcecheck.SourceCheck{URL: url, Status: "skipped", Detail: "per-run URL limit reached"}
 	}
-	cache := sourcecheck.Cache{}
-	for _, c := range results {
-		cache.Checks = append(cache.Checks, c)
+
+	merged := make([]sourcecheck.SourceCheck, 0, len(byURL))
+	for _, c := range byURL {
+		merged = append(merged, c)
 	}
-	if err := s.store.WriteSourceChecks(sess.ID, cache); err != nil {
-		return nil, nil, err
+	sort.Slice(merged, func(i, j int) bool { return merged[i].URL < merged[j].URL })
+	if err := s.store.WriteSourceChecks(sess.ID, sourcecheck.Cache{Checks: merged}); err != nil {
+		return nil, err
 	}
-	return matches, errorsByURL, nil
+
+	refs := make([]debate.SourceCheckRef, 0, len(merged))
+	for _, c := range merged {
+		refs = append(refs, debate.SourceCheckRef{
+			URL: c.URL, Status: c.Status, Detail: c.Detail, MatchedQuotes: c.MatchedQuotes,
+		})
+	}
+	return refs, nil
 }
 
 func (s *Server) handleSession(_ context.Context, _ *mcp.CallToolRequest, in SessionInput) (*mcp.CallToolResult, SessionOutput, error) {

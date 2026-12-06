@@ -522,3 +522,49 @@ Gate after all fixes: **179 passed / 11 packages**, `-race` clean, `go vet` clea
   zh↔en re-render of the open overlay.
 - Gate: **181 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   dashboard JS `node --check` clean.
+
+## 2026-12-06 15:45 — Release-blocking audit findings, fixed
+
+A read-only pre-release audit found two blockers; both are fixed and covered.
+
+**B1 (security): one matched quote vouched for every claim on the same URL.**
+- `matches` was keyed by URL, so a page containing one real quote made an invented
+  quote on the same page read as verified. Reproduced: `2/2` verified, gate green.
+- Fix: `AuditPolicy.URLSourceMatches/Failure` are now `func(url, quote)`, resolved
+  from raw fetch records by `debate.URLSourceResolver`. Keyed by `(url, quoteDigest)`.
+- `sourcecheck.QuoteDigest` and `debate.quoteDigest` are duplicated (no import
+  cycle) with `TestQuoteDigestMatchesSourcecheck` pinning them together.
+- Also fixed: MCP `checkSessionURLs` clobbered the cache; it now merges.
+- Re-verified: same fixture reports `1/2` and names C2 explicitly.
+
+**B2 (gate bypass): `--fail-on-new` swallowed every other gate, and batch never
+checked signature pins.**
+- `--fail-on-new` returned early; `--require-signature --fail-on-new` passed an
+  entirely red archive. Fix: the regression check now runs *in addition to* the
+  existing gates.
+- `--expect-fingerprint` was ignored under `--all` because pins were patched into
+  the report only on the single-session path. Fix: `AuditPolicy.SignaturePins`,
+  enforced inside `AuditSession`, so CLI, batch, MCP, and dashboard all check it.
+- Re-verified: batch with a wrong pin now exits 1 with `signature_pin_mismatch`.
+
+**Also fixed from the same audit**
+- Dashboard panel judged URL evidence by `status == "verified"` per URL, so it
+  could disagree with the overlay and the evidence chips. Both now share
+  `sourceCheckRefs` + `URLSourceResolver`.
+- `archiveCache` never invalidated: deleting/clearing sessions left stale badges
+  and dead rows. Now dropped on delete/clear and whenever the polled
+  `id:status` fingerprint changes; a failed jump clears `pendingAuditFor`.
+- `[hidden]` lost to `.archive-entry{display:flex}` / `.btn{display:inline-flex}`,
+  so the refresh button rendered during loading and the entry rendered empty.
+  Added `[hidden]{display:none !important}` (also fixes the older clear button).
+- CI archive audit reported `PASS` for an empty archive, which a scheduled run on
+  a hosted runner always is. `sessions == 0` now exits 1.
+- `--write-baseline` wrote before the gate ran, so a failing run adopted its own
+  regressions and the next run was green. Now written only after all gates pass;
+  same-file read+write is refused; `LoadBaseline` rejects an unknown version
+  instead of treating it as empty.
+
+Gate: **188 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+dashboard JS `node --check` clean, three workflow YAMLs parse. Browser-verified:
+`[hidden]` computed display, badge `1/2` → empty after deleting a session, rescan
+showing only the surviving session.

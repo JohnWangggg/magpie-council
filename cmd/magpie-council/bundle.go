@@ -165,15 +165,17 @@ func runBundleCLI(args []string) error {
 	if *checkURLs {
 		// Reuse the checks the caller already ran (or run them now), and seal the
 		// result into the manifest so a recipient can see what was fetched.
-		matches, failures, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
+		refs, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
 			Enabled: true, Persist: true, AllowPrivate: *allowPrivate,
 		})
 		if err != nil {
 			return err
 		}
-		manifest.Audit = debate.AuditSession(sess, debate.AuditPolicy{
-			URLSourceChecks: matches, URLSourceErrors: failures,
-		})
+		sealPolicy := debate.AuditPolicy{}
+		if refs != nil {
+			sealPolicy.URLSourceMatches, sealPolicy.URLSourceFailure = debate.URLSourceResolver(refs)
+		}
+		manifest.Audit = debate.AuditSession(sess, sealPolicy)
 		files["audit.md"] = []byte(debate.FormatAuditMarkdown(manifest.Audit, *langFlag))
 	}
 	if sess.Signature != nil {

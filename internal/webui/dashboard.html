@@ -494,6 +494,9 @@
     display: grid; place-items: center; z-index: 40; padding: 16px;
   }
   .modal-backdrop[hidden] { display: none; }
+  /* .archive-entry and .btn set display explicitly, which outranks the UA
+     [hidden] rule; restore it so hidden actually hides. */
+  [hidden] { display: none !important; }
   .modal {
     width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto;
     background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px;
@@ -2092,6 +2095,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   let archiveCache = null;
   let archiveReturnFocus = null;
   let archiveInFlight = false;
+  let lastSessionFingerprint = "";
   let pendingAuditFor = null;
 
   function archiveEls() {
@@ -2206,8 +2210,18 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   async function jumpToArchiveSession(id, auditable) {
     closeArchiveOverlay({ restoreFocus: false });
     pendingAuditFor = auditable ? id : null;
-    if (typeof selectSession === "function") {
-      await selectSession(id);
+    try {
+      if (typeof selectSession === "function") {
+        await selectSession(id);
+      }
+    } catch (err) {
+      // The session may have been deleted between the scan and the click. Do not
+      // leave pendingAuditFor armed, or the next visit to this id would open the
+      // audit panel out of nowhere.
+      pendingAuditFor = null;
+      invalidateArchive();
+      console.warn("archive jump failed", err);
+      return;
     }
     if (!auditable) {
       const h1 = document.querySelector("#stage h1");
@@ -2628,6 +2642,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     }, 3000);
   }
 
+  // Any mutation of the archive must drop the cached health report; otherwise the
+  // badge and the overlay keep listing sessions that no longer exist.
+  function invalidateArchive() {
+    archiveCache = null;
+    syncArchiveEntry();
+  }
+
   async function deleteSession(id) {
     try {
       await apiFetch("./api/sessions/" + encodeURIComponent(id), { method: "DELETE" });
@@ -2636,6 +2657,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       return;
     }
     sessions = sessions.filter(s => s.id !== id);
+    invalidateArchive();
     if (activeID === id) {
       activeID = sessions.length ? sessions[0].id : null;
       activeSession = null;
@@ -2658,6 +2680,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       }
     }
     sessions = sessions.filter(s => !removed.has(s.id));
+    invalidateArchive();
     if (activeID && removed.has(activeID)) {
       activeID = sessions.length ? sessions[0].id : null;
       activeSession = null;
@@ -3601,10 +3624,19 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         }
       }
       knownRunningIDs = new Set(next.filter(s => s.status === "running" && !s.orphaned).map(s => s.id));
+      // A session finishing or disappearing changes the archive, so the cached
+      // health report is stale. Compare ids+status instead of always dropping it,
+      // because this poll runs on a timer and would otherwise defeat the cache.
+      const fingerprint = next.map(s => s.id + ":" + s.status).join("|");
+      if (fingerprint !== lastSessionFingerprint) {
+        lastSessionFingerprint = fingerprint;
+        if (archiveCache) invalidateArchive();
+      }
       sessions = next;
       if (!activeID && sessions.length) {
         activeID = sessions[0].id;
       }
+      syncArchiveEntry();
       renderRail();
     } catch {}
   }

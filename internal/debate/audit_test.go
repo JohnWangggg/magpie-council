@@ -326,18 +326,22 @@ func TestAuditURLSourceChecks(t *testing.T) {
 	}
 
 	// Fetched and matched: no warning, counted.
-	report = AuditSession(sess, AuditPolicy{
-		URLSourceChecks: map[string]bool{"https://docs.example.com/session": true},
-	})
+	quote := claim.Evidence[0].Quote
+	okMatch, okFail := URLSourceResolver([]SourceCheckRef{{
+		URL: "https://docs.example.com/session", Status: "verified",
+		MatchedQuotes: []string{quoteDigest(quote)},
+	}})
+	report = AuditSession(sess, AuditPolicy{URLSourceMatches: okMatch, URLSourceFailure: okFail})
 	if !report.OK || report.URLSourcesChecked != 1 || report.URLSourcesVerified != 1 {
 		t.Fatalf("matched URL: %+v", report)
 	}
 
 	// Fetched and missed: warning by default, error when required.
-	report = AuditSession(sess, AuditPolicy{
-		URLSourceChecks: map[string]bool{"https://docs.example.com/session": false},
-		URLSourceErrors: map[string]string{"https://docs.example.com/session": "quote_missing: quote not found on the page"},
-	})
+	missMatch, missFail := URLSourceResolver([]SourceCheckRef{{
+		URL: "https://docs.example.com/session", Status: "quote_missing",
+		Detail: "quote not found on the page",
+	}})
+	report = AuditSession(sess, AuditPolicy{URLSourceMatches: missMatch, URLSourceFailure: missFail})
 	found := false
 	for _, issue := range report.Issues {
 		if issue.Code == "source_url_mismatch" && issue.Severity == AuditWarning {
@@ -348,8 +352,7 @@ func TestAuditURLSourceChecks(t *testing.T) {
 		t.Fatalf("missed URL warning: %+v", report.Issues)
 	}
 	report = AuditSession(sess, AuditPolicy{
-		URLSourceChecks:   map[string]bool{"https://docs.example.com/session": false},
-		RequireURLSources: true,
+		URLSourceMatches: missMatch, URLSourceFailure: missFail, RequireURLSources: true,
 	})
 	if report.OK {
 		t.Fatal("require-url-sources should fail a missed quote")
@@ -359,13 +362,85 @@ func TestAuditURLSourceChecks(t *testing.T) {
 func TestFormatAuditMarkdownURLSources(t *testing.T) {
 	sess := auditSessionFixture()
 	sess.Verdict.Claims[0].Evidence[0].Source = "https://example.com/x"
-	report := AuditSession(sess, AuditPolicy{
-		URLSourceChecks: map[string]bool{"https://example.com/x": true},
-	})
+	q := sess.Verdict.Claims[0].Evidence[0].Quote
+	match, fail := URLSourceResolver([]SourceCheckRef{{
+		URL: "https://example.com/x", Status: "verified", MatchedQuotes: []string{quoteDigest(q)},
+	}})
+	report := AuditSession(sess, AuditPolicy{URLSourceMatches: match, URLSourceFailure: fail})
 	if out := FormatAuditMarkdown(report, "en"); !strings.Contains(out, "URL sources: 1/1") {
 		t.Fatalf("missing URL summary:\n%s", out)
 	}
 	if out := FormatAuditMarkdown(report, "zh"); !strings.Contains(out, "URL 来源：1/1") {
 		t.Fatalf("missing URL summary:\n%s", out)
+	}
+}
+
+func TestAuditURLQuotesDoNotVouchForEachOther(t *testing.T) {
+	// A page can contain one real quote and one invented one. The invented claim
+	// must not inherit the real claim's result just because they share a URL.
+	sess := auditSessionFixture()
+	url := "https://docs.example.com/shared"
+	realQuote := sess.Verdict.Claims[0].Evidence[0].Quote
+	sess.Verdict.Claims[0].Evidence[0].Source = url
+	sess.Verdict.Claims[1].Evidence[0].Source = url
+	sess.Verdict.Claims[1].Evidence[0].Quote = "a sentence that is not on the page"
+
+	match, failure := URLSourceResolver([]SourceCheckRef{{
+		URL: url, Status: "verified", MatchedQuotes: []string{quoteDigest(realQuote)},
+	}})
+	report := AuditSession(sess, AuditPolicy{
+		URLSourceMatches: match, URLSourceFailure: failure, RequireURLSources: true,
+	})
+	if report.OK {
+		t.Fatalf("invented claim inherited the real quote's verdict: %+v", report)
+	}
+	if report.URLSourcesChecked != 2 || report.URLSourcesVerified != 1 {
+		t.Fatalf("checked/verified = %d/%d, want 2/1", report.URLSourcesChecked, report.URLSourcesVerified)
+	}
+	failedClaim := ""
+	for _, issue := range report.Issues {
+		if issue.Code == "source_url_mismatch" {
+			failedClaim = issue.ClaimID
+		}
+	}
+	if failedClaim != "C2" {
+		t.Fatalf("wrong claim failed: %q (issues %+v)", failedClaim, report.Issues)
+	}
+}
+
+func TestAuditSignaturePinsApplyToEveryCaller(t *testing.T) {
+	sess := auditSessionFixture()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SignSession(sess, key); err != nil {
+		t.Fatal(err)
+	}
+
+	// Correct pin passes.
+	right := signing.Fingerprint(key.Public().(ed25519.PublicKey))
+	if report := AuditSession(sess, AuditPolicy{
+		SignaturePins: PinPolicy{Fingerprint: right, FingerprintSet: true},
+	}); !report.OK {
+		t.Fatalf("correct pin should pass: %+v", report.Issues)
+	}
+
+	// Wrong pin fails even though the signature itself is valid. This is the case
+	// batch audits used to skip entirely.
+	report := AuditSession(sess, AuditPolicy{
+		SignaturePins: PinPolicy{Fingerprint: "SHA256:0000000000000000", FingerprintSet: true},
+	})
+	if report.OK || !report.Signature.Valid {
+		t.Fatalf("wrong pin should fail while the signature stays valid: %+v", report)
+	}
+	found := false
+	for _, issue := range report.Issues {
+		if issue.Code == "signature_pin_mismatch" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing signature_pin_mismatch: %+v", report.Issues)
 	}
 }

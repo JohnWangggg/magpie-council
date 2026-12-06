@@ -413,22 +413,17 @@ func (s *Server) sessionDetail(sess *debate.Session, runnerActive, orphaned bool
 }
 
 // cachedURLMatches reduces the cache to URL -> "quote found" for the renderer.
-// cachedURLCheckMaps returns both the match map and the failure reasons, so the
-// archive overlay can reach the same verdict as the single-session panel.
-func cachedURLCheckMaps(cache sourcecheck.Cache, sess *debate.Session) (map[string]bool, map[string]string) {
-	matches := cachedURLMatches(cache, sess)
-	failures := map[string]string{}
-	for _, check := range cache.Checks {
-		if matches[check.URL] {
-			continue
-		}
-		detail := check.Detail
-		if detail == "" {
-			detail = check.Status
-		}
-		failures[check.URL] = check.Status + ": " + detail
+// sourceCheckRefs converts the on-disk cache into the resolver input. Both the
+// archive overlay and the single-session panel go through this one function, so
+// they cannot drift into disagreeing about the same session.
+func sourceCheckRefs(cache sourcecheck.Cache) []debate.SourceCheckRef {
+	refs := make([]debate.SourceCheckRef, 0, len(cache.Checks))
+	for _, c := range cache.Checks {
+		refs = append(refs, debate.SourceCheckRef{
+			URL: c.URL, Status: c.Status, Detail: c.Detail, MatchedQuotes: c.MatchedQuotes,
+		})
 	}
-	return matches, failures
+	return refs
 }
 
 func cachedURLMatches(cache sourcecheck.Cache, sess *debate.Session) map[string]bool {
@@ -738,17 +733,15 @@ func (s *Server) handleArchiveAudit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for _, sess := range auditable {
-		var urlMatches map[string]bool
-		var urlErrors map[string]string
-		if cache, err := s.store.ReadSourceChecks(sess.ID); err == nil && len(cache.Checks) > 0 {
-			urlMatches, urlErrors = cachedURLCheckMaps(cache, sess)
+		archivePolicy := debate.AuditPolicy{
+			Strict:        strict,
+			RequireRubric: len(sess.Criteria) > 0,
 		}
-		report := debate.AuditSession(sess, debate.AuditPolicy{
-			Strict:          strict,
-			RequireRubric:   len(sess.Criteria) > 0,
-			URLSourceChecks: urlMatches,
-			URLSourceErrors: urlErrors,
-		})
+		if cache, err := s.store.ReadSourceChecks(sess.ID); err == nil && len(cache.Checks) > 0 {
+			archivePolicy.URLSourceMatches, archivePolicy.URLSourceFailure =
+				debate.URLSourceResolver(sourceCheckRefs(cache))
+		}
+		report := debate.AuditSession(sess, archivePolicy)
 		entry := archiveAuditEntry{
 			SessionID: sess.ID,
 			Topic:     strings.TrimSpace(sess.Topic),
@@ -794,32 +787,18 @@ func (s *Server) handleSessionAudit(w http.ResponseWriter, r *http.Request, id s
 	lang := r.URL.Query().Get("lang")
 	// The dashboard never fetches: it only reuses URL checks the operator already
 	// ran with `magpie-council audit --check-urls`.
-	var urlMatches map[string]bool
-	var urlErrors map[string]string
+	panelPolicy := debate.AuditPolicy{
+		Strict:        strict,
+		RequireRubric: len(sess.Criteria) > 0,
+	}
 	if r.URL.Query().Get("use_cached_urls") == "1" {
-		cache, err := s.store.ReadSourceChecks(sess.ID)
-		if err == nil {
-			urlMatches, urlErrors = map[string]bool{}, map[string]string{}
-			for _, c := range cache.Checks {
-				if c.Status == "verified" {
-					urlMatches[c.URL] = true
-					continue
-				}
-				detail := c.Detail
-				if detail == "" {
-					detail = c.Status
-				}
-				urlErrors[c.URL] = c.Status + ": " + detail
-			}
+		if cache, err := s.store.ReadSourceChecks(sess.ID); err == nil && len(cache.Checks) > 0 {
+			// Judge each citation by its own quote, never by "this URL was fetched".
+			panelPolicy.URLSourceMatches, panelPolicy.URLSourceFailure =
+				debate.URLSourceResolver(sourceCheckRefs(cache))
 		}
 	}
-	report := debate.AuditSession(sess, debate.AuditPolicy{
-		Strict:          strict,
-		RequireRubric:   len(sess.Criteria) > 0,
-		RequireSignOff:  false,
-		URLSourceChecks: urlMatches,
-		URLSourceErrors: urlErrors,
-	})
+	report := debate.AuditSession(sess, panelPolicy)
 	writeJSON(w, http.StatusOK, struct {
 		debate.AuditReport
 		Markdown string `json:"markdown,omitempty"`

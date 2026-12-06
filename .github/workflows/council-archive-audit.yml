@@ -239,10 +239,14 @@ jobs:
               lines.append("")
 
               if sessions == 0:
+                  # An empty archive is a misconfiguration, not a pass. On a
+                  # scheduled run the hosted runner has no data at all, so a green
+                  # check here would mean "nothing was audited" every week.
                   lines.append(
                       "_No sessions were audited — pass `data-dir-artifact` or point the run at a data directory that holds sessions._"
                   )
                   lines.append("")
+                  exit_code = 1
 
               failures = [entry for entry in entries if not entry.get("ok", True)]
               if failures:

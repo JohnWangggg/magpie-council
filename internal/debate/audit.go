@@ -1,6 +1,8 @@
 package debate
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -36,12 +38,19 @@ type AuditPolicy struct {
 	RequireDistinctOperators int  // minimum distinct signed approvers, 0 disables
 	AllowMissingVerID        bool // tolerate claims without an ID
 	AllowUnpinnedOperator    bool // an operator without a pin is not a warning
-	// URLSourceChecks is optional: when provided (only after an explicit opt-in),
-	// URL citations are judged by the fetch result instead of "unverified".
-	URLSourceChecks map[string]bool // url -> quote matched
-	URLSourceErrors map[string]string
+	// URLSourceMatches answers "was this exact quote found on this URL?" for a
+	// fetch that ran only after an explicit opt-in. It is keyed by quote as well
+	// as URL: keying by URL alone would let one matched quote vouch for every
+	// other claim citing the same page.
+	URLSourceMatches func(url, quote string) bool
+	// URLSourceFailure returns why a citation was not confirmed, for the message.
+	URLSourceFailure func(url, quote string) string
 	// RequireURLSources turns a failed/absent URL check into an error.
 	RequireURLSources bool
+	// SignaturePins are out-of-band trust anchors for the session signer. They
+	// live here so every caller (single session, batch, MCP, dashboard) enforces
+	// them; previously only the single-session CLI path did.
+	SignaturePins PinPolicy
 }
 
 // AuditReport is the machine-readable result of one audit run.
@@ -102,6 +111,13 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 	report.Signature = VerifySession(sess)
 	report.Approvals = VerifyApprovals(sess)
 
+	// Signature pins belong to the policy, not to one CLI path: without this a
+	// rewritten session.json signed with an attacker key passes every gate that
+	// forgot to check the pin.
+	if err := CheckSignaturePins(report.Signature, policy.SignaturePins); err != nil {
+		report.add("signature_pin_mismatch", AuditError, "", "%s", err.Error())
+	}
+
 	if sess.Status != SessionCompleted {
 		report.add("session_not_completed", AuditError, "",
 			"session status is %q; only completed sessions can be audited", sess.Status)
@@ -138,17 +154,20 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 				switch {
 				case isHTTPURL(e.Source):
 					url := strings.TrimSpace(e.Source)
-					if policy.URLSourceChecks == nil {
+					if policy.URLSourceMatches == nil {
 						report.add("source_url_unverified", AuditWarning, id,
 							"URL source is cited but not fetched: %s", url)
 						break
 					}
 					report.URLSourcesChecked++
-					if policy.URLSourceChecks[url] {
+					if policy.URLSourceMatches(url, e.Quote) {
 						report.URLSourcesVerified++
 						break
 					}
-					detail := policy.URLSourceErrors[url]
+					detail := ""
+					if policy.URLSourceFailure != nil {
+						detail = policy.URLSourceFailure(url, e.Quote)
+					}
 					if detail == "" {
 						detail = "quote not found on the page"
 					}
@@ -389,3 +408,61 @@ func pick(cond bool, a, b string) string {
 	}
 	return b
 }
+
+// URLSourceResolver builds the (url, quote) resolver used by AuditPolicy from a
+// cache of fetch results. Keying by quote is what makes --require-url-sources
+// mean "this quote is on that page" rather than "some quote once was".
+func URLSourceResolver(checks []SourceCheckRef) (matches func(url, quote string) bool, failure func(url, quote string) string) {
+	type key struct{ url, quote string }
+	found := map[key]bool{}
+	reason := map[string]string{}
+	known := map[string]bool{}
+	for _, c := range checks {
+		known[c.URL] = true
+		if c.Status == "verified" {
+			for _, digest := range c.MatchedQuotes {
+				found[key{c.URL, digest}] = true
+			}
+			continue
+		}
+		if reason[c.URL] == "" {
+			if c.Detail != "" {
+				reason[c.URL] = c.Status + ": " + c.Detail
+			} else {
+				reason[c.URL] = c.Status
+			}
+		}
+	}
+	return func(url, quote string) bool {
+			return found[key{url, quoteDigest(quote)}]
+		}, func(url, quote string) string {
+			if !known[url] {
+				return "not fetched"
+			}
+			if r := reason[url]; r != "" {
+				return r
+			}
+			return "quote not found on the page"
+		}
+}
+
+// quoteDigest must match sourcecheck.QuoteDigest byte for byte; debate cannot
+// import sourcecheck (sourcecheck imports nothing from debate, but keeping the
+// shared cache format in one place avoids an import cycle and a second format).
+func quoteDigest(quote string) string {
+	sum := sha256.Sum256([]byte(strings.Join(strings.Fields(strings.ToLower(quote)), " ")))
+	return hex.EncodeToString(sum[:8])
+}
+
+// SourceCheckRef is the minimal fetch result the resolver needs, kept free of
+// the sourcecheck package so debate stays dependency-free.
+type SourceCheckRef struct {
+	URL           string
+	Status        string
+	Detail        string
+	MatchedQuotes []string
+}
+
+// QuoteDigestForTest exposes the internal digest so a cross-package test can
+// assert it stays identical to sourcecheck.QuoteDigest.
+func QuoteDigestForTest(quote string) string { return quoteDigest(quote) }

@@ -131,6 +131,11 @@ func LoadBaseline(path string) (Baseline, error) {
 	if base.Sessions == nil {
 		base.Sessions = map[string]BaselineEntry{}
 	}
+	// A snapshot written by a different schema cannot be compared: every session
+	// would look new and the gate would fire on everything. Refuse instead.
+	if base.Version != baselineVersion {
+		return Baseline{}, fmt.Errorf("baseline %s has version %q, want %q", path, base.Version, baselineVersion)
+	}
 	return base, nil
 }
 

@@ -231,3 +231,95 @@ func TestAuditBaselineCLIMarkdownMentionsDelta(t *testing.T) {
 		t.Fatalf("markdown delta run: %v", err)
 	}
 }
+
+func TestFailOnNewDoesNotBypassOtherGates(t *testing.T) {
+	dir, ids := baselineStore(t)
+	basePath := filepath.Join(t.TempDir(), "base.json")
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--write-baseline", basePath}); err != nil {
+		t.Fatalf("write baseline: %v", err)
+	}
+	_ = ids
+
+	// The fixture is unsigned, so --require-signature must fail even though
+	// nothing regressed against the baseline.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--require-signature"}); err == nil {
+		t.Fatal("--require-signature alone should fail")
+	}
+	err := runAuditCLI([]string{"--data-dir", dir, "--all",
+		"--require-signature", "--baseline", basePath, "--fail-on-new"})
+	if err == nil {
+		t.Fatal("--fail-on-new must not swallow --require-signature")
+	}
+}
+
+func TestWriteBaselineNotWrittenOnGateFailure(t *testing.T) {
+	dir, _ := baselineStore(t)
+	basePath := filepath.Join(t.TempDir(), "base.json")
+
+	// The first run fails the gate, so it must not record a baseline: otherwise
+	// the next identical run would pass and the regression gate would self-heal.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all",
+		"--write-baseline", basePath, "--require-evidence"}); err == nil {
+		t.Fatal("gate should fail on the fixture")
+	}
+	if _, err := os.Stat(basePath); err == nil {
+		t.Fatal("a failing run wrote a baseline")
+	}
+}
+
+func TestBaselineVersionMismatchRefused(t *testing.T) {
+	dir, _ := baselineStore(t)
+	basePath := filepath.Join(t.TempDir(), "base.json")
+	body := `{"version":"99","sessions":{}}`
+	if err := os.WriteFile(basePath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--baseline", basePath}); err == nil {
+		t.Fatal("an unknown baseline version should be refused, not treated as empty")
+	}
+}
+
+func TestBaselineReadAndWriteSameFileRefused(t *testing.T) {
+	dir, _ := baselineStore(t)
+	basePath := filepath.Join(t.TempDir(), "base.json")
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--write-baseline", basePath}); err != nil {
+		t.Fatal(err)
+	}
+	err := runAuditCLI([]string{"--data-dir", dir, "--all",
+		"--baseline", basePath, "--write-baseline", basePath})
+	if err == nil {
+		t.Fatal("reading and writing the same baseline path should be refused")
+	}
+}
+
+// baselineStore builds two sessions: one clean, one with unverified evidence.
+func baselineStore(t *testing.T) (string, []string) {
+	t.Helper()
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := &debate.Session{
+		ID: "bl-good", Status: debate.SessionCompleted, Topic: "good", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
+		}},
+	}
+	bad := &debate.Session{
+		ID: "bl-bad", Status: debate.SessionCompleted, Topic: "bad", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "broken", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "nope", Verified: false, Round: 1}}},
+		}},
+	}
+	for _, s := range []*debate.Session{good, bad} {
+		if _, err := st.Save(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir, []string{good.ID, bad.ID}
+}
