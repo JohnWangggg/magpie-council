@@ -489,3 +489,36 @@ Four workstreams ran concurrently; each agent owned a disjoint file set and did 
 
 Gate after all fixes: **179 passed / 11 packages**, `-race` clean, `go vet` clean,
 `gofmt` clean, dashboard JS `node --check` clean, three workflow YAMLs parse.
+
+## 2026-12-06 15:20 — Archive health overlay (implements the design doc)
+
+- `GET /api/audit/archive?limit=N[&strict=1]` (API-token, GET only):
+  - lists all sessions, **skips running** ones into `skipped_running` (a running
+    debate always fails "not completed"/"no verdict"), truncates to `limit` (1..200,
+    default 30).
+  - audits **per session** with `RequireRubric: len(sess.Criteria) > 0` and that
+    session's cached URL checks. Deliberately does not use `debate.AuditBatch`,
+    which takes one policy for all sessions and would disagree with the panel.
+  - returns a slim projection (`session_id/topic/status/created_at/ok/errors/
+    warnings/auditable`); the full `AuditReport` is dropped.
+- Dashboard: `.archive-entry` in the rail (badge `passed/total`, warn tone on
+  failures), `#archiveBackdrop` dialog overlay with skeleton/error/report states,
+  four reused `.audit-metric` tiles, failure list + collapsed pass list, and a
+  footer with the scan scope and a force-refresh button.
+- Interaction: memory-only cache (never prefetched); clicking a failure closes the
+  overlay, selects the session, and auto-opens its audit panel
+  (`pendingAuditFor`); non-auditable rows focus the hero heading instead; Esc
+  closes only the overlay (early-return before the global cleanup, so the mobile
+  rail is untouched) and restores focus to the entry; Tab is trapped; the overlay
+  re-renders from cache on language switch.
+- Also fixed a latent bug the design doc caught: `--radius` was referenced but
+  never defined, so every audit panel had square corners.
+- Tests: archive endpoint (aggregate, running skipped, projection has no `issues`,
+  405/401), and an agreement test asserting the archive entry and the single
+  session panel reach the same verdict for a session with an unscored rubric.
+- Browser checks on the real archive (21 auditable sessions, 12 pass / 9 fail):
+  entry badge, failure list, click-through → session + auto audit panel, Esc
+  without collapsing the rail, focus return, cached reopen with no skeleton,
+  zh↔en re-render of the open overlay.
+- Gate: **181 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  dashboard JS `node --check` clean.

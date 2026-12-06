@@ -428,6 +428,38 @@
   .audit-ok { color: var(--ok-fg); }
   .audit-bad { color: var(--warn-fg); }
   @media (max-width: 720px) { .audit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* Archive health: a single rail entry plus one overlay. */
+  .archive-entry { display:flex; align-items:center; gap:7px; width:100%; margin-top:8px; padding:7px 9px;
+    border:1px solid var(--line-strong); border-radius:var(--radius); background:var(--subtle);
+    color:var(--fg); font:12px/1.3 inherit; font-weight:600; cursor:pointer; text-align:left; }
+  .archive-entry:hover { border-color:var(--accent); }
+  .archive-entry[disabled] { opacity:.6; cursor:progress; }
+  .archive-entry-badge { margin-left:auto; font-size:11px; font-weight:600; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .archive-entry-badge.bad { color:var(--warn-fg); }
+  .archive-modal { width:100%; max-width:720px; max-height:88vh; overflow-y:auto;
+    background:var(--card); border:1px solid var(--line-strong); border-radius:var(--radius);
+    padding:18px 20px; box-shadow:var(--shadow); }
+  .archive-body { margin-top:6px; }
+  .archive-group { margin:14px 0 6px; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
+  .archive-row { display:flex; align-items:center; gap:10px; width:100%; margin:5px 0; padding:8px 10px;
+    border:1px solid var(--line); border-radius:var(--radius); background:var(--subtle);
+    color:var(--fg); font:12.5px/1.35 inherit; cursor:pointer; text-align:left; }
+  .archive-row:hover { border-color:var(--accent); }
+  .archive-row.bad { border-color:color-mix(in srgb, var(--warn) 45%, var(--line)); }
+  .archive-row-main { min-width:0; flex:1; }
+  .archive-row-main strong { display:block; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .archive-row-meta { display:block; margin-top:2px; font-size:11px; color:var(--muted); }
+  .archive-row .caret { color:var(--muted); }
+  .archive-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:14px;
+    padding-top:12px; border-top:1px solid var(--line); font-size:11.5px; color:var(--muted); }
+  .archive-error { margin:12px 0; padding:10px 12px; border:1px solid var(--warn); border-radius:var(--radius);
+    color:var(--warn-fg); font-size:12px; word-break:break-word; }
+  .skel-line { height:34px; margin:6px 0; border-radius:var(--radius);
+    background:linear-gradient(90deg, var(--subtle), var(--surface), var(--subtle));
+    background-size:200% 100%; animation:skel 1.2s ease-in-out infinite; }
+  @keyframes skel { 0%{background-position:0% 0} 100%{background-position:-100% 0} }
+  @media (prefers-reduced-motion: reduce) { .skel-line { animation:none; } }
   @media (max-width:620px) {
     .evidence-item { grid-template-columns:1fr auto; }
     .ev-seat { grid-column:1/-1; }
@@ -478,7 +510,7 @@
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; }
   :is(.btn, .search-input, .sess-item, .seg-btn, .tl-node, .evidence-item, .claim-filter,
-      .id-pill, .icon-btn, summary, input, select, textarea):focus-visible {
+      .id-pill, .icon-btn, .archive-entry, .archive-row, summary, input, select, textarea):focus-visible {
     outline: 2px solid var(--focus-ring); outline-offset: 2px;
   }
   .seat-card:focus, .verdict-card:focus, .round-body:focus {
@@ -551,6 +583,11 @@
         <button class="seg-btn" data-filter="completed" type="button" id="fltDone"></button>
       </div>
       <button class="btn ghost clear-completed" id="clearCompletedBtn" type="button" hidden></button>
+      <button class="archive-entry" id="archiveEntryBtn" type="button" aria-haspopup="dialog" hidden>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 8.5l3.2 3.2L14 3"/></svg>
+        <span id="archiveEntryLabel"></span>
+        <span class="archive-entry-badge" id="archiveEntryBadge"></span>
+      </button>
     </div>
     <div class="rail-list" id="sessionList"></div>
   </aside>
@@ -841,6 +878,22 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       urlCheckedOk: "已抓取页面并确认引文存在",
       urlCheckedMiss: "已抓取页面，但未找到该引文",
       urlNotChecked: "未抓取：运行 magpie-council audit --check-urls 可核对",
+      archiveEntry: "归档健康",
+      archiveTitle: "归档健康",
+      archiveSkipped: (n) => `已跳过 ${n} 个进行中的会话`,
+      archiveAllPass: (n) => `${n} 个已完成会话全部通过`,
+      archiveFailures: (n) => `${n} 个会话未通过`,
+      archivePassed: (n) => `${n} 个通过`,
+      archiveRefresh: "重新检查",
+      archiveLoading: (n) => `正在审计 ${n} 个会话…`,
+      archiveLoadingShort: "正在读取归档…",
+      archiveError: "审计失败",
+      archiveRetry: "重试",
+      archiveEmpty: "归档里还没有可审计的会话。运行一场辩论后再来看。",
+      archiveFoot: (lim) => `扫描最近 ${lim} 个已完成会话`,
+      archiveRow: (e, w) => `${e} 个错误 · ${w} 个警告`,
+      archiveNotAuditable: "没有裁决，无法审计",
+      archiveAria: "打开归档健康",
       approvalInvalidPill: "审批签名无效",
       operatorPrompt: "你的名字（写入审批记录）",
       stepRound: (n) => `第 ${n} 轮`,
@@ -1095,6 +1148,22 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       urlCheckedOk: "page fetched and the quote was found",
       urlCheckedMiss: "page fetched but the quote was not found",
       urlNotChecked: "not fetched — run magpie-council audit --check-urls",
+      archiveEntry: "Archive health",
+      archiveTitle: "Archive health",
+      archiveSkipped: (n) => `${n} running session(s) skipped`,
+      archiveAllPass: (n) => `All ${n} completed sessions passed`,
+      archiveFailures: (n) => `${n} session(s) failed`,
+      archivePassed: (n) => `${n} passed`,
+      archiveRefresh: "Re-check",
+      archiveLoading: (n) => `Auditing ${n} sessions…`,
+      archiveLoadingShort: "Reading the archive…",
+      archiveError: "Audit failed",
+      archiveRetry: "Retry",
+      archiveEmpty: "Nothing to audit yet. Run a debate first.",
+      archiveFoot: (lim) => `Scans the newest ${lim} completed sessions`,
+      archiveRow: (e, w) => `${e} error(s) · ${w} warning(s)`,
+      archiveNotAuditable: "no verdict — not auditable",
+      archiveAria: "Open archive health",
       approvalInvalidPill: "approval sig invalid",
       operatorPrompt: "Your name (recorded in the approval history)",
       stepRound: (n) => `R${n}`,
@@ -2015,6 +2084,201 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (u === "COMPLETED" || u === "CONVERGE") return "ok";
     if (u === "FAILED" || u === "DEADLOCK" || u === "ABSENT") return "danger";
     return "warn";
+  }
+
+  // ---- Archive health overlay -------------------------------------------------
+  // Cached in memory only: archive health answers "how is it right now", so it is
+  // never persisted and never prefetched on page load (a scan reads every file).
+  let archiveCache = null;
+  let archiveReturnFocus = null;
+  let archiveInFlight = false;
+  let pendingAuditFor = null;
+
+  function archiveEls() {
+    return {
+      btn: document.getElementById("archiveEntryBtn"),
+      backdrop: document.getElementById("archiveBackdrop"),
+      modal: document.getElementById("archiveModal"),
+      body: document.getElementById("archiveBody"),
+      title: document.getElementById("archiveTitle"),
+      footMeta: document.getElementById("archiveFootMeta"),
+      refresh: document.getElementById("archiveRefreshBtn"),
+      close: document.getElementById("archiveCloseBtn"),
+      label: document.getElementById("archiveEntryLabel"),
+      badge: document.getElementById("archiveEntryBadge"),
+    };
+  }
+
+  function syncArchiveEntry() {
+    const { btn, label, badge } = archiveEls();
+    if (!btn) return;
+    const t = T();
+    btn.hidden = false;
+    btn.setAttribute("aria-label", t.archiveAria);
+    btn.disabled = archiveInFlight;
+    if (label) label.textContent = t.archiveEntry;
+    if (!badge) return;
+    if (!archiveCache) {
+      badge.textContent = "";
+      badge.className = "archive-entry-badge";
+      return;
+    }
+    badge.textContent = `${archiveCache.passed}/${archiveCache.sessions}`;
+    badge.className = "archive-entry-badge" + (archiveCache.failed > 0 ? " bad" : "");
+  }
+
+  function renderArchiveLoading(scanned) {
+    const t = T();
+    const { body, title, footMeta, refresh } = archiveEls();
+    if (title) title.textContent = t.archiveTitle;
+    if (footMeta) footMeta.textContent = "";
+    if (refresh) refresh.hidden = true;
+    if (!body) return;
+    const n = Number.isFinite(scanned) ? t.archiveLoading(scanned) : t.archiveLoadingShort;
+    body.innerHTML = `<div class="muted" aria-live="polite">${esc(n)}</div>` +
+      `<div class="skel-line"></div><div class="skel-line"></div><div class="skel-line"></div>`;
+  }
+
+  function renderArchiveError(err) {
+    const t = T();
+    const { body, title, footMeta, refresh } = archiveEls();
+    if (title) title.textContent = t.archiveTitle;
+    if (footMeta) footMeta.textContent = "";
+    if (refresh) { refresh.hidden = false; refresh.textContent = t.archiveRetry; }
+    if (!body) return;
+    body.innerHTML = `<div class="archive-error" role="alert">${esc(t.archiveError)}: ${esc(err && err.message ? err.message : String(err))}</div>`;
+  }
+
+  function renderArchiveReport(data) {
+    const t = T();
+    const { body, title, footMeta, refresh } = archiveEls();
+    if (title) title.textContent = t.archiveTitle;
+    if (refresh) { refresh.hidden = false; refresh.textContent = t.archiveRefresh; }
+    if (footMeta) footMeta.textContent = t.archiveFoot(data.limit);
+    if (!body) return;
+    if (!data.sessions) {
+      body.innerHTML = `<div class="muted">${esc(t.archiveEmpty)}</div>`;
+      return;
+    }
+    const failures = (data.entries || []).filter(e => !e.ok);
+    const passes = (data.entries || []).filter(e => e.ok);
+    const tiles = `
+      <div class="audit-grid">
+        <div class="audit-metric"><span>${esc(t.auditClaims)}</span><strong>${data.sessions}</strong></div>
+        <div class="audit-metric"><span>${esc(t.auditPass)}</span><strong class="audit-ok">${data.passed}</strong></div>
+        <div class="audit-metric"><span>${esc(t.auditFail)}</span><strong class="${data.failed ? "audit-bad" : ""}">${data.failed}</strong></div>
+        <div class="audit-metric"><span>${esc(t.auditIssues)}</span><strong>${data.errors} / ${data.warnings}</strong></div>
+      </div>`;
+
+    const row = (e) => {
+      const meta = e.auditable ? t.archiveRow(e.errors, e.warnings) : t.archiveNotAuditable;
+      return `<button type="button" class="archive-row ${e.ok ? "" : "bad"}" data-archive-session="${esc(e.session_id)}" data-auditable="${e.auditable ? "1" : "0"}">
+        <span class="archive-row-main">
+          <strong>${esc(e.topic || e.session_id)}</strong>
+          <span class="archive-row-meta">${esc(e.ok ? t.archivePassed(1) : meta)} · ${esc(e.session_id)}</span>
+        </span>
+        <span class="caret" aria-hidden="true">${e.ok ? "✓" : "›"}</span>
+      </button>`;
+    };
+
+    let html = tiles;
+    if (!data.failed) {
+      html += `<div class="muted" style="margin-top:10px">${esc(t.archiveAllPass(data.sessions))}</div>`;
+    } else {
+      html += `<div class="archive-group">${esc(t.archiveFailures(data.failed))}</div>` + failures.map(row).join("");
+    }
+    if (data.skipped_running > 0) {
+      html += `<div class="muted" style="margin-top:10px">${esc(t.archiveSkipped(data.skipped_running))}</div>`;
+    }
+    if (passes.length) {
+      html += `<details style="margin-top:12px"><summary class="muted">${esc(t.archivePassed(passes.length))}</summary>` +
+        passes.map(row).join("") + `</details>`;
+    }
+    body.innerHTML = html;
+
+    body.querySelectorAll("[data-archive-session]").forEach(btn => {
+      btn.onclick = () => jumpToArchiveSession(btn.dataset.archiveSession, btn.dataset.auditable === "1");
+    });
+  }
+
+  // jumpToArchiveSession hands control to the single-session view. The audit panel
+  // is opened by the hero binding, which runs after the stage re-renders.
+  async function jumpToArchiveSession(id, auditable) {
+    closeArchiveOverlay({ restoreFocus: false });
+    pendingAuditFor = auditable ? id : null;
+    if (typeof selectSession === "function") {
+      await selectSession(id);
+    }
+    if (!auditable) {
+      const h1 = document.querySelector("#stage h1");
+      if (h1) { h1.tabIndex = -1; h1.focus(); }
+      pendingAuditFor = null;
+    }
+  }
+
+  async function loadArchive(force) {
+    if (archiveInFlight) return;
+    if (!force && archiveCache) { renderArchiveReport(archiveCache); return; }
+    archiveInFlight = true;
+    syncArchiveEntry();
+    renderArchiveLoading();
+    try {
+      const data = await apiFetch("./api/audit/archive?limit=30&lang=" + encodeURIComponent(lang));
+      archiveCache = data;
+      renderArchiveReport(data);
+      syncArchiveEntry();
+    } catch (err) {
+      renderArchiveError(err);
+    } finally {
+      archiveInFlight = false;
+      syncArchiveEntry();
+    }
+  }
+
+  function openArchiveOverlay() {
+    const { backdrop, modal, close, refresh } = archiveEls();
+    if (!backdrop) return;
+    archiveReturnFocus = document.getElementById("archiveEntryBtn");
+    backdrop.hidden = false;
+    if (close) {
+      close.onclick = () => closeArchiveOverlay();
+      close.focus();
+    }
+    if (refresh) refresh.onclick = () => loadArchive(true);
+    loadArchive(false);
+  }
+
+  function closeArchiveOverlay(opts = {}) {
+    const { backdrop } = archiveEls();
+    if (!backdrop || backdrop.hidden) return;
+    backdrop.hidden = true;
+    const restoreFocus = opts.restoreFocus !== false;
+    if (restoreFocus && archiveReturnFocus && document.contains(archiveReturnFocus)) {
+      archiveReturnFocus.focus();
+    }
+    archiveReturnFocus = null;
+  }
+
+  function archiveOverlayOpen() {
+    const { backdrop } = archiveEls();
+    return Boolean(backdrop && !backdrop.hidden);
+  }
+
+  // Keep Tab inside the dialog while it is open.
+  function trapArchiveFocus(e) {
+    const { modal } = archiveEls();
+    if (!modal || e.key !== "Tab") return;
+    const focusable = modal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   }
 
   // sourceChip renders an evidence citation. URL citations only show ✓ when an
@@ -3192,6 +3456,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           auditBtn.disabled = false;
         }
       };
+      // Arriving from the archive overlay: open the per-session report for the
+      // session the operator actually clicked.
+      if (pendingAuditFor === s.id) {
+        pendingAuditFor = null;
+        auditBtn.click();
+      }
     }
     const cancelRunBtn = document.getElementById("cancelRunBtn");
     if (cancelRunBtn) {
@@ -3416,6 +3686,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     applyStaticChrome();
     renderRail();
     renderStage();
+    // Re-render the archive overlay in the new language from the cached report;
+    // the numbers do not change, so no refetch is needed.
+    if (archiveCache && archiveOverlayOpen()) renderArchiveReport(archiveCache);
+    syncArchiveEntry();
     if (!document.getElementById("shareModal").hidden) refreshSharePreview();
   };
   document.getElementById("themeBtn").onclick = () => {
@@ -3584,7 +3858,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   };
 
   document.addEventListener("keydown", (e) => {
+    if (archiveOverlayOpen()) trapArchiveFocus(e);
     if (e.key === "Escape") {
+      // The archive overlay closes on its own; otherwise one Esc would also
+      // collapse the mobile rail and shut unrelated modals.
+      if (archiveOverlayOpen()) {
+        e.preventDefault();
+        closeArchiveOverlay();
+        return;
+      }
       document.getElementById("cfgModal").hidden = true;
       document.getElementById("runModal").hidden = true;
       closeShareModal();
@@ -3614,6 +3896,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     searchQuery = e.target.value;
     renderRail();
   };
+
+  // Archive health entry: shown once the rail has sessions, fetched only on click.
+  (function bindArchiveEntry() {
+    const { btn } = archiveEls();
+    if (!btn) return;
+    btn.onclick = () => openArchiveOverlay();
+    syncArchiveEntry();
+    btn.hidden = true;
+  })();
 
   // Smooth 1s elapsed timer tick without touching the rest of the DOM.
   setInterval(() => {
@@ -3660,5 +3951,18 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
 })();
 </script>
 <div id="srAnnouncer" class="sr-only" aria-live="polite"></div>
+<div class="modal-backdrop" id="archiveBackdrop" hidden>
+  <div class="modal archive-modal" id="archiveModal" role="dialog" aria-modal="true" aria-labelledby="archiveTitle">
+    <div class="modal-head">
+      <h3 id="archiveTitle"></h3>
+      <button class="icon-btn" id="archiveCloseBtn" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="archive-body" id="archiveBody"></div>
+    <div class="archive-foot">
+      <span id="archiveFootMeta"></span>
+      <button class="btn ghost" id="archiveRefreshBtn" type="button"></button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

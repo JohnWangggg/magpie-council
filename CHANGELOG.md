@@ -29,6 +29,10 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
   record whether the quote appears. Private/loopback/link-local addresses are
   refused after DNS resolution; a host allow list is supported. Results are cached
   in `source-check.json`; `--require-url-sources` gates on a miss.
+- **Archive health overlay** — one rail entry audits the newest N completed
+  sessions (`GET /api/audit/archive`), skips running ones, shows pass/fail and
+  per-session counts, and jumps into a session's audit panel on click. It builds
+  its policy per session so it always agrees with that panel.
 - Dashboard **Audit** panel on completed sessions: claims/sign-off, verified
   evidence, session signature, approval coverage, and every audit issue.
 - `GET /api/sessions/{id}/audit` returns the same auditable report as the CLI/MCP

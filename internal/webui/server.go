@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -97,6 +98,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/sessions", s.withAPIAuth(s.handleSessions))
 	mux.HandleFunc("/api/sessions/", s.handleSessionByID)
 	mux.HandleFunc("/api/debates", s.withAPIAuth(s.handleDebates))
+	mux.HandleFunc("/api/audit/archive", s.withAPIAuth(s.handleArchiveAudit))
 	return withLoopbackHost(mux)
 }
 
@@ -411,6 +413,24 @@ func (s *Server) sessionDetail(sess *debate.Session, runnerActive, orphaned bool
 }
 
 // cachedURLMatches reduces the cache to URL -> "quote found" for the renderer.
+// cachedURLCheckMaps returns both the match map and the failure reasons, so the
+// archive overlay can reach the same verdict as the single-session panel.
+func cachedURLCheckMaps(cache sourcecheck.Cache, sess *debate.Session) (map[string]bool, map[string]string) {
+	matches := cachedURLMatches(cache, sess)
+	failures := map[string]string{}
+	for _, check := range cache.Checks {
+		if matches[check.URL] {
+			continue
+		}
+		detail := check.Detail
+		if detail == "" {
+			detail = check.Status
+		}
+		failures[check.URL] = check.Status + ": " + detail
+	}
+	return matches, failures
+}
+
 func cachedURLMatches(cache sourcecheck.Cache, sess *debate.Session) map[string]bool {
 	matches := map[string]bool{}
 	if sess == nil || sess.Verdict == nil {
@@ -636,6 +656,126 @@ func (s *Server) handleClaimNote(w http.ResponseWriter, r *http.Request, id, cla
 	}
 	runnerActive, orphaned := s.sessionLiveness(sess)
 	writeJSON(w, http.StatusOK, s.sessionDetail(sess, runnerActive, orphaned))
+}
+
+// archiveAuditResponse is the slim projection the archive overlay needs. The
+// per-session AuditReport is deliberately dropped: 200 sessions would otherwise
+// ship several hundred KB of issues the overlay never renders.
+type archiveAuditResponse struct {
+	GeneratedAt    time.Time           `json:"generated_at"`
+	Limit          int                 `json:"limit"`
+	Scanned        int                 `json:"scanned"`
+	SkippedRunning int                 `json:"skipped_running"`
+	Sessions       int                 `json:"sessions"`
+	Passed         int                 `json:"passed"`
+	Failed         int                 `json:"failed"`
+	Errors         int                 `json:"errors"`
+	Warnings       int                 `json:"warnings"`
+	Entries        []archiveAuditEntry `json:"entries"`
+}
+
+type archiveAuditEntry struct {
+	SessionID string    `json:"session_id"`
+	Topic     string    `json:"topic,omitempty"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at,omitempty"`
+	OK        bool      `json:"ok"`
+	Errors    int       `json:"errors"`
+	Warnings  int       `json:"warnings"`
+	Auditable bool      `json:"auditable"`
+}
+
+// handleArchiveAudit audits the stored archive for the archive-health overlay.
+//
+// It audits session by session instead of calling debate.AuditBatch: that helper
+// takes one policy for every session, while the single-session panel derives
+// RequireRubric from each session's own criteria. Sharing one policy would make
+// the overlay and the panel disagree about the same session, which would destroy
+// trust in the whole audit feature.
+func (s *Server) handleArchiveAudit(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	limit := 30
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			http.Error(w, "limit must be a number", http.StatusBadRequest)
+			return
+		}
+		limit = n
+	}
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	strict := r.URL.Query().Get("strict") == "1" || strings.EqualFold(r.URL.Query().Get("strict"), "true")
+
+	sessions, err := s.store.List(0)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	resp := archiveAuditResponse{GeneratedAt: time.Now().UTC(), Limit: limit, Entries: []archiveAuditEntry{}}
+	auditable := make([]*debate.Session, 0, len(sessions))
+	for _, sess := range sessions {
+		switch sess.Status {
+		case debate.SessionCompleted, debate.SessionFailed:
+			auditable = append(auditable, sess)
+		case debate.SessionRunning:
+			// A running debate always fails "not completed" + "no verdict". Counting
+			// it would leave the badge permanently red with nothing actually wrong.
+			resp.SkippedRunning++
+		}
+	}
+	resp.Scanned = len(auditable)
+	if len(auditable) > limit {
+		auditable = auditable[:limit]
+	}
+
+	for _, sess := range auditable {
+		var urlMatches map[string]bool
+		var urlErrors map[string]string
+		if cache, err := s.store.ReadSourceChecks(sess.ID); err == nil && len(cache.Checks) > 0 {
+			urlMatches, urlErrors = cachedURLCheckMaps(cache, sess)
+		}
+		report := debate.AuditSession(sess, debate.AuditPolicy{
+			Strict:          strict,
+			RequireRubric:   len(sess.Criteria) > 0,
+			URLSourceChecks: urlMatches,
+			URLSourceErrors: urlErrors,
+		})
+		entry := archiveAuditEntry{
+			SessionID: sess.ID,
+			Topic:     strings.TrimSpace(sess.Topic),
+			Status:    sess.Status,
+			CreatedAt: sess.CreatedAt,
+			OK:        report.OK,
+			Auditable: sess.Verdict != nil,
+		}
+		for _, issue := range report.Issues {
+			switch issue.Severity {
+			case debate.AuditError:
+				entry.Errors++
+			case debate.AuditWarning:
+				entry.Warnings++
+			}
+		}
+		resp.Sessions++
+		resp.Errors += entry.Errors
+		resp.Warnings += entry.Warnings
+		if entry.OK {
+			resp.Passed++
+		} else {
+			resp.Failed++
+		}
+		resp.Entries = append(resp.Entries, entry)
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // handleSessionAudit returns the audit report for one session. It is read-only;

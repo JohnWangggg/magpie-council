@@ -488,3 +488,129 @@ func TestSessionAuditUsesCachedURLChecks(t *testing.T) {
 		t.Fatalf("cached URL check: %+v", report)
 	}
 }
+
+func TestArchiveAuditEndpoint(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	good := &debate.Session{
+		ID: "arch-good", Status: debate.SessionCompleted, Topic: "good", Provider: "auto",
+		Mode: "fast", MaxRounds: 1, CreatedAt: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC),
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
+		}},
+	}
+	bad := &debate.Session{
+		ID: "arch-bad", Status: debate.SessionCompleted, Topic: "bad", Provider: "auto",
+		Mode: "fast", MaxRounds: 1, CreatedAt: time.Date(2026, 12, 6, 11, 0, 0, 0, time.UTC),
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "broken", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "nope", Verified: false, Round: 1}}},
+		}},
+	}
+	running := &debate.Session{
+		ID: "arch-running", Status: debate.SessionRunning, Topic: "running", Provider: "auto",
+		Mode: "fast", MaxRounds: 1, CreatedAt: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC),
+	}
+	for _, s := range []*debate.Session{good, bad, running} {
+		// Save would normalize a running session; write the record directly.
+		if s.Status == debate.SessionRunning {
+			if _, err := srv.store.Save(s); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if _, err := srv.store.Save(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/audit/archive?limit=10", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("archive: %d %s", rec.Code, rec.Body.String())
+	}
+	var got archiveAuditResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Scanned != 2 || got.Sessions != 2 || got.Passed != 1 || got.Failed != 1 {
+		t.Fatalf("aggregate = %+v", got)
+	}
+	if got.SkippedRunning != 1 {
+		t.Fatalf("skipped running = %d", got.SkippedRunning)
+	}
+	for _, e := range got.Entries {
+		if e.SessionID == "arch-bad" && (e.OK || e.Errors == 0 || !e.Auditable) {
+			t.Fatalf("bad entry = %+v", e)
+		}
+	}
+
+	// The projection must not carry the full per-session report.
+	if strings.Contains(rec.Body.String(), "\"issues\"") {
+		t.Fatal("archive response leaked the full audit report")
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/audit/archive", nil, srv.APIToken()))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST status = %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/audit/archive", nil))
+	if rec.Code == http.StatusOK {
+		t.Fatalf("unauthenticated request should not succeed")
+	}
+}
+
+func TestArchiveAuditMatchesSessionPanel(t *testing.T) {
+	// The overlay and the single-session panel must never disagree about a
+	// session, which is why the archive handler builds its own per-session policy.
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	sess := &debate.Session{
+		ID: "rubric-gap", Status: debate.SessionCompleted, Topic: "rubric", Provider: "auto",
+		Mode: "fast", MaxRounds: 1, CreatedAt: time.Now().UTC(),
+		Criteria: []debate.Criterion{{Name: "security", Weight: 100}},
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+
+	var archive archiveAuditResponse
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/audit/archive?limit=5", nil, srv.APIToken()))
+	if err := json.Unmarshal(rec.Body.Bytes(), &archive); err != nil {
+		t.Fatal(err)
+	}
+	var panel debate.AuditReport
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/rubric-gap/audit", nil, srv.APIToken()))
+	if err := json.Unmarshal(rec.Body.Bytes(), &panel); err != nil {
+		t.Fatal(err)
+	}
+	if len(archive.Entries) != 1 {
+		t.Fatalf("entries = %+v", archive.Entries)
+	}
+	entry := archive.Entries[0]
+	if entry.OK != panel.OK || entry.Errors != countSeverity(panel, debate.AuditError) {
+		t.Fatalf("archive(%v/%d) disagrees with panel(%v/%d)",
+			entry.OK, entry.Errors, panel.OK, countSeverity(panel, debate.AuditError))
+	}
+	// The rubric gap must fail in both places, not just in the panel.
+	if entry.OK {
+		t.Fatal("a declared criterion with no score should fail the archive audit too")
+	}
+}
+
+func countSeverity(report debate.AuditReport, severity string) int {
+	n := 0
+	for _, issue := range report.Issues {
+		if issue.Severity == severity {
+			n++
+		}
+	}
+	return n
+}
