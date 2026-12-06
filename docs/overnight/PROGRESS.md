@@ -928,3 +928,17 @@ Verified in a real browser: both links carry `st=`, no `token=`, the receipt ret
 
 Gate: **267 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
 dashboard JS `node --check` clean.
+
+## 2026-12-06 19:20 — v0.2.22 released
+
+- Tag `v0.2.22` → Release run `47642417240`: goreleaser built 7 assets, Release
+  verify `47642560802` green.
+- npm `magpie-council@0.2.22` published; `npx -y magpie-council@0.2.22 --version`
+  downloads the release binary and prints `0.2.22`.
+- MCP registry: the stored JWT had expired and the device flow needs a browser, so
+  publishing now runs from `.github/workflows/mcp-registry.yml` using GitHub OIDC
+  (`workflow_run` on Release + `workflow_dispatch`). It verifies `server.json`
+  matches the tag, publishes, and the registry reports
+  `io.github.JohnWangggg/magpie-council 0.2.22 isLatest=True`.
+- Local `/opt/homebrew/bin/magpie-council` rebuilt: `0.2.22`.
+- Fixed `--help` exiting 1 (scripts saw usage as a failure).
