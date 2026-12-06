@@ -147,3 +147,44 @@ func escapeTableCell(s string) string {
 	s = strings.ReplaceAll(s, "|", "\\|")
 	return strings.ReplaceAll(s, "\n", " ")
 }
+
+// AuditBatchWithPolicy is AuditBatch with a per-session policy. Callers that
+// attach per-session evidence (such as cached URL checks) need this; a single
+// shared policy would apply one session's resolver to every other session.
+func AuditBatchWithPolicy(sessions []*Session, policyFor func(*Session) AuditPolicy) BatchReport {
+	report := BatchReport{GeneratedAt: time.Now().UTC()}
+	for _, sess := range sessions {
+		if sess == nil {
+			continue
+		}
+		entry := BatchEntry{
+			SessionID: sess.ID,
+			Topic:     strings.TrimSpace(sess.Topic),
+			Status:    sess.Status,
+			CreatedAt: sess.CreatedAt,
+		}
+		entry.Report = AuditSession(sess, policyFor(sess))
+		entry.OK = entry.Report.OK
+		for _, issue := range entry.Report.Issues {
+			switch issue.Severity {
+			case AuditError:
+				entry.Errors++
+			case AuditWarning:
+				entry.Warnings++
+			}
+		}
+		report.Sessions++
+		report.Errors += entry.Errors
+		report.Warnings += entry.Warnings
+		if entry.OK {
+			report.Passed++
+		} else {
+			report.Failed++
+		}
+		report.Entries = append(report.Entries, entry)
+	}
+	sort.SliceStable(report.Entries, func(i, j int) bool {
+		return report.Entries[i].CreatedAt.After(report.Entries[j].CreatedAt)
+	})
+	return report
+}

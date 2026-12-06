@@ -692,8 +692,11 @@ func (s *Server) handleArchiveAudit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	rawLimit := strings.TrimSpace(r.URL.Query().Get("limit"))
 	limit := 30
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+	if rawLimit == "0" {
+		limit = 0
+	} else if raw := rawLimit; raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil {
 			http.Error(w, "limit must be a number", http.StatusBadRequest)
@@ -701,8 +704,13 @@ func (s *Server) handleArchiveAudit(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	if limit < 1 {
-		limit = 1
+	if limit < 0 {
+		http.Error(w, "limit must be >= 0", http.StatusBadRequest)
+		return
+	}
+	// Match the CLI: 0 means "all", capped to keep the response bounded.
+	if limit == 0 {
+		limit = 200
 	}
 	if limit > 200 {
 		limit = 200

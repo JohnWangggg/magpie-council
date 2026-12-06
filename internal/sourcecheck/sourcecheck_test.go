@@ -169,13 +169,13 @@ func TestRunDeduplicatesURLs(t *testing.T) {
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits++
-		_, _ = w.Write([]byte("<p>alpha beta gamma</p>"))
+		_, _ = w.Write([]byte("<p>the alpha paragraph and the beta paragraph</p>"))
 	}))
 	defer srv.Close()
 
 	results, skipped := Run(context.Background(), []Item{
-		{URL: srv.URL, Quote: "alpha beta"},
-		{URL: srv.URL, Quote: "gamma"},
+		{URL: srv.URL, Quote: "the alpha paragraph"},
+		{URL: srv.URL, Quote: "the beta paragraph"},
 		{URL: "", Quote: "ignored"},
 	}, Options{HTTPClient: testClient(), AllowPrivate: true})
 	if hits != 1 {
@@ -188,7 +188,7 @@ func TestRunDeduplicatesURLs(t *testing.T) {
 	if !ok || check.Status != StatusVerified {
 		t.Fatalf("result = %+v", check)
 	}
-	if !check.MatchesQuote("alpha beta") || !check.MatchesQuote("gamma") {
+	if !check.MatchesQuote("the alpha paragraph") || !check.MatchesQuote("the beta paragraph") {
 		t.Fatalf("both quotes should match: %+v", check.MatchedQuotes)
 	}
 }
@@ -351,5 +351,91 @@ func TestNormalizeTextDecodesNumericEntities(t *testing.T) {
 	got := NormalizeText(`<p>cost&nbsp;&#8212;&#x27;cheap&#39;</p>`)
 	if !strings.Contains(got, "—") || !strings.Contains(got, "'") {
 		t.Fatalf("numeric entities not decoded: %q", got)
+	}
+}
+
+func TestQuoteOnPageRejectsSubstringMatches(t *testing.T) {
+	page := "Our latest benchmark results are in, and the contest was close."
+	lower := strings.ToLower(page)
+	// Each of these is a real substring of the page but none is a phrase on it.
+	for _, q := range []string{"test", "bench", "lates", "est benchmark", "contest was"} {
+		if quoteOnPage(page, lower, q) {
+			t.Fatalf("%q should not match inside a longer word", q)
+		}
+	}
+}
+
+func TestQuoteOnPageAcceptsRealPhrases(t *testing.T) {
+	page := "Our latest benchmark results are in, and the contest was close."
+	lower := strings.ToLower(page)
+	for _, q := range []string{
+		"Our latest benchmark results",
+		"the contest was close",
+		"latest benchmark",
+	} {
+		if !quoteOnPage(page, lower, q) {
+			t.Fatalf("%q should match", q)
+		}
+	}
+}
+
+func TestQuoteOnPageRejectsShortQuotes(t *testing.T) {
+	page := "we agreed to ship it on friday"
+	lower := strings.ToLower(page)
+	// Below the rune floor: too little evidence to call "verified".
+	if quoteOnPage(page, lower, "ship it") {
+		t.Fatal("a quote under the rune floor should not verify")
+	}
+}
+
+func TestQuoteOnPageMatchesChineseWithoutSpaces(t *testing.T) {
+	page := "分类器只做建议不做自动消耗，这一点已经确认。"
+	lower := strings.ToLower(page)
+	if !quoteOnPage(page, lower, "分类器只做建议不做自动消耗") {
+		t.Fatal("CJK text has no word separators and must still match")
+	}
+	// A CJK fragment inside a longer run is legitimate (no spaces exist), but a
+	// fragment that is not present must not match.
+	if quoteOnPage(page, lower, "分类器会做自动消耗") {
+		t.Fatal("absent CJK phrase matched")
+	}
+}
+
+func TestQuoteOnPageFoldsCurlyQuotes(t *testing.T) {
+	page := "it is called the “quiet mode” flag"
+	lower := strings.ToLower(page)
+	if !quoteOnPage(page, lower, `it is called the "quiet mode" flag`) {
+		t.Fatal("straight quotes should match curly quotes on the page")
+	}
+}
+
+func TestRunHonoursTotalTimeout(t *testing.T) {
+	// Two slow pages plus a total budget shorter than either request: the loop
+	// must stop and report the rest as skipped, not run for 2x the per-request
+	// timeout.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(400 * time.Millisecond)
+		_, _ = w.Write([]byte("<p>the slow page body text</p>"))
+	}))
+	defer srv.Close()
+
+	start := time.Now()
+	results, skipped := Run(context.Background(), []Item{
+		{URL: srv.URL + "/one", Quote: "the slow page body text"},
+		{URL: srv.URL + "/two", Quote: "the slow page body text"},
+		{URL: srv.URL + "/three", Quote: "the slow page body text"},
+	}, Options{
+		HTTPClient: testClient(), AllowPrivate: true,
+		Timeout: 5 * time.Second, TotalTimeout: 500 * time.Millisecond,
+	})
+	elapsed := time.Since(start)
+	if elapsed > 3*time.Second {
+		t.Fatalf("Run ignored TotalTimeout: took %v", elapsed)
+	}
+	if len(results)+len(skipped) != 3 {
+		t.Fatalf("results=%d skipped=%d, want 3 accounted for", len(results), len(skipped))
+	}
+	if len(skipped) == 0 {
+		t.Fatal("budget should have skipped at least one URL")
 	}
 }

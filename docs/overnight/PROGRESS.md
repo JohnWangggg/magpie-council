@@ -597,3 +597,24 @@ showing only the surviving session.
 - Local binary replaced from the release, checksum verified.
 - Smoke on the released binary: single `audit` passes; `audit --all --limit 3`
   reports 2 pass / 1 fail; `bundle` + `bundle verify` validate a real session.
+
+## 2026-12-06 17:20 — 0.2.21-dev: low-priority audit items
+
+- **Quote matching could pass on a substring.** `strings.Contains` with a 4-rune
+  floor meant a citation of `test` verified against a page saying `latest`.
+  Replaced with a phrase matcher: 12-rune minimum, ASCII word boundaries, CJK
+  still matches without separators, and typographic quotes/dashes folded on both
+  sides. Verified live: `test` now fails, `the contest was close` passes.
+- **MCP URL fetching had no overall deadline** (up to 20 × 10s). Added
+  `Options.TotalTimeout`; `Run` stops issuing requests once the budget is spent and
+  reports the remainder as skipped. MCP uses 60s.
+- **`--check-urls` / `--require-url-sources` were accepted under `--all` and
+  silently ignored**, yet counted as gate flags. Now honoured per session through
+  `AuditBatchWithPolicy`, which takes a `func(*Session) AuditPolicy` so each
+  session's own URL cache applies.
+- `/api/audit/archive` rejected negative limits but silently turned `limit=0` into
+  1; 0 now means "all" like the CLI, capped at 200.
+- Removed dead code: `quoteMatches` (0 references), `StatusTooMany`, and an unused
+  `atStart` branch.
+- Gate: **196 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  dashboard JS `node --check` clean.

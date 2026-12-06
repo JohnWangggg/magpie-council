@@ -27,6 +27,7 @@ type urlCheckOptions struct {
 	AllowHosts   []string
 	Timeout      time.Duration
 	MaxURLs      int
+	TotalTimeout time.Duration
 }
 
 func splitCSV(raw string) []string {
@@ -82,6 +83,7 @@ func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, 
 		AllowedHosts: opt.AllowHosts,
 		Timeout:      opt.Timeout,
 		MaxURLs:      opt.MaxURLs,
+		TotalTimeout: opt.TotalTimeout,
 	})
 	for url, res := range results {
 		cached[url] = res
@@ -136,6 +138,7 @@ func runAuditCLI(args []string) error {
 	allowHosts := fs.String("allow-url-hosts", "", "Comma-separated host allow list for URL checks")
 	urlTimeout := fs.Duration("url-timeout", 10*time.Second, "Per-URL fetch timeout")
 	maxURLs := fs.Int("max-urls", 20, "Maximum URLs to fetch in one audit")
+	urlTotalBudget := fs.Duration("url-total-budget", 120*time.Second, "Overall wall-clock budget for URL checks in one run")
 	requireURLs := fs.Bool("require-url-sources", false, "Fail when a URL citation cannot be fetched or does not contain the quote")
 	all := fs.Bool("all", false, "Audit every stored session (batch mode)")
 	limit := fs.Int("limit", 0, "With --all, audit at most N newest sessions (0 = all)")
@@ -246,7 +249,45 @@ func runAuditCLI(args []string) error {
 		if err != nil {
 			return err
 		}
-		batch := debate.AuditBatch(sessions, policy)
+		// URL flags used to be accepted under --all and silently ignored, which
+		// made `--check-urls` look like a gate that ran. Honour them per session.
+		// URL flags used to be accepted under --all and silently ignored, which
+		// made `--check-urls` look like a gate that ran. Build a per-session policy
+		// instead: URL evidence is cached per session, so one shared resolver
+		// cannot be correct for the whole archive.
+		policyFor := func(*debate.Session) debate.AuditPolicy { return policy }
+		if *checkURLs || *requireURLs {
+			refs := make(map[string][]debate.SourceCheckRef, len(sessions))
+			for _, sess := range sessions {
+				if sess == nil {
+					continue
+				}
+				got, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
+					Enabled:      true,
+					Persist:      true,
+					AllowPrivate: *allowPrivate,
+					AllowHosts:   splitCSV(*allowHosts),
+					Timeout:      *urlTimeout,
+					MaxURLs:      *maxURLs,
+					TotalTimeout: *urlTotalBudget,
+				})
+				if err != nil {
+					// One bad fetch must not abort the archive scan; that session
+					// simply reports its URL citations as unchecked.
+					continue
+				}
+				refs[sess.ID] = got
+			}
+			policyFor = func(sess *debate.Session) debate.AuditPolicy {
+				p := policy
+				p.RequireURLSources = *requireURLs
+				if r := refs[sess.ID]; r != nil {
+					p.URLSourceMatches, p.URLSourceFailure = debate.URLSourceResolver(r)
+				}
+				return p
+			}
+		}
+		batch := debate.AuditBatchWithPolicy(sessions, policyFor)
 
 		// A baseline is loaded before anything is printed so a typo in the path
 		// fails the run instead of reporting an "all new" delta against nothing.

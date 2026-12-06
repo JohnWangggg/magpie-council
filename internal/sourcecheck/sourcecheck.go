@@ -68,8 +68,12 @@ type Options struct {
 	AllowPrivate bool          // permit loopback/private/link-local addresses
 	MaxBytes     int64         // response body cap (default 2 MiB)
 	Timeout      time.Duration // per-request timeout (default 10s)
-	MaxRedirects int           // default 3
-	MaxURLs      int           // default 20 URLs per run
+	// TotalTimeout bounds the whole Run, not one request. Without it a caller
+	// passing MaxURLs=N could block for N * Timeout, which is how an MCP tool
+	// call ends up waiting minutes.
+	TotalTimeout time.Duration
+	MaxRedirects int // default 3
+	MaxURLs      int // default 20 URLs per run
 	UserAgent    string
 	AllowedHosts []string // when set, only these hosts are fetched
 	HTTPClient   *http.Client
@@ -91,7 +95,6 @@ const (
 	StatusBlockedRedirect = "blocked_redirect"
 	StatusTooLarge        = "too_large"
 	StatusTimeout         = "timeout"
-	StatusTooMany         = "too_many_urls"
 )
 
 // Fetch retrieves one page and records which of the given quotes it contains.
@@ -221,11 +224,7 @@ func Fetch(ctx context.Context, rawURL string, quotes []string, opt Options) Sou
 	result.SHA256 = hex.EncodeToString(sum[:])
 	lowerText := strings.ToLower(text)
 	for _, q := range quotes {
-		norm := collapseSpace(strings.TrimSpace(q))
-		if len([]rune(norm)) < 4 {
-			continue
-		}
-		if strings.Contains(text, norm) || strings.Contains(lowerText, strings.ToLower(norm)) {
+		if quoteOnPage(text, lowerText, q) {
 			result.MatchedQuotes = append(result.MatchedQuotes, QuoteDigest(q))
 		}
 	}
@@ -265,8 +264,19 @@ func Run(ctx context.Context, items []Item, opt Options) (map[string]SourceCheck
 	if maxURLs <= 0 {
 		maxURLs = 20
 	}
+	if opt.TotalTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, opt.TotalTimeout)
+		defer cancel()
+	}
 	for i, u := range order {
 		if i >= maxURLs {
+			skipped = append(skipped, u)
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			// Budget spent: report the rest as skipped rather than pretending
+			// they were checked.
 			skipped = append(skipped, u)
 			continue
 		}
@@ -397,7 +407,6 @@ func NormalizeText(raw string) string {
 	// skip is the raw-text element whose content is dropped: script, style, or
 	// inHead. Text inside those never reaches the output.
 	skip := ""
-	atStart := true
 	for i := 0; i < len(raw); {
 		if raw[i] != '<' {
 			if skip == "" {
@@ -456,9 +465,6 @@ func NormalizeText(raw string) string {
 			if name == "head" {
 				skip = "head"
 			}
-		}
-		if atStart && name == "html" || name == "body" {
-			atStart = false
 		}
 		i += next
 	}
@@ -533,12 +539,77 @@ func collapseSpace(s string) string {
 	return strings.TrimSpace(b.String())
 }
 
-func quoteMatches(text, quote string) bool {
+// minQuoteRunes is the shortest quote we will call "verified". A shorter string
+// matches too much by accident, and `verified` is the only evidence a URL
+// citation has, so a false positive here is worse than a false negative.
+const minQuoteRunes = 12
+
+// normalizeQuotes folds the typographic quote and dash variants that renderers
+// substitute, on both sides of the comparison. Applying it to the page too is what
+// lets a straight-quoted citation match a curly-quoted page.
+func normalizeQuotes(s string) string {
+	return strings.NewReplacer(
+		"\u2018", "'", "\u2019", "'", "\u201c", `"`, "\u201d", `"`,
+		"\u2013", "-", "\u2014", "-",
+	).Replace(s)
+}
+
+// quoteOnPage reports whether the quote appears in the page text as a whole
+// phrase. A bare substring test would accept "test" inside "latest" and
+// "bench" inside "benchmark", which would let a citation pass on a page that
+// never says it.
+func quoteOnPage(text, lowerText, quote string) bool {
 	q := collapseSpace(strings.TrimSpace(quote))
-	if len([]rune(q)) < 4 {
+	if len([]rune(q)) < minQuoteRunes {
 		return false
 	}
-	return strings.Contains(text, q) || strings.Contains(strings.ToLower(text), strings.ToLower(q))
+	q = normalizeQuotes(q)
+	if indexPhrase(normalizeQuotes(text), q) >= 0 {
+		return true
+	}
+	return indexPhrase(normalizeQuotes(lowerText), strings.ToLower(q)) >= 0
+}
+
+// indexPhrase finds q in text, rejecting matches that sit inside a larger word.
+// A match is a word boundary when the neighbouring byte is not a letter or digit,
+// so "4 字" and CJK text (no word separators) still match normally while
+// "test" no longer matches "latest".
+func indexPhrase(text, q string) int {
+	if q == "" {
+		return -1
+	}
+	from := 0
+	for {
+		idx := strings.Index(text[from:], q)
+		if idx < 0 {
+			return -1
+		}
+		start := from + idx
+		end := start + len(q)
+		if isWordBoundary(text, start, end) {
+			return start
+		}
+		from = start + 1
+		if from >= len(text) {
+			return -1
+		}
+	}
+}
+
+// isWordBoundary checks the bytes flanking a match. ASCII letters/digits count as
+// word characters; CJK and punctuation do not, so Chinese quotes need no spaces.
+func isWordBoundary(text string, start, end int) bool {
+	if start > 0 && isWordByte(text[start-1]) && isWordByte(text[start]) {
+		return false
+	}
+	if end < len(text) && isWordByte(text[end]) && isWordByte(text[end-1]) {
+		return false
+	}
+	return true
+}
+
+func isWordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
 func isTimeout(err error) bool {

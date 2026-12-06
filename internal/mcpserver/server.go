@@ -527,7 +527,12 @@ func (s *Server) checkSessionURLs(sess *debate.Session) ([]debate.SourceCheckRef
 	for _, c := range cache.Checks {
 		byURL[c.URL] = c
 	}
-	results, skipped := sourcecheck.Run(context.Background(), items, sourcecheck.Options{})
+	// An MCP tool call must return in a bounded time; 60s total covers up to 20
+	// URLs at the per-request default without letting one slow host stall the
+	// whole call.
+	results, skipped := sourcecheck.Run(context.Background(), items, sourcecheck.Options{
+		TotalTimeout: 60 * time.Second,
+	})
 	for url, res := range results {
 		byURL[url] = res
 	}

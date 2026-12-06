@@ -323,3 +323,25 @@ func baselineStore(t *testing.T) (string, []string) {
 	}
 	return dir, []string{good.ID, bad.ID}
 }
+
+func TestBatchURLFlagsAreNotSilentlyIgnored(t *testing.T) {
+	dir, _ := baselineStore(t)
+	// Give one session a URL citation that will not resolve: --require-url-sources
+	// under --all must now fail instead of being accepted and ignored.
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := st.Load("bl-good")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.Verdict.Claims[0].Evidence[0].Source = "http://127.0.0.1:1/never"
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--require-url-sources"}); err == nil {
+		t.Fatal("--require-url-sources under --all must fail when the URL cannot be fetched")
+	}
+}

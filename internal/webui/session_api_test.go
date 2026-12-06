@@ -614,3 +614,23 @@ func countSeverity(report debate.AuditReport, severity string) int {
 	}
 	return n
 }
+
+func TestArchiveAuditLimitBoundaries(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	cases := []struct {
+		q    string
+		want int
+	}{
+		{"?limit=abc", http.StatusBadRequest},
+		{"?limit=-5", http.StatusBadRequest},
+		{"?limit=999", http.StatusOK},
+		{"?limit=0", http.StatusOK}, // 0 = all, matching the CLI
+	}
+	for _, c := range cases {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/audit/archive"+c.q, nil, srv.APIToken()))
+		if rec.Code != c.want {
+			t.Fatalf("%s: status %d, want %d (%s)", c.q, rec.Code, c.want, rec.Body.String())
+		}
+	}
+}
