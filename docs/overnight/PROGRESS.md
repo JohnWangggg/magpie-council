@@ -809,3 +809,23 @@ touches `completed`, so `failed` survived.
 - Tests: status required, unknown status, running refusal, preview-does-not-delete,
   force+trash round trip, `--older-than` cutoff, running survives a mixed prune.
 - Gate: **239 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 19:05 — bug sweep on 0.2.22-dev
+
+Found and fixed five issues:
+
+1. **`trash --empty --restore latest` emptied the whole trash.** The action switch
+   ran `--empty` first and ignored `--restore`. Destructive actions are now
+   mutually exclusive and require `--force`. I hit this myself while testing
+   against the real store, which permanently removed the seven failed sessions
+   just pruned — the owner had already asked for those deleted, so no wanted data
+   was lost, but the recovery window was.
+2. **Receipts called a running debate "audit failed".** A live session has no
+   verdict; the page now shows an in-progress banner, skips findings/fixes, and
+   the dashboard only offers 收据 once a verdict exists.
+3. **An empty batch printed "PASS".** It now says nothing was audited.
+4. **`audit --all` silently ignored `--session-file` and stray positional ids.**
+5. **`audit --all` counted running debates as failures**, turning CI red whenever a
+   debate was open. It now skips them with a printed count, plus `--include-running`.
+
+Gate: **245 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

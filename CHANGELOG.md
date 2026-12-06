@@ -4,15 +4,31 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ## [0.2.22-dev] — unreleased
 
-### Fixed
+### Added
 
 - **`prune` by status** — `magpie-council prune --status failed [--older-than 48h]`
   previews matches and only deletes with `--force`; running sessions are refused
-  unless `--include-running` is passed explicitly. Deletions go to the trash.
-- **Deleting a session is now recoverable.** `Delete` moves the session into
-  `.trash/<id>-<timestamp>` instead of erasing it, so a mistaken "clear completed"
-  click can be undone. `magpie-council trash` lists entries, `--restore latest`
-  brings one back, `--purge`/`--empty` remove them permanently.
+  unless `--include-running` is passed explicitly.
+- **Recoverable deletion** — `Delete` moves a session into `.trash/<id>-<timestamp>`
+  instead of erasing it, so a mistaken "clear completed" can be undone.
+  `magpie-council trash` lists entries, `--restore latest` brings one back, and
+  `--purge`/`--empty` (both requiring `--force`) remove them permanently.
+
+### Changed
+
+- `audit --all` skips running sessions: a live debate has no verdict yet, so it is
+  not a failed audit. The skip count is printed; `--include-running` opts in.
+
+### Fixed
+
+- Receipts said "audit failed" for a debate that is still running; the page now
+  shows an in-progress banner, and the dashboard only offers 收据 once a verdict exists.
+- An empty batch printed "PASS"; it now says nothing was audited (gate mode already
+  failed, so the banner contradicted the exit code).
+- `trash --empty --restore latest` silently emptied the whole trash. Destructive
+  actions are now mutually exclusive and require `--force`.
+- `audit --all` silently ignored `--session-file` and stray positional ids; both
+  are rejected as contradictory.
 
 ## [0.2.21] — 2026-12-06
 
