@@ -2,7 +2,7 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
-## [0.2.22-dev] — unreleased
+## [0.2.22] — 2026-12-06
 
 ### Added
 
@@ -60,6 +60,8 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
   actions are now mutually exclusive and require `--force`.
 - `audit --all` silently ignored `--session-file` and stray positional ids; both
   are rejected as contradictory.
+- `<command> --help` exited 1, so a script that checks the status saw help as a
+  failure. It now exits 0.
 
 ## [0.2.21] — 2026-12-06
 

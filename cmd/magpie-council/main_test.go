@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"flag"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -137,5 +139,17 @@ func TestCLISubcommandsAndStdioMCPEndToEnd(t *testing.T) {
 	}
 	if callRes.IsError {
 		t.Fatalf("stdio council_debate returned error: %+v", callRes.Content)
+	}
+}
+
+func TestHelpIsNotAnError(t *testing.T) {
+	// `--help` must exit 0; scripts that check the status should not see a failure
+	// just because the user asked for usage.
+	err := run([]string{"trash", "--help"})
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected flag.ErrHelp, got %v", err)
+	}
+	if err := run([]string{"definitely-not-a-command"}); err == nil || errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("an unknown command should be a real error, got %v", err)
 	}
 }

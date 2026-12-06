@@ -29,10 +29,16 @@ import (
 	"magpie-council/internal/webui"
 )
 
-var version = "0.2.22-dev"
+var version = "0.2.22"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
+		// `foo --help` is a request the user made on purpose, and every flag set
+		// returns ErrHelp for it. Exiting 1 makes help look like a failure to any
+		// script or CI step that checks the status.
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
