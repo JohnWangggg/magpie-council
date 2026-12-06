@@ -267,3 +267,49 @@ func TestAuditOperatorPinsAndQuorum(t *testing.T) {
 		t.Fatal("strict mode should fail the unpinned operator warning")
 	}
 }
+
+func TestAuditEvidenceSources(t *testing.T) {
+	sess := auditSessionFixture()
+	claim := &sess.Verdict.Claims[0]
+	claim.Evidence[0].Source = "internal/store/fs.go:120"
+	claim.Evidence[0].SourceVerified = true
+	report := AuditSession(sess, AuditPolicy{})
+	if !report.OK {
+		t.Fatalf("verified source should pass: %+v", report.Issues)
+	}
+
+	claim.Evidence[0].SourceVerified = false
+	report = AuditSession(sess, AuditPolicy{})
+	if report.OK {
+		t.Fatal("unresolved file source should fail")
+	}
+	found := false
+	for _, issue := range report.Issues {
+		if issue.Code == "source_unverified" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing source_unverified: %+v", report.Issues)
+	}
+
+	claim.Evidence[0].Source = "https://example.com/design"
+	claim.Evidence[0].SourceVerified = false
+	report = AuditSession(sess, AuditPolicy{})
+	if !report.OK {
+		t.Fatalf("URL citation is a warning by default: %+v", report.Issues)
+	}
+	found = false
+	for _, issue := range report.Issues {
+		if issue.Code == "source_url_unverified" && issue.Severity == AuditWarning {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing source_url_unverified warning: %+v", report.Issues)
+	}
+	report = AuditSession(sess, AuditPolicy{Strict: true})
+	if report.OK {
+		t.Fatal("strict mode should fail the URL warning")
+	}
+}

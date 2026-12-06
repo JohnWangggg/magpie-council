@@ -52,6 +52,7 @@ fails the job when the audit fails.
 - each operator's signing key matches the pinned fingerprint (when pinned)
 - the number of distinct signed approvers meets the quorum (optional)
 - every claim has a verified quote from the transcript
+- a cited `file:line` source resolves to one context file (URLs are warnings only)
 - every claim has an operator decision (optional)
 - every declared rubric criterion has a score
 - verified-evidence ratio meets the threshold (optional)

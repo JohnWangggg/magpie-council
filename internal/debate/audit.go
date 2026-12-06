@@ -123,6 +123,16 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 			if e.Truncated {
 				report.EvidenceTruncated++
 			}
+			if strings.TrimSpace(e.Source) != "" {
+				switch {
+				case isHTTPURL(e.Source):
+					report.add("source_url_unverified", AuditWarning, id,
+						"URL source is cited but not fetched: %s", e.Source)
+				case !e.SourceVerified:
+					report.add("source_unverified", AuditError, id,
+						"file source did not resolve to a single context file: %s", e.Source)
+				}
+			}
 			if e.Verified {
 				report.EvidenceVerified++
 				verifiedForClaim++
@@ -241,6 +251,11 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 		return report.Issues[i].Code < report.Issues[j].Code
 	})
 	return report
+}
+
+func isHTTPURL(s string) bool {
+	s = strings.ToLower(strings.TrimSpace(s))
+	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
 }
 
 func truncateForAudit(s string, max int) string {
