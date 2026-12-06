@@ -29,7 +29,7 @@ import (
 	"magpie-council/internal/webui"
 )
 
-var version = "0.2.19-dev"
+var version = "0.2.19"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
