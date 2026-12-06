@@ -6,6 +6,10 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Added
 
+- **Offline-verifiable receipt bundle** — `magpie-council bundle <id>` packages
+  `session.json`, `adr.md`, `transcript.md` (and optional `report.html`) with a
+  SHA-256 manifest; `bundle verify <zip>` re-checks every hash and the Ed25519
+  signature without the original data directory, including fingerprint pins.
 - Dashboard **Audit** panel on completed sessions: claims/sign-off, verified
   evidence, session signature, approval coverage, and every audit issue.
 - `GET /api/sessions/{id}/audit` returns the same auditable report as the CLI/MCP

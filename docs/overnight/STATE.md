@@ -56,6 +56,12 @@ Updated by the overnight worker after every task. Do not ask the owner.
   GitHub Release 7 assets; npm both packages latest; MCP registry active; local
   binary 0.2.19 checksum-verified.
 
+## Post-release (0.2.20-dev)
+
+- [x] Dashboard audit panel + API.
+- [x] Offline-verifiable receipt bundle (`bundle` / `bundle verify`) with hash
+  manifest, signature/pin checks, zip-slip guard, and tests.
+
 ## Status notes
 
 - 2026-12-06 00:40 — worker loop initialized. Latest release: 0.2.17. Main: 0.2.18-dev.

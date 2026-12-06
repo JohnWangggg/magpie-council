@@ -361,3 +361,18 @@ identity).
 - Tests: API report + method guard; headless Chrome on a real signed session shows
   `审计报告 · 通过`, `4 · 0 已签核`, `6/6`, `✓`, `0/0`, `未发现问题`.
 - Full gate: 130 passed / 10 packages, `-race` clean, `go vet` clean.
+
+## 2026-12-06 14:05 — Post-release: offline receipt bundle
+
+- `magpie-council bundle <id> --out receipt.zip` packages `session.json`, `adr.md`,
+  `transcript.md` (optional `report.html`) plus `manifest.json` with per-file
+  SHA-256/size and the session signature.
+- `magpie-council bundle verify receipt.zip` re-hashes every file, rejects missing or
+  unexpected entries, parses the signed session, checks the Ed25519 signature and
+  approval signatures, and accepts the same fingerprint/public-key pins.
+- Safety: zip-slip guard (`..`/absolute paths), per-entry 100 MB read cap, manifest
+  session-id match, unexpected-file rejection.
+- Tests: create/verify, tampered transcript, wrong pin, 132 passed / 10 packages,
+  `-race` clean, `go vet` clean.
+- Real check: 4-file receipt (session/adr/transcript/manifest) verifies with the
+  expected fingerprint; tampering the transcript exits 1 with hash + size mismatch.
