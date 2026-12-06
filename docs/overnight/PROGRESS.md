@@ -321,3 +321,19 @@ identity).
 - Real-session check: `verify --session-file` and `audit --session-file` both pass
   on the signed 0.2.18 smoke session; `--json` returns `ok=true`, 4 claims,
   6 verified quotes.
+
+## 2026-12-06 13:38 — Post-night batch 4: operator key pins + quorum
+
+- `AuditPolicy.OperatorPins` binds an operator name to a key fingerprint; a signed
+  approval from that operator with a different key is `operator_key_mismatch`.
+- `RequireDistinctOperators` enforces a minimum number of signed approvers.
+- `AuditReport` now reports `approval_operators` and `pinned_operators`; unpinned
+  operators are warnings when at least one pin is configured (errors under strict).
+- CLI: `--expect-operator alice=SHA256:...` (repeatable) and
+  `--require-distinct-operators N`.
+- MCP: `operator_pins` and `require_distinct_operators`; reusable workflow accepts
+  `operator-pins` (one per line) and `require-distinct-operators`.
+- Tests: pinned pass, wrong pin, one/two approver quorum, unpinned warning/strict.
+  Full gate: 128 passed / 10 packages, `-race` clean, `go vet` clean.
+- Real check: signed Alice approval + correct pin + quorum 1 passes; wrong pin emits
+  `operator_key_mismatch` and exits 1.

@@ -49,6 +49,8 @@ fails the job when the audit fails.
 
 - session signature valid (and matches the optional pin)
 - every approval signature valid (and optionally every approval signed)
+- each operator's signing key matches the pinned fingerprint (when pinned)
+- the number of distinct signed approvers meets the quorum (optional)
 - every claim has a verified quote from the transcript
 - every claim has an operator decision (optional)
 - every declared rubric criterion has a score

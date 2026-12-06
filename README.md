@@ -217,6 +217,11 @@ magpie-council verify <session_id> --expect-fingerprint SHA256:<fingerprint>
 magpie-council audit <session_id> --require-signature --require-sign-off \
   --require-evidence --expect-fingerprint SHA256:<fingerprint>
 
+# Pin each operator's key and require two distinct approvers
+magpie-council audit <session_id> --require-signed-approvals \
+  --expect-operator alice=SHA256:... --expect-operator bob=SHA256:... \
+  --require-distinct-operators 2
+
 # Audit an exported artifact without the local data directory
 magpie-council audit --session-file ./session.json \
   --require-signature --require-evidence
@@ -231,7 +236,7 @@ magpie-council audit --session-file ./session.json \
 | `council_providers` | List enabled Magpie providers, custom display names, routing groups, models, context windows, and quota health | `provider` (ID, display name, or substring) |
 | `council_debate` | Convene a new debate or continue an existing `session_id` (supports 12s progress heartbeats and `async: true` background execution) | `topic`, `provider`, `all_models`, `seats`, `models`, `mode`, `preset`, `cost_preference`, `context`, `context_files` (supports `:start-end`), `max_context_runes`, `criteria`, `drafts`, `max_cost_usd`, `session_id`, `follow_up`, `async` |
 | `council_session` | Poll running progress (including live lock & orphan recovery hints) or fetch the final verdict, `report.html` path, and optional verbatim transcript | `session_id`, `include_transcript`, `round` |
-| `council_audit` | Gate a persisted verdict on signature validity/pin, approval-signature coverage, per-claim evidence, sign-off, and rubric completeness | `session_id`, `strict`, `require_signature`, `require_sign_off`, `require_evidence`, `require_signed_approvals`, `require_rubric`, `min_evidence_ratio`, `expect_fingerprint` |
+| `council_audit` | Gate a persisted verdict on signature validity/pin, approval-signature coverage, per-claim evidence, sign-off, and rubric completeness | `session_id`, `strict`, `require_signature`, `require_sign_off`, `require_evidence`, `require_signed_approvals`, `operator_pins`, `require_distinct_operators`, `require_rubric`, `min_evidence_ratio`, `expect_fingerprint` |
 
 ### Modes & Presets
 

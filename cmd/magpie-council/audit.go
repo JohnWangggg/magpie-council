@@ -9,6 +9,7 @@ import (
 
 	"magpie-council/internal/config"
 	"magpie-council/internal/debate"
+	"magpie-council/internal/signing"
 	"magpie-council/internal/store"
 )
 
@@ -25,6 +26,9 @@ func runAuditCLI(args []string) error {
 	requireSignOff := fs.Bool("require-sign-off", false, "Fail unless every claim has an operator decision")
 	requireEvidence := fs.Bool("require-evidence", false, "Fail when a claim has no verified quote")
 	requireApprovals := fs.Bool("require-signed-approvals", false, "Fail when any approval lacks an operator signature")
+	var operatorPins repeatedFlag
+	fs.Var(&operatorPins, "expect-operator", "Pin an operator key as OPERATOR=SHA256:... (repeatable)")
+	requireDistinct := fs.Int("require-distinct-operators", 0, "Minimum number of distinct signed operators (0 = disabled)")
 	requireRubric := fs.Bool("require-rubric", false, "Fail when a declared criterion has no score")
 	minRatio := fs.Float64("min-evidence-ratio", 0, "Minimum verified evidence ratio (0 = disabled)")
 	expectFingerprint := fs.String("expect-fingerprint", "", "Require the signing key to match this pinned fingerprint (SHA256:...)")
@@ -39,6 +43,9 @@ func runAuditCLI(args []string) error {
 	if *minRatio < 0 || *minRatio > 1 {
 		return errors.New("--min-evidence-ratio must be between 0 and 1")
 	}
+	if *requireDistinct < 0 {
+		return errors.New("--require-distinct-operators must be >= 0")
+	}
 
 	// Any explicit requirement implies gate semantics, so CI can simply pass flags.
 	gateMode := *gate
@@ -46,7 +53,8 @@ func runAuditCLI(args []string) error {
 		switch f.Name {
 		case "strict", "require-signature", "require-sign-off", "require-evidence",
 			"require-signed-approvals", "require-rubric", "min-evidence-ratio",
-			"expect-fingerprint", "expect-public-key":
+			"expect-fingerprint", "expect-public-key", "expect-operator",
+			"require-distinct-operators":
 			gateMode = true
 		}
 	})
@@ -70,14 +78,29 @@ func runAuditCLI(args []string) error {
 		return err
 	}
 
+	pinsByOperator := map[string]string{}
+	for _, raw := range operatorPins {
+		operator, fingerprint, ok := strings.Cut(raw, "=")
+		operator, fingerprint = strings.TrimSpace(operator), strings.TrimSpace(fingerprint)
+		if !ok || operator == "" || fingerprint == "" {
+			return fmt.Errorf("invalid --expect-operator %q: use OPERATOR=SHA256:...", raw)
+		}
+		parsed, err := signing.ParseFingerprint(fingerprint)
+		if err != nil {
+			return fmt.Errorf("invalid --expect-operator %q: %w", raw, err)
+		}
+		pinsByOperator[operator] = parsed
+	}
 	report := debate.AuditSession(sess, debate.AuditPolicy{
-		Strict:           *strict,
-		RequireSignature: *requireSignature,
-		RequireSignOff:   *requireSignOff,
-		RequireEvidence:  *requireEvidence,
-		RequireApprovals: *requireApprovals,
-		RequireRubric:    *requireRubric || len(sess.Criteria) > 0,
-		MinEvidenceRatio: *minRatio,
+		Strict:                   *strict,
+		RequireSignature:         *requireSignature,
+		RequireSignOff:           *requireSignOff,
+		RequireEvidence:          *requireEvidence,
+		RequireApprovals:         *requireApprovals,
+		RequireRubric:            *requireRubric || len(sess.Criteria) > 0,
+		MinEvidenceRatio:         *minRatio,
+		OperatorPins:             pinsByOperator,
+		RequireDistinctOperators: *requireDistinct,
 	})
 	pinErr := checkSignaturePins(report.Signature, pins)
 	if pinErr != nil {

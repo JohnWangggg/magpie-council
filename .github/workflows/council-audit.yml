@@ -48,6 +48,16 @@ on:
         required: false
         default: true
         type: boolean
+      operator-pins:
+        description: One OPERATOR=SHA256:... per line
+        required: false
+        default: ""
+        type: string
+      require-distinct-operators:
+        description: Minimum number of distinct signed operators
+        required: false
+        default: 0
+        type: number
       comment:
         description: Post the audit report to the pull request
         required: false
@@ -84,6 +94,16 @@ on:
         required: false
         default: true
         type: boolean
+      operator-pins:
+        description: One OPERATOR=SHA256:... per line
+        required: false
+        default: ""
+        type: string
+      require-distinct-operators:
+        description: Minimum number of distinct signed operators
+        required: false
+        default: 0
+        type: number
       comment:
         description: Post the report to the current pull request (if any)
         required: false
@@ -117,6 +137,8 @@ jobs:
       - name: Audit the verdict
         id: audit
         shell: bash
+        env:
+          OPERATOR_PINS: ${{ inputs.operator-pins }}
         run: |
           set +e
           args=(audit --session-file "$RUNNER_TEMP/council-artifact/${{ inputs.session-path }}")
@@ -125,6 +147,12 @@ jobs:
           args+=(--require-evidence=${{ inputs.require-evidence }})
           if [ -n "${{ inputs.expect-fingerprint }}" ]; then
             args+=(--expect-fingerprint "${{ inputs.expect-fingerprint }}")
+          fi
+          while IFS= read -r pin; do
+            [ -n "$pin" ] && args+=(--expect-operator "$pin")
+          done <<< "$OPERATOR_PINS"
+          if [ "${{ inputs.require-distinct-operators }}" != "0" ]; then
+            args+=(--require-distinct-operators "${{ inputs.require-distinct-operators }}")
           fi
           "$RUNNER_TEMP/magpie-council" "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/audit.md"
           echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"

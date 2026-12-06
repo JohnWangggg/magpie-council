@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"magpie-council/internal/signing"
 )
 
 func auditSessionFixture() *Session {
@@ -199,5 +201,69 @@ func TestFormatAuditMarkdown(t *testing.T) {
 		if !strings.Contains(zh, want) {
 			t.Fatalf("ZH audit missing %q:\n%s", want, zh)
 		}
+	}
+}
+
+func TestAuditOperatorPinsAndQuorum(t *testing.T) {
+	_, aliceKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, bobKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aliceFingerprint := signing.Fingerprint(aliceKey.Public().(ed25519.PublicKey))
+	bobFingerprint := signing.Fingerprint(bobKey.Public().(ed25519.PublicKey))
+
+	sess := auditSessionFixture()
+	claim := sess.Verdict.Claims[0]
+	alice := ClaimApproval{Operator: "alice", Action: "decide", Decision: ClaimApprove,
+		At: time.Now().UTC(), Source: "cli"}
+	if err := SignApproval(sess.ID, claim, &alice, aliceKey); err != nil {
+		t.Fatal(err)
+	}
+	sess.Verdict.Claims[0].Approvals = []ClaimApproval{alice}
+
+	report := AuditSession(sess, AuditPolicy{
+		OperatorPins:             map[string]string{"alice": aliceFingerprint},
+		RequireDistinctOperators: 1,
+	})
+	if !report.OK || report.PinnedOperators != 1 || report.ApprovalOperators != 1 {
+		t.Fatalf("pinned Alice should pass: %+v", report)
+	}
+
+	report = AuditSession(sess, AuditPolicy{OperatorPins: map[string]string{"alice": bobFingerprint}})
+	if report.OK {
+		t.Fatal("wrong operator pin should fail")
+	}
+
+	report = AuditSession(sess, AuditPolicy{RequireDistinctOperators: 2})
+	if report.OK {
+		t.Fatal("one approver should fail a two-operator quorum")
+	}
+
+	bob := ClaimApproval{Operator: "bob", Action: "note", Note: "also review",
+		At: time.Now().UTC(), Source: "cli"}
+	if err := SignApproval(sess.ID, claim, &bob, bobKey); err != nil {
+		t.Fatal(err)
+	}
+	sess.Verdict.Claims[0].Approvals = []ClaimApproval{alice, bob}
+	report = AuditSession(sess, AuditPolicy{
+		OperatorPins:             map[string]string{"alice": aliceFingerprint, "bob": bobFingerprint},
+		RequireDistinctOperators: 2,
+	})
+	if !report.OK || report.ApprovalOperators != 2 || report.PinnedOperators != 2 {
+		t.Fatalf("two pinned approvers should pass: %+v", report)
+	}
+
+	// A pinned operator plus an unpinned one is a warning, not an error, unless strict.
+	report = AuditSession(sess, AuditPolicy{OperatorPins: map[string]string{"alice": aliceFingerprint}})
+	if !report.OK || len(report.Issues) == 0 || report.Issues[0].Code != "operator_unpinned" {
+		t.Fatalf("unpinned operator should warn: %+v", report)
+	}
+	report = AuditSession(sess, AuditPolicy{Strict: true, OperatorPins: map[string]string{"alice": aliceFingerprint}})
+	if report.OK {
+		t.Fatal("strict mode should fail the unpinned operator warning")
 	}
 }

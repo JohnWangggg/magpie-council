@@ -23,14 +23,19 @@ type AuditIssue struct {
 
 // AuditPolicy controls what a gate treats as a failure.
 type AuditPolicy struct {
-	Strict            bool    // warnings also fail
-	RequireSignature  bool    // session must be signed and valid
-	RequireSignOff    bool    // every claim must have an operator decision
-	RequireEvidence   bool    // every claim needs at least one verified quote
-	MinEvidenceRatio  float64 // verified/(verified+unverified) lower bound, 0 disables
-	RequireRubric     bool    // every declared criterion must be scored
-	RequireApprovals  bool    // every approval must carry an operator signature
-	AllowMissingVerID bool    // tolerate claims without an ID
+	Strict           bool    // warnings also fail
+	RequireSignature bool    // session must be signed and valid
+	RequireSignOff   bool    // every claim must have an operator decision
+	RequireEvidence  bool    // every claim needs at least one verified quote
+	MinEvidenceRatio float64 // verified/(verified+unverified) lower bound, 0 disables
+	RequireRubric    bool    // every declared criterion must be scored
+	RequireApprovals bool    // every approval must carry an operator signature
+	// OperatorPins binds an operator name to the expected key fingerprint. A
+	// signed approval from that operator with a different key is an error.
+	OperatorPins             map[string]string
+	RequireDistinctOperators int  // minimum distinct signed approvers, 0 disables
+	AllowMissingVerID        bool // tolerate claims without an ID
+	AllowUnpinnedOperator    bool // an operator without a pin is not a warning
 }
 
 // AuditReport is the machine-readable result of one audit run.
@@ -46,6 +51,8 @@ type AuditReport struct {
 	Claims                     int `json:"claims"`
 	ClaimsWithVerifiedEvidence int `json:"claims_with_verified_evidence"`
 	ClaimsSignedOff            int `json:"claims_signed_off"`
+	ApprovalOperators          int `json:"approval_operators"`
+	PinnedOperators            int `json:"pinned_operators"`
 	EvidenceTotal              int `json:"evidence_total"`
 	EvidenceVerified           int `json:"evidence_verified"`
 	EvidenceUnverified         int `json:"evidence_unverified"`
@@ -162,6 +169,43 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 				"%s", msg)
 		}
 	}
+
+	// Approval signatures are only meaningful if the operator key is known out
+	// of band, or the same attacker who rewrites the JSON can mint a new key.
+	operators := map[string]bool{}
+	pinned := map[string]bool{}
+	for _, c := range claims {
+		for _, a := range c.Approvals {
+			status := VerifyApproval(sess.ID, c, a)
+			if !status.Present || !status.Valid {
+				continue
+			}
+			operator := strings.TrimSpace(a.Operator)
+			if operator == "" {
+				operator = status.Fingerprint
+			}
+			operators[operator] = true
+			pin, pinnedOperator := policy.OperatorPins[operator]
+			if !pinnedOperator {
+				if len(policy.OperatorPins) > 0 && !policy.AllowUnpinnedOperator {
+					report.add("operator_unpinned", AuditWarning, "",
+						"operator %q signed with %s, but has no pinned key", operator, status.Fingerprint)
+				}
+				continue
+			}
+			pinned[operator] = true
+			if !strings.EqualFold(strings.TrimSpace(pin), status.Fingerprint) {
+				report.add("operator_key_mismatch", AuditError, "",
+					"operator %q signed with %s, expected %s", operator, status.Fingerprint, pin)
+			}
+		}
+	}
+	report.ApprovalOperators = len(operators)
+	report.PinnedOperators = len(pinned)
+	if policy.RequireDistinctOperators > 0 && len(operators) < policy.RequireDistinctOperators {
+		report.add("not_enough_approvers", AuditError, "",
+			"only %d distinct signed operator(s); need at least %d", len(operators), policy.RequireDistinctOperators)
+	}
 	if policy.RequireApprovals && report.Approvals.Signed < report.Approvals.Total {
 		report.add("unsigned_approval", AuditError, "",
 			"%d of %d approvals are unsigned", report.Approvals.Total-report.Approvals.Signed, report.Approvals.Total)
@@ -256,8 +300,9 @@ func FormatAuditMarkdown(report AuditReport, lang string) string {
 		}
 	}
 	if report.Approvals.Total > 0 {
-		fmt.Fprintf(&b, "- approvals: %d signed / %d total, %d invalid\n",
-			report.Approvals.Signed, report.Approvals.Total, report.Approvals.Invalid)
+		fmt.Fprintf(&b, "- approvals: %d signed / %d total, %d invalid, %d operator(s) (%d pinned)\n",
+			report.Approvals.Signed, report.Approvals.Total, report.Approvals.Invalid,
+			report.ApprovalOperators, report.PinnedOperators)
 	}
 
 	if len(report.Issues) == 0 {

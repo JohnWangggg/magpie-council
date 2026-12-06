@@ -41,6 +41,14 @@ Updated by the overnight worker after every task. Do not ask the owner.
 - [x] Reusable `.github/workflows/council-audit.yml` + `docs/ci/README.md` — artifact
   download, audit gate, PR comment, non-zero exit.
 
+## Post-night batch 4 (2026-12-06 13:35)
+
+- [x] Operator key pins (`audit --expect-operator alice=SHA256:...`) and minimum
+  distinct signers (`--require-distinct-operators N`); surfaced in MCP `operator_pins`
+  / `require_distinct_operators` and the reusable CI workflow.
+- [x] Audit report exposes distinct/pinned operator counts and `operator_key_mismatch`
+  / `operator_unpinned` findings.
+
 ## Status notes
 
 - 2026-12-06 00:40 — worker loop initialized. Latest release: 0.2.17. Main: 0.2.18-dev.

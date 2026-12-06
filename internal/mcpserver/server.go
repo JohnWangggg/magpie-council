@@ -13,6 +13,7 @@ import (
 	"magpie-council/internal/debate"
 	"magpie-council/internal/magpie"
 	"magpie-council/internal/selector"
+	"magpie-council/internal/signing"
 	"magpie-council/internal/store"
 )
 
@@ -130,16 +131,18 @@ type SessionOutput struct {
 
 // AuditInput defines parameters for council_audit.
 type AuditInput struct {
-	SessionID         string  `json:"session_id" jsonschema:"Debate session ID to audit"`
-	Strict            bool    `json:"strict,omitempty" jsonschema:"Treat warnings as failures"`
-	RequireSignature  bool    `json:"require_signature,omitempty" jsonschema:"Fail when the session is unsigned"`
-	RequireSignOff    bool    `json:"require_sign_off,omitempty" jsonschema:"Fail unless every claim has an operator decision"`
-	RequireEvidence   bool    `json:"require_evidence,omitempty" jsonschema:"Fail when a claim has no verified supporting quote"`
-	RequireApprovals  bool    `json:"require_signed_approvals,omitempty" jsonschema:"Fail when any approval lacks an operator signature"`
-	RequireRubric     bool    `json:"require_rubric,omitempty" jsonschema:"Fail when a declared criterion has no score"`
-	MinEvidenceRatio  float64 `json:"min_evidence_ratio,omitempty" jsonschema:"Minimum verified evidence ratio (0-1; 0 disables)"`
-	ExpectFingerprint string  `json:"expect_fingerprint,omitempty" jsonschema:"Require the signing key to match this pinned fingerprint (SHA256:...)"`
-	ExpectPublicKey   string  `json:"expect_public_key,omitempty" jsonschema:"Require the signing key to match this pinned Ed25519 public key (base64 or hex)"`
+	SessionID                string   `json:"session_id" jsonschema:"Debate session ID to audit"`
+	Strict                   bool     `json:"strict,omitempty" jsonschema:"Treat warnings as failures"`
+	RequireSignature         bool     `json:"require_signature,omitempty" jsonschema:"Fail when the session is unsigned"`
+	RequireSignOff           bool     `json:"require_sign_off,omitempty" jsonschema:"Fail unless every claim has an operator decision"`
+	RequireEvidence          bool     `json:"require_evidence,omitempty" jsonschema:"Fail when a claim has no verified supporting quote"`
+	RequireApprovals         bool     `json:"require_signed_approvals,omitempty" jsonschema:"Fail when any approval lacks an operator signature"`
+	RequireRubric            bool     `json:"require_rubric,omitempty" jsonschema:"Fail when a declared criterion has no score"`
+	OperatorPins             []string `json:"operator_pins,omitempty" jsonschema:"Pin operator keys as OPERATOR=SHA256:..."`
+	RequireDistinctOperators int      `json:"require_distinct_operators,omitempty" jsonschema:"Minimum number of distinct signed operators"`
+	MinEvidenceRatio         float64  `json:"min_evidence_ratio,omitempty" jsonschema:"Minimum verified evidence ratio (0-1; 0 disables)"`
+	ExpectFingerprint        string   `json:"expect_fingerprint,omitempty" jsonschema:"Require the signing key to match this pinned fingerprint (SHA256:...)"`
+	ExpectPublicKey          string   `json:"expect_public_key,omitempty" jsonschema:"Require the signing key to match this pinned Ed25519 public key (base64 or hex)"`
 }
 
 // AuditOutput is the structured output of council_audit.
@@ -426,18 +429,36 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 	if in.MinEvidenceRatio < 0 || in.MinEvidenceRatio > 1 {
 		return nil, AuditOutput{}, fmt.Errorf("min_evidence_ratio must be between 0 and 1")
 	}
+	if in.RequireDistinctOperators < 0 {
+		return nil, AuditOutput{}, fmt.Errorf("require_distinct_operators must be >= 0")
+	}
+	pinsByOperator := map[string]string{}
+	for _, raw := range in.OperatorPins {
+		operator, fingerprint, ok := strings.Cut(raw, "=")
+		operator, fingerprint = strings.TrimSpace(operator), strings.TrimSpace(fingerprint)
+		if !ok || operator == "" || fingerprint == "" {
+			return nil, AuditOutput{}, fmt.Errorf("invalid operator_pins entry %q: use OPERATOR=SHA256:...", raw)
+		}
+		parsed, err := signing.ParseFingerprint(fingerprint)
+		if err != nil {
+			return nil, AuditOutput{}, fmt.Errorf("invalid operator_pins entry %q: %w", raw, err)
+		}
+		pinsByOperator[operator] = parsed
+	}
 	sess, err := s.store.Load(id)
 	if err != nil {
 		return nil, AuditOutput{}, err
 	}
 	report := debate.AuditSession(sess, debate.AuditPolicy{
-		Strict:           in.Strict,
-		RequireSignature: in.RequireSignature,
-		RequireSignOff:   in.RequireSignOff,
-		RequireEvidence:  in.RequireEvidence,
-		RequireApprovals: in.RequireApprovals,
-		RequireRubric:    in.RequireRubric || len(sess.Criteria) > 0,
-		MinEvidenceRatio: in.MinEvidenceRatio,
+		Strict:                   in.Strict,
+		RequireSignature:         in.RequireSignature,
+		RequireSignOff:           in.RequireSignOff,
+		RequireEvidence:          in.RequireEvidence,
+		RequireApprovals:         in.RequireApprovals,
+		RequireRubric:            in.RequireRubric || len(sess.Criteria) > 0,
+		MinEvidenceRatio:         in.MinEvidenceRatio,
+		OperatorPins:             pinsByOperator,
+		RequireDistinctOperators: in.RequireDistinctOperators,
 	})
 	if err := debate.CheckSignaturePins(report.Signature, debate.PinPolicy{
 		Fingerprint:    in.ExpectFingerprint,
