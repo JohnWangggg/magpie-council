@@ -119,6 +119,7 @@ func runBundleCLI(args []string) error {
 	outPath := fs.String("out", "", "Output bundle path (default magpie-council-<session>.zip)")
 	langFlag := fs.String("lang", userCfg.EffectiveLanguage(), "ADR language: zh or en")
 	includeReport := fs.Bool("include-report", false, "Include report.html when present")
+	allowIncomplete := fs.Bool("allow-incomplete", false, "Seal a running session (the verdict may change after the receipt is written)")
 	signKey := fs.String("sign-key", os.Getenv("MAGPIE_COUNCIL_SIGN_KEY"), "Ed25519 key that signs the bundle manifest (default: MAGPIE_COUNCIL_SIGN_KEY)")
 	policyPath := fs.String("policy", "", "Audit and seal the bundle under this policy file")
 	checkURLs := fs.Bool("check-urls", false, "Fetch cited URLs now and record whether each quote was found")
@@ -137,6 +138,11 @@ func runBundleCLI(args []string) error {
 	sess, err := st.Load(id)
 	if err != nil {
 		return err
+	}
+	// A receipt attests a decision. Sealing a debate that is still running produces
+	// a document that stops being true the moment the next round lands.
+	if sess.Status == debate.SessionRunning && !*allowIncomplete {
+		return errors.New("session is still running; wait for it to finish, or pass --allow-incomplete to seal the current state")
 	}
 
 	sessionJSON, err := json.MarshalIndent(sess, "", "  ")
@@ -177,7 +183,10 @@ func runBundleCLI(args []string) error {
 		Audit:       auditReport,
 		Policy:      sealedPolicy,
 	}
-	if *checkURLs {
+	// A policy that requires URL evidence must actually fetch it here, or the
+	// sealed audit would fail every URL citation simply because the caller did not
+	// also remember `--check-urls`.
+	if *checkURLs || sealPolicy.RequireURLSources {
 		// Reuse the checks the caller already ran (or run them now), and seal the
 		// result into the manifest so a recipient can see what was fetched.
 		refs, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{

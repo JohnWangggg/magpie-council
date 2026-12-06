@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -234,5 +236,77 @@ func TestBundleVerifyPolicyMissing(t *testing.T) {
 	}
 	if err := runBundleVerifyCLI([]string{out, "--expect-policy", policyPath}); err == nil {
 		t.Fatal("expecting a policy on a bundle without one should fail")
+	}
+}
+
+func TestBundleWithPolicyRequiringURLsFetchesThem(t *testing.T) {
+	// A policy that requires URL evidence must make the bundle fetch it. Otherwise
+	// the sealed audit fails every URL citation just because the caller did not
+	// also pass --check-urls.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<p>the storage decision was signed off</p>"))
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID: "url-policy", Status: debate.SessionCompleted, Topic: "url policy", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "cite the page", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{
+					SeatLabel: "Participant A", Quote: "the storage decision was signed off",
+					Source: srv.URL, Verified: true, Round: 1,
+				}}},
+		}},
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	policyPath := filepath.Join(t.TempDir(), "policy.json")
+	if err := os.WriteFile(policyPath, []byte(`{"version":"1","require_url_sources":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out := filepath.Join(t.TempDir(), "receipt.zip")
+	if err := runBundleCLI([]string{"--data-dir", dir, "--out", out,
+		"--policy", policyPath, "--allow-private-urls", "url-policy"}); err != nil {
+		t.Fatalf("bundle: %v", err)
+	}
+	manifest, _, err := readBundle(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Audit.URLSourcesChecked != 1 || manifest.Audit.URLSourcesVerified != 1 {
+		t.Fatalf("policy did not trigger a URL check: checked=%d verified=%d",
+			manifest.Audit.URLSourcesChecked, manifest.Audit.URLSourcesVerified)
+	}
+	if !manifest.Audit.OK {
+		t.Fatalf("audit should pass when the quote is on the page: %+v", manifest.Audit.Issues)
+	}
+}
+
+func TestBundleRefusesRunningSession(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{ID: "still-running", Status: debate.SessionRunning, Topic: "live", Provider: "auto", Mode: "fast", MaxRounds: 1}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "running.zip")
+	// A receipt attests a decision; sealing a live debate makes a document that
+	// stops being true on the next round.
+	if err := runBundleCLI([]string{"--data-dir", dir, "--out", out, "still-running"}); err == nil {
+		t.Fatal("bundling a running session should be refused by default")
+	}
+	if err := runBundleCLI([]string{"--data-dir", dir, "--out", out, "--allow-incomplete", "still-running"}); err != nil {
+		t.Fatalf("--allow-incomplete should permit it: %v", err)
 	}
 }

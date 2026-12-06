@@ -151,3 +151,21 @@ func TestLoadPolicyFromEmptyStdinFails(t *testing.T) {
 		t.Fatal("an empty stdin policy should fail loudly, not audit with defaults")
 	}
 }
+
+func TestPolicyRejectsNullAndTrailingContent(t *testing.T) {
+	// `null` used to decode to a zero policy, silently disabling every gate.
+	path := writeTemp(t, "null.json", `null`)
+	if _, err := loadPolicyFile(path); err == nil {
+		t.Fatal("null policy should be rejected")
+	}
+	// A valid object followed by junk means the file is not what it looks like.
+	path = writeTemp(t, "tail.json", `{"version":"1"} oops`)
+	if _, err := loadPolicyFile(path); err == nil {
+		t.Fatal("trailing content after the policy object should be rejected")
+	}
+	// A clean object still loads.
+	path = writeTemp(t, "ok.json", `{"version":"1","require_signature":true}`)
+	if _, err := loadPolicyFile(path); err != nil {
+		t.Fatalf("valid policy rejected: %v", err)
+	}
+}

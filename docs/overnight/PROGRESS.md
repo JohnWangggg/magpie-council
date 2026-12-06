@@ -851,3 +851,31 @@ stayed invisible.
   held locks and bad ids, and the CLI preview/force path.
 
 Gate: **251 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 19:45 — second bug sweep
+
+Six more issues found by hands-on testing of edge inputs:
+
+1. **`null` policy files were accepted** and decoded to a zero policy, silently
+   running with every gate off. `{"version":"1"} junk` was also accepted because
+   only the first JSON value was decoded. Both are now hard parse errors.
+2. **A policy that enables no gates** now prints a warning instead of silently
+   auditing in advisory mode (not an error, so `--write-policy` round trips still
+   work).
+3. **Deleting a running session was allowed**, moving a live run's directory out
+   from under it. `Delete` now refuses when the run lock is held; the dashboard
+   also stops rendering the delete button for a live (non-orphaned) session.
+4. **`bundle` sealed running debates** by default, producing a receipt that stops
+   being true on the next round. It now refuses unless `--allow-incomplete`.
+5. **`bundle --policy` with `require_url_sources` never fetched the URLs**, so the
+   sealed audit failed citations the policy asked it to verify. It now fetches
+   when the policy requires URL evidence.
+6. **A negative `--older-than`** put the cutoff in the future and would mark the
+   whole archive as old. Rejected now.
+
+Also checked and sound: `.trash` invisible to `List`, orphan lock probe, restore
+path parsing with hyphenated ids, archive/receipt handling of orphaned running
+sessions, `audit --all` rejecting `--session-file`.
+
+Gate: **256 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+dashboard JS `node --check` clean.

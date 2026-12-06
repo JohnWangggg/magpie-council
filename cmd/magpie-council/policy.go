@@ -79,11 +79,30 @@ func loadPolicyFile(path string) (policyFile, error) {
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&p); err != nil {
+	// Decode through a pointer so a literal `null` is distinguishable from an
+	// empty object. `null` used to decode to a zero policy, which silently ran
+	// with every gate off.
+	var parsed *policyFile
+	if err := dec.Decode(&parsed); err != nil {
 		return p, fmt.Errorf("parse policy %s: %w", path, err)
 	}
+	if parsed == nil {
+		return p, fmt.Errorf("parse policy %s: file is null, not a policy object", path)
+	}
+	// Trailing bytes after the first JSON value mean the file is not what the
+	// author thinks it is; rejecting is safer than auditing with a prefix.
+	if _, err := dec.Token(); err != io.EOF {
+		return p, fmt.Errorf("parse policy %s: unexpected trailing content", path)
+	}
+	p = *parsed
 	if err := p.validate(); err != nil {
 		return p, fmt.Errorf("policy %s: %w", path, err)
+	}
+	// A policy file that enables nothing is almost always a mistake (wrong file,
+	// wrong key). Refusing outright would break `--write-policy` round trips of an
+	// advisory run, so say it loudly instead of silently auditing with no gates.
+	if len(policyGateLabels(p)) == 1 && policyGateLabels(p)[0] == "advisory" {
+		fmt.Fprintf(os.Stderr, "warning: policy %s enables no gates; this run is advisory only\n", path)
 	}
 	return p, nil
 }

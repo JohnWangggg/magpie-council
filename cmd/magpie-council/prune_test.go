@@ -181,3 +181,14 @@ func TestPruneOrphansFlag(t *testing.T) {
 		t.Fatal("a real session was removed by orphan pruning")
 	}
 }
+
+func TestPruneRejectsNegativeAge(t *testing.T) {
+	dir := pruneFixture(t)
+	// A negative cutoff lands in the future and would mark everything as old.
+	if err := runPruneCLI([]string{"--data-dir", dir, "--status", "failed", "--older-than", "-5h"}); err == nil {
+		t.Fatal("negative --older-than should be refused")
+	}
+	if err := runPruneCLI([]string{"--data-dir", dir, "--orphans", "--older-than", "-1h"}); err == nil {
+		t.Fatal("negative --older-than should be refused for orphans too")
+	}
+}

@@ -567,3 +567,27 @@ func TestPurgeAndTrashValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteRefusesRunningSession(t *testing.T) {
+	st, err := NewFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{ID: "live-del", Status: debate.SessionRunning, Topic: "t", Provider: "auto", Mode: "fast", MaxRounds: 1}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := st.TryLockSession("live-del")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+
+	// Moving a live session's directory out from under the runner loses the run.
+	if err := st.Delete("live-del"); err == nil {
+		t.Fatal("deleting a locked (running) session should be refused")
+	}
+	if _, err := st.Load("live-del"); err != nil {
+		t.Fatal("running session should still be present")
+	}
+}

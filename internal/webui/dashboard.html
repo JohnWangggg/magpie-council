@@ -2615,7 +2615,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         </div>
         <div class="sess-actions">
           <button class="icon-btn" data-act="rename" type="button" title="${esc(t.renameSession)}" aria-label="${esc(t.renameSession)}">✎</button>
-          <button class="icon-btn" data-act="delete" type="button" title="${esc(t.deleteSession)}" aria-label="${esc(t.deleteSession)}">✕</button>
+          ${s.status === "running" && !s.orphaned ? "" : `<button class="icon-btn" data-act="delete" type="button" title="${esc(t.deleteSession)}" aria-label="${esc(t.deleteSession)}">✕</button>`}
         </div>
         <div class="sess-meta">
           <span>${esc(s.provider)}</span>
@@ -2644,10 +2644,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         e.stopPropagation();
         startRename(id, row);
       };
-      row.querySelector('[data-act="delete"]').onclick = (e) => {
-        e.stopPropagation();
-        armDelete(e.currentTarget, id);
-      };
+      const delBtn = row.querySelector('[data-act="delete"]');
+      if (delBtn) {
+        // A running debate cannot be deleted (the server refuses: it is still
+        // writing), so the button is not rendered at all.
+        delBtn.onclick = (e) => {
+          e.stopPropagation();
+          armDelete(e.currentTarget, id);
+        };
+      }
     });
   }
 

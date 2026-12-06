@@ -504,6 +504,11 @@ func (s *FSStore) Delete(sessionID string) error {
 		}
 		return fmt.Errorf("stat session %q: %w", sessionID, err)
 	}
+	// A running debate is actively writing this directory. Moving it out from
+	// under the runner corrupts the run and loses the work; refuse instead.
+	if s.IsSessionLocked(sessionID) {
+		return fmt.Errorf("session %q is still running: %w", sessionID, ErrSessionLocked)
+	}
 	// Move to trash instead of erasing. A mistaken "clear completed" click used to
 	// be unrecoverable, which is far too sharp an edge for a UI button.
 	trashDir := filepath.Join(s.baseDir, trashDirName)

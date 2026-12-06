@@ -25,6 +25,17 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Fixed
 
+- A policy file containing `null`, or a valid object followed by junk, was accepted
+  (the former silently disabled every gate). Both are now parse errors, and a file
+  that enables no gates prints a warning.
+- Deleting a session that is still running is refused: the server was willing to
+  move a live run's directory out from under it.
+- `bundle` sealed a running debate by default; it now refuses unless
+  `--allow-incomplete` is given.
+- `bundle --policy` with `require_url_sources` did not fetch the URLs, so the sealed
+  audit failed every citation; it now fetches when the policy requires it.
+- A negative `--older-than` put the cutoff in the future and would mark every
+  session as old; it is now rejected.
 - Receipts said "audit failed" for a debate that is still running; the page now
   shows an in-progress banner, and the dashboard only offers 收据 once a verdict exists.
 - An empty batch printed "PASS"; it now says nothing was audited (gate mode already

@@ -34,6 +34,11 @@ func runPruneCLI(args []string) error {
 		return err
 	}
 
+	if *olderThan < 0 {
+		// A negative cutoff lands in the future, which would mark every session as
+		// "older than" and prune the whole archive.
+		return errors.New("--older-than must be >= 0")
+	}
 	raw := strings.TrimSpace(*statusFlag)
 	if raw == "" && !*orphans {
 		return errors.New("prune requires --status (completed, failed, or both) or --orphans; nothing is deleted without naming a target")
