@@ -13,7 +13,7 @@ func fixture() View {
 		SessionID:   "20261206-1015-abcd",
 		Topic:       "storage choice",
 		CreatedAt:   time.Date(2026, 12, 6, 10, 15, 0, 0, time.UTC),
-		ToolVersion: "0.2.21-dev",
+		ToolVersion: "0.2.21",
 		Audit: debate.AuditReport{
 			SessionID:        "20261206-1015-abcd",
 			Topic:            "storage choice",
