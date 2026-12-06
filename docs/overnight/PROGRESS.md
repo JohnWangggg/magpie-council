@@ -388,3 +388,33 @@ identity).
 - Tests: signed manifest verifies, wrong manifest pin fails, a rewritten ADR with a
   fresh hash fails as `manifest changed after signing`, unsigned + require fails.
   Full gate: 135 passed / 10 packages, `-race` clean, `go vet` clean.
+
+## 2026-12-06 14:25 — Opt-in URL evidence checks
+
+- New `internal/sourcecheck`: bounded fetch + HTML-to-text normalization + quote
+  matching. Limits: 2 MiB body, 10 s timeout, 3 redirects, 20 URLs per run, 100 MB
+  absolute read guard. Off by default.
+- SSRF protection: the dialer resolves DNS itself and refuses loopback, private,
+  link-local, unspecified, multicast, CGNAT, IPv4-mapped, and fc00::/7 / 6to4
+  addresses; redirects are re-checked and capped; proxies are bypassed; optional
+  host allow list.
+- Cache: results live in `source-check.json` next to the session and store only
+  status, page digest, and quote digests — never page text.
+- CLI: `audit --check-urls`, `--allow-url-hosts`, `--url-timeout`, `--max-urls`,
+  `--require-url-sources`, `--allow-private-urls` (tests only). `bundle --check-urls`
+  seals the URL results into `audit.md` and the manifest.
+- Audit policy: fetched+matched is silent; fetched+missed is `source_url_mismatch`
+  (warning by default, error with `--require-url-sources`); unfetched stays the old
+  `source_url_unverified` warning.
+- MCP: `council_audit` accepts `check_urls` / `require_url_sources`.
+- Dashboard: evidence URL chips show ✓ only when a cached check confirmed the quote,
+  ? with the exact command otherwise; the audit panel repeats the URL summary. The
+  dashboard never performs network requests.
+- Tests: 19 new sourcecheck cases (private address, IPv4-mapped IPv6 address, scheme,
+  body cap, timeout, redirect, allow list, dedupe, max URLs, normalization, host
+  matching) + audit/API/store cases. Full gate: 153 passed / 11 packages, `-race`
+  clean, `go vet` clean, `gofmt` clean.
+- Real check: `audit --check-urls` against a live page reported
+  `URL 来源：1/1 条引用在页面中找到`; a loopback URL was refused as `private_address`;
+  headless Chrome showed `https://example.com/ ✓` with the confirmed tooltip and
+  `?` with the "run audit --check-urls" tooltip when no cache existed.

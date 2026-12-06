@@ -62,6 +62,11 @@ Updated by the overnight worker after every task. Do not ask the owner.
 - [x] Offline-verifiable receipt bundle (`bundle` / `bundle verify`) with hash
   manifest, signature/pin checks, zip-slip guard, and tests.
 
+## Post-release (0.2.20-dev) — URL evidence
+
+- [x] Opt-in, bounded URL fetching with SSRF guards, per-session cache, audit/bundle
+  integration, MCP flags, and dashboard chips.
+
 ## Status notes
 
 - 2026-12-06 00:40 — worker loop initialized. Latest release: 0.2.17. Main: 0.2.18-dev.

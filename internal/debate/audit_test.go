@@ -313,3 +313,59 @@ func TestAuditEvidenceSources(t *testing.T) {
 		t.Fatal("strict mode should fail the URL warning")
 	}
 }
+
+func TestAuditURLSourceChecks(t *testing.T) {
+	sess := auditSessionFixture()
+	claim := &sess.Verdict.Claims[0]
+	claim.Evidence[0].Source = "https://docs.example.com/session"
+
+	// Without an opt-in fetch, a URL citation is only a warning.
+	report := AuditSession(sess, AuditPolicy{})
+	if !report.OK {
+		t.Fatalf("unfetched URL should warn, not fail: %+v", report.Issues)
+	}
+
+	// Fetched and matched: no warning, counted.
+	report = AuditSession(sess, AuditPolicy{
+		URLSourceChecks: map[string]bool{"https://docs.example.com/session": true},
+	})
+	if !report.OK || report.URLSourcesChecked != 1 || report.URLSourcesVerified != 1 {
+		t.Fatalf("matched URL: %+v", report)
+	}
+
+	// Fetched and missed: warning by default, error when required.
+	report = AuditSession(sess, AuditPolicy{
+		URLSourceChecks: map[string]bool{"https://docs.example.com/session": false},
+		URLSourceErrors: map[string]string{"https://docs.example.com/session": "quote_missing: quote not found on the page"},
+	})
+	found := false
+	for _, issue := range report.Issues {
+		if issue.Code == "source_url_mismatch" && issue.Severity == AuditWarning {
+			found = true
+		}
+	}
+	if !report.OK || !found {
+		t.Fatalf("missed URL warning: %+v", report.Issues)
+	}
+	report = AuditSession(sess, AuditPolicy{
+		URLSourceChecks:   map[string]bool{"https://docs.example.com/session": false},
+		RequireURLSources: true,
+	})
+	if report.OK {
+		t.Fatal("require-url-sources should fail a missed quote")
+	}
+}
+
+func TestFormatAuditMarkdownURLSources(t *testing.T) {
+	sess := auditSessionFixture()
+	sess.Verdict.Claims[0].Evidence[0].Source = "https://example.com/x"
+	report := AuditSession(sess, AuditPolicy{
+		URLSourceChecks: map[string]bool{"https://example.com/x": true},
+	})
+	if out := FormatAuditMarkdown(report, "en"); !strings.Contains(out, "URL sources: 1/1") {
+		t.Fatalf("missing URL summary:\n%s", out)
+	}
+	if out := FormatAuditMarkdown(report, "zh"); !strings.Contains(out, "URL 来源：1/1") {
+		t.Fatalf("missing URL summary:\n%s", out)
+	}
+}

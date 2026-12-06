@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
@@ -116,6 +117,8 @@ func runBundleCLI(args []string) error {
 	langFlag := fs.String("lang", userCfg.EffectiveLanguage(), "ADR language: zh or en")
 	includeReport := fs.Bool("include-report", false, "Include report.html when present")
 	signKey := fs.String("sign-key", os.Getenv("MAGPIE_COUNCIL_SIGN_KEY"), "Ed25519 key that signs the bundle manifest (default: MAGPIE_COUNCIL_SIGN_KEY)")
+	checkURLs := fs.Bool("check-urls", false, "Fetch cited URLs now and record whether each quote was found")
+	allowPrivate := fs.Bool("allow-private-urls", false, "Permit loopback/private URLs when checking (tests only)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
@@ -158,6 +161,20 @@ func runBundleCLI(args []string) error {
 		ToolVersion: version,
 		Files:       make(map[string]bundleFile, len(files)),
 		Audit:       auditReport,
+	}
+	if *checkURLs {
+		// Reuse the checks the caller already ran (or run them now), and seal the
+		// result into the manifest so a recipient can see what was fetched.
+		matches, failures, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
+			Enabled: true, AllowPrivate: *allowPrivate,
+		})
+		if err != nil {
+			return err
+		}
+		manifest.Audit = debate.AuditSession(sess, debate.AuditPolicy{
+			URLSourceChecks: matches, URLSourceErrors: failures,
+		})
+		files["audit.md"] = []byte(debate.FormatAuditMarkdown(manifest.Audit, *langFlag))
 	}
 	if sess.Signature != nil {
 		sig := *sess.Signature

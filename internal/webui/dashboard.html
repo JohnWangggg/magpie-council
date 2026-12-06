@@ -834,6 +834,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       auditLoading: "审计中…",
       auditError: "审计失败",
       auditClose: "关闭",
+      auditURLSources: (ok, total) => `URL 来源：${ok}/${total} 条引用已在页面中核对`,
+      urlCheckedOk: "已抓取页面并确认引文存在",
+      urlCheckedMiss: "已抓取页面，但未找到该引文",
+      urlNotChecked: "未抓取：运行 magpie-council audit --check-urls 可核对",
       approvalInvalidPill: "审批签名无效",
       operatorPrompt: "你的名字（写入审批记录）",
       stepRound: (n) => `第 ${n} 轮`,
@@ -1084,6 +1088,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       auditLoading: "Auditing…",
       auditError: "Audit failed",
       auditClose: "Close",
+      auditURLSources: (ok, total) => `URL sources: ${ok}/${total} quotes found on the page`,
+      urlCheckedOk: "page fetched and the quote was found",
+      urlCheckedMiss: "page fetched but the quote was not found",
+      urlNotChecked: "not fetched — run magpie-council audit --check-urls",
       approvalInvalidPill: "approval sig invalid",
       operatorPrompt: "Your name (recorded in the approval history)",
       stepRound: (n) => `R${n}`,
@@ -2006,6 +2014,26 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     return "warn";
   }
 
+  // sourceChip renders an evidence citation. URL citations only show ✓ when an
+  // explicit audit --check-urls run confirmed the quote on the page.
+  function sourceChip(e) {
+    if (!e.source) return "";
+    const isURL = /^https?:\/\//i.test(e.source);
+    let ok = Boolean(e.source_verified);
+    let title = "";
+    if (isURL) {
+      const checks = (activeSession && activeSession.url_source_checks) || {};
+      if (Object.prototype.hasOwnProperty.call(checks, e.source)) {
+        ok = Boolean(checks[e.source]);
+        title = ok ? T().urlCheckedOk : T().urlCheckedMiss;
+      } else {
+        ok = false;
+        title = T().urlNotChecked;
+      }
+    }
+    return `<span class="ev-source ${ok ? "ok" : "unverified"}" title="${esc(title)}">${esc(e.source)} ${ok ? "✓" : "?"}</span>`;
+  }
+
   function relTime(iso) {
     if (!iso) return "";
     const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -2487,7 +2515,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         if (!e.verified) return `
           <div class="evidence-item" style="--seat-color:${seatColor(e.seat_label)}" data-cite-verified="false">
             <span class="ev-seat">${seatAvatar(e.seat_label)}${esc(seat)}</span>
-            <span class="ev-quote">${esc(e.quote)}${e.source ? `<span class="ev-source ${e.source_verified ? "ok" : "unverified"}">${esc(e.source)} ${e.source_verified ? "✓" : "?"}</span>` : ""}</span>
+            <span class="ev-quote">${esc(e.quote)}${sourceChip(e)}</span>
             <span class="ev-status miss"><span aria-hidden="true">? </span>${esc(t.claimUnverified)}</span>
           </div>`;
         return `
@@ -2495,7 +2523,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
             data-cite-claim="${ci}" data-cite-evidence="${ei}" title="${esc(t.claimJump)}"
             aria-label="${esc(seat + " · " + t.claimJump)}">
             <span class="ev-seat">${seatAvatar(e.seat_label)}${esc(seat)}</span>
-            <span class="ev-quote">${esc(e.quote)}${e.source ? `<span class="ev-source ${e.source_verified ? "ok" : "unverified"}">${esc(e.source)} ${e.source_verified ? "✓" : "?"}</span>` : ""}</span>
+            <span class="ev-quote">${esc(e.quote)}${sourceChip(e)}</span>
             <span class="ev-status ok"><span aria-hidden="true">✓ </span>${esc(t.claimVerified)}<span class="ev-jump" aria-hidden="true">↗</span></span>
           </button>`;
       }).join("");
@@ -3131,7 +3159,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         auditBtn.disabled = true;
         try {
           const data = await apiFetch("./api/sessions/" + encodeURIComponent(s.id) +
-            "/audit?lang=" + encodeURIComponent(lang));
+            "/audit?lang=" + encodeURIComponent(lang) + "&use_cached_urls=1");
           const issues = data.issues || [];
           const sigOK = Boolean(data.session_signature && data.session_signature.valid);
           const approvals = data.approvals || { valid: 0, total: 0 };
@@ -3151,6 +3179,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
               <div class="audit-metric"><span>${esc(T().auditSignatures)}</span><strong class="${sigOK ? "audit-ok" : "audit-bad"}">${sigOK ? "✓" : "⚠"}</strong></div>
               <div class="audit-metric"><span>${esc(T().auditApprovals)}</span><strong>${approvals.valid}/${approvals.total}</strong></div>
             </div>
+            ${data.url_sources_checked ? `<div class="muted" style="margin-bottom:8px">${esc(T().auditURLSources(data.url_sources_verified || 0, data.url_sources_checked))}</div>` : ""}
             ${issueHTML}`;
           const closeBtn = document.getElementById("auditCloseBtn");
           if (closeBtn) closeBtn.onclick = () => { panel.hidden = true; panel.innerHTML = ""; };

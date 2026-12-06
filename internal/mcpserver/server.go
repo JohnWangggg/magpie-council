@@ -14,6 +14,7 @@ import (
 	"magpie-council/internal/magpie"
 	"magpie-council/internal/selector"
 	"magpie-council/internal/signing"
+	"magpie-council/internal/sourcecheck"
 	"magpie-council/internal/store"
 )
 
@@ -141,6 +142,8 @@ type AuditInput struct {
 	OperatorPins             []string `json:"operator_pins,omitempty" jsonschema:"Pin operator keys as OPERATOR=SHA256:..."`
 	RequireDistinctOperators int      `json:"require_distinct_operators,omitempty" jsonschema:"Minimum number of distinct signed operators"`
 	MinEvidenceRatio         float64  `json:"min_evidence_ratio,omitempty" jsonschema:"Minimum verified evidence ratio (0-1; 0 disables)"`
+	CheckURLs                bool     `json:"check_urls,omitempty" jsonschema:"Fetch cited URLs and verify each quote appears on the page (opt-in network access)"`
+	RequireURLSources        bool     `json:"require_url_sources,omitempty" jsonschema:"Fail when a URL citation cannot be fetched or does not contain the quote"`
 	ExpectFingerprint        string   `json:"expect_fingerprint,omitempty" jsonschema:"Require the signing key to match this pinned fingerprint (SHA256:...)"`
 	ExpectPublicKey          string   `json:"expect_public_key,omitempty" jsonschema:"Require the signing key to match this pinned Ed25519 public key (base64 or hex)"`
 }
@@ -449,6 +452,14 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 	if err != nil {
 		return nil, AuditOutput{}, err
 	}
+	var urlMatches map[string]bool
+	var urlErrors map[string]string
+	if in.CheckURLs || in.RequireURLSources {
+		urlMatches, urlErrors, err = s.checkSessionURLs(sess)
+		if err != nil {
+			return nil, AuditOutput{}, err
+		}
+	}
 	report := debate.AuditSession(sess, debate.AuditPolicy{
 		Strict:                   in.Strict,
 		RequireSignature:         in.RequireSignature,
@@ -459,6 +470,9 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 		MinEvidenceRatio:         in.MinEvidenceRatio,
 		OperatorPins:             pinsByOperator,
 		RequireDistinctOperators: in.RequireDistinctOperators,
+		URLSourceChecks:          urlMatches,
+		URLSourceErrors:          urlErrors,
+		RequireURLSources:        in.RequireURLSources,
 	})
 	if err := debate.CheckSignaturePins(report.Signature, debate.PinPolicy{
 		Fingerprint:    in.ExpectFingerprint,
@@ -477,6 +491,58 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 		text += "\nAudit failed."
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, out, nil
+}
+
+// checkSessionURLs fetches cited URLs once per unique URL and caches the result
+// next to the session. It is only called after an explicit opt-in.
+func (s *Server) checkSessionURLs(sess *debate.Session) (map[string]bool, map[string]string, error) {
+	var items []sourcecheck.Item
+	if sess.Verdict != nil {
+		for _, c := range sess.Verdict.Claims {
+			for _, e := range c.Evidence {
+				src := strings.TrimSpace(e.Source)
+				lower := strings.ToLower(src)
+				if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+					continue
+				}
+				items = append(items, sourcecheck.Item{URL: src, Quote: e.Quote})
+			}
+		}
+	}
+	matches := map[string]bool{}
+	errorsByURL := map[string]string{}
+	if len(items) == 0 {
+		return matches, errorsByURL, nil
+	}
+	results, skipped := sourcecheck.Run(context.Background(), items, sourcecheck.Options{})
+	for url, res := range results {
+		if res.Status == sourcecheck.StatusVerified {
+			for _, item := range items {
+				if item.URL == url && res.MatchesQuote(item.Quote) {
+					matches[url] = true
+					break
+				}
+			}
+		}
+		if _, ok := matches[url]; !ok {
+			detail := res.Detail
+			if detail == "" {
+				detail = res.Status
+			}
+			errorsByURL[url] = res.Status + ": " + detail
+		}
+	}
+	for _, url := range skipped {
+		errorsByURL[url] = "skipped: per-run URL limit reached"
+	}
+	cache := sourcecheck.Cache{}
+	for _, c := range results {
+		cache.Checks = append(cache.Checks, c)
+	}
+	if err := s.store.WriteSourceChecks(sess.ID, cache); err != nil {
+		return nil, nil, err
+	}
+	return matches, errorsByURL, nil
 }
 
 func (s *Server) handleSession(_ context.Context, _ *mcp.CallToolRequest, in SessionInput) (*mcp.CallToolResult, SessionOutput, error) {

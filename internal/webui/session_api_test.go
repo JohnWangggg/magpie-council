@@ -13,6 +13,7 @@ import (
 
 	"magpie-council/internal/debate"
 	"magpie-council/internal/magpie"
+	"magpie-council/internal/sourcecheck"
 	"magpie-council/internal/store"
 )
 
@@ -436,5 +437,54 @@ func TestSessionAuditEndpoint(t *testing.T) {
 	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/audit-panel/audit", nil, srv.APIToken()))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST status = %d", rec.Code)
+	}
+}
+
+func TestSessionAuditUsesCachedURLChecks(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	sess := &debate.Session{
+		ID: "audit-urls", Status: debate.SessionCompleted, Topic: "urls", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "cite it", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{
+					SeatLabel: "Participant A", Quote: "cite it", Verified: true, Round: 1,
+					Source: "https://example.com/doc",
+				}}},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+
+	get := func(query string) debate.AuditReport {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/audit-urls/audit?lang=en"+query, nil, srv.APIToken()))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", query, rec.Code, rec.Body.String())
+		}
+		var got debate.AuditReport
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	// Without cached checks, the URL citation is an unverified warning.
+	report := get("")
+	if report.URLSourcesChecked != 0 {
+		t.Fatalf("unexpected URL check: %+v", report)
+	}
+
+	cache := sourcecheck.Cache{Checks: []sourcecheck.SourceCheck{
+		{URL: "https://example.com/doc", Status: sourcecheck.StatusVerified,
+			MatchedQuotes: []string{sourcecheck.QuoteDigest("cite it")}},
+	}}
+	if err := srv.store.WriteSourceChecks("audit-urls", cache); err != nil {
+		t.Fatal(err)
+	}
+	report = get("&use_cached_urls=1")
+	if report.URLSourcesChecked != 1 || report.URLSourcesVerified != 1 || !report.OK {
+		t.Fatalf("cached URL check: %+v", report)
 	}
 }

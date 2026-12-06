@@ -23,6 +23,7 @@ import (
 	"magpie-council/internal/magpie"
 	"magpie-council/internal/report"
 	"magpie-council/internal/selector"
+	"magpie-council/internal/sourcecheck"
 	"magpie-council/internal/store"
 )
 
@@ -387,6 +388,9 @@ type sessionDetailResponse struct {
 	Orphaned        bool                    `json:"orphaned,omitempty"`
 	SignatureStatus *debate.SignatureStatus `json:"signature_status,omitempty"`
 	ApprovalStatus  *debate.ApprovalSummary `json:"approval_status,omitempty"`
+	// URLSourceChecks maps a cited URL to whether its quote was found by an
+	// explicit `audit --check-urls` run. Empty when nothing was checked.
+	URLSourceChecks map[string]bool `json:"url_source_checks,omitempty"`
 }
 
 func (s *Server) sessionDetail(sess *debate.Session, runnerActive, orphaned bool) sessionDetailResponse {
@@ -399,8 +403,38 @@ func (s *Server) sessionDetail(sess *debate.Session, runnerActive, orphaned bool
 		if summary := debate.VerifyApprovals(sess); summary.Total > 0 {
 			resp.ApprovalStatus = &summary
 		}
+		if cache, err := s.store.ReadSourceChecks(sess.ID); err == nil && len(cache.Checks) > 0 {
+			resp.URLSourceChecks = cachedURLMatches(cache, sess)
+		}
 	}
 	return resp
+}
+
+// cachedURLMatches reduces the cache to URL -> "quote found" for the renderer.
+func cachedURLMatches(cache sourcecheck.Cache, sess *debate.Session) map[string]bool {
+	matches := map[string]bool{}
+	if sess == nil || sess.Verdict == nil {
+		return matches
+	}
+	quotes := map[string][]string{}
+	for _, c := range sess.Verdict.Claims {
+		for _, e := range c.Evidence {
+			quotes[strings.TrimSpace(e.Source)] = append(quotes[strings.TrimSpace(e.Source)], e.Quote)
+		}
+	}
+	for _, check := range cache.Checks {
+		ok := false
+		if check.Status == "verified" {
+			for _, q := range quotes[check.URL] {
+				if check.MatchesQuote(q) {
+					ok = true
+					break
+				}
+			}
+		}
+		matches[check.URL] = ok
+	}
+	return matches
 }
 
 func (s *Server) sessionLiveness(sess *debate.Session) (runnerActive bool, orphaned bool) {
@@ -618,10 +652,33 @@ func (s *Server) handleSessionAudit(w http.ResponseWriter, r *http.Request, id s
 	}
 	strict := r.URL.Query().Get("strict") == "1" || strings.EqualFold(r.URL.Query().Get("strict"), "true")
 	lang := r.URL.Query().Get("lang")
+	// The dashboard never fetches: it only reuses URL checks the operator already
+	// ran with `magpie-council audit --check-urls`.
+	var urlMatches map[string]bool
+	var urlErrors map[string]string
+	if r.URL.Query().Get("use_cached_urls") == "1" {
+		cache, err := s.store.ReadSourceChecks(sess.ID)
+		if err == nil {
+			urlMatches, urlErrors = map[string]bool{}, map[string]string{}
+			for _, c := range cache.Checks {
+				if c.Status == "verified" {
+					urlMatches[c.URL] = true
+					continue
+				}
+				detail := c.Detail
+				if detail == "" {
+					detail = c.Status
+				}
+				urlErrors[c.URL] = c.Status + ": " + detail
+			}
+		}
+	}
 	report := debate.AuditSession(sess, debate.AuditPolicy{
-		Strict:         strict,
-		RequireRubric:  len(sess.Criteria) > 0,
-		RequireSignOff: false,
+		Strict:          strict,
+		RequireRubric:   len(sess.Criteria) > 0,
+		RequireSignOff:  false,
+		URLSourceChecks: urlMatches,
+		URLSourceErrors: urlErrors,
 	})
 	writeJSON(w, http.StatusOK, struct {
 		debate.AuditReport

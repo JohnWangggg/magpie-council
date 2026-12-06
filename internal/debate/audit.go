@@ -36,6 +36,12 @@ type AuditPolicy struct {
 	RequireDistinctOperators int  // minimum distinct signed approvers, 0 disables
 	AllowMissingVerID        bool // tolerate claims without an ID
 	AllowUnpinnedOperator    bool // an operator without a pin is not a warning
+	// URLSourceChecks is optional: when provided (only after an explicit opt-in),
+	// URL citations are judged by the fetch result instead of "unverified".
+	URLSourceChecks map[string]bool // url -> quote matched
+	URLSourceErrors map[string]string
+	// RequireURLSources turns a failed/absent URL check into an error.
+	RequireURLSources bool
 }
 
 // AuditReport is the machine-readable result of one audit run.
@@ -59,6 +65,11 @@ type AuditReport struct {
 	EvidenceTruncated          int `json:"evidence_truncated"`
 	RubricCriteria             int `json:"rubric_criteria"`
 	RubricScored               int `json:"rubric_scored"`
+
+	// URL evidence: only populated when the caller opted into fetching.
+	URLSourcesChecked  int      `json:"url_sources_checked,omitempty"`
+	URLSourcesVerified int      `json:"url_sources_verified,omitempty"`
+	URLSourceErrors    []string `json:"url_source_errors,omitempty"`
 }
 
 // EvidenceRatio is verified / all evidence, or 1 when there is no evidence.
@@ -126,8 +137,28 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 			if strings.TrimSpace(e.Source) != "" {
 				switch {
 				case isHTTPURL(e.Source):
-					report.add("source_url_unverified", AuditWarning, id,
-						"URL source is cited but not fetched: %s", e.Source)
+					url := strings.TrimSpace(e.Source)
+					if policy.URLSourceChecks == nil {
+						report.add("source_url_unverified", AuditWarning, id,
+							"URL source is cited but not fetched: %s", url)
+						break
+					}
+					report.URLSourcesChecked++
+					if policy.URLSourceChecks[url] {
+						report.URLSourcesVerified++
+						break
+					}
+					detail := policy.URLSourceErrors[url]
+					if detail == "" {
+						detail = "quote not found on the page"
+					}
+					report.URLSourceErrors = append(report.URLSourceErrors, url+": "+detail)
+					sev := AuditWarning
+					if policy.RequireURLSources {
+						sev = AuditError
+					}
+					report.add("source_url_mismatch", sev, id,
+						"URL source did not support the quote (%s): %s", detail, url)
 				case !e.SourceVerified:
 					report.add("source_unverified", AuditError, id,
 						"file source did not resolve to a single context file: %s", e.Source)
@@ -318,6 +349,15 @@ func FormatAuditMarkdown(report AuditReport, lang string) string {
 		fmt.Fprintf(&b, "- approvals: %d signed / %d total, %d invalid, %d operator(s) (%d pinned)\n",
 			report.Approvals.Signed, report.Approvals.Total, report.Approvals.Invalid,
 			report.ApprovalOperators, report.PinnedOperators)
+	}
+	if report.URLSourcesChecked > 0 {
+		if en {
+			fmt.Fprintf(&b, "- URL sources: %d/%d quotes found on the page\n",
+				report.URLSourcesVerified, report.URLSourcesChecked)
+		} else {
+			fmt.Fprintf(&b, "- URL 来源：%d/%d 条引用在页面中找到\n",
+				report.URLSourcesVerified, report.URLSourcesChecked)
+		}
 	}
 
 	if len(report.Issues) == 0 {

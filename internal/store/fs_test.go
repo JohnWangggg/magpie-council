@@ -11,6 +11,7 @@ import (
 
 	"magpie-council/internal/debate"
 	"magpie-council/internal/selector"
+	"magpie-council/internal/sourcecheck"
 )
 
 func TestFSStoreSaveLoadTranscriptAndSecurity(t *testing.T) {
@@ -441,5 +442,39 @@ func TestFSStoreSignedApproval(t *testing.T) {
 	summary := debate.VerifyApprovals(unsigned)
 	if summary.Total != 2 || summary.Signed != 1 || summary.Valid != 1 {
 		t.Fatalf("summary = %+v", summary)
+	}
+}
+
+func TestFSStoreSourceCheckCache(t *testing.T) {
+	st, err := NewFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{ID: "url-cache", Status: debate.SessionCompleted, Topic: "url", Provider: "auto", Mode: "fast", MaxRounds: 1}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	empty, err := st.ReadSourceChecks("url-cache")
+	if err != nil {
+		t.Fatalf("empty read: %v", err)
+	}
+	if empty.Version != sourcecheck.CacheVersion || len(empty.Checks) != 0 {
+		t.Fatalf("empty cache = %+v", empty)
+	}
+	cache := sourcecheck.Cache{Checks: []sourcecheck.SourceCheck{
+		{URL: "https://example.com/a", Status: sourcecheck.StatusVerified},
+	}}
+	if err := st.WriteSourceChecks("url-cache", cache); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.ReadSourceChecks("url-cache")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != sourcecheck.CacheVersion || len(got.Checks) != 1 || got.Checks[0].URL != "https://example.com/a" {
+		t.Fatalf("cache = %+v", got)
+	}
+	if err := st.WriteSourceChecks("../escape", cache); err == nil {
+		t.Fatal("invalid session id should be rejected")
 	}
 }

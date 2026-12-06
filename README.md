@@ -35,6 +35,7 @@ Every request goes strictly through your local Magpie gateway (`http://127.0.0.1
 - **Rubric-scored verdicts** — pass `--criteria "security=40,performance=30,maintainability=30"` (or the MCP `criteria` field); the judge must score every criterion 0–10 with a rationale, and the scores ship with the ledger, transcript, report, and ADR.
 - **Ed25519 verdict signatures** — `--sign-key` (or `MAGPIE_COUNCIL_SIGN_KEY`) signs the completed session; `magpie-council verify <id>` re-checks the canonical JSON and reports the key fingerprint. Pin the expected signer out of band with `--expect-fingerprint SHA256:...` (or `--expect-public-key`) so a rewritten `session.json` cannot swap in a different key. Sign after final claim sign-off; any later edit invalidates the signature instead of silently passing.
 - **Audit gate everywhere** — `magpie-council audit` (and the `council_audit` MCP tool) checks the session signature + pin, approval-signature coverage and operator pins, per-claim evidence and `file:line` sources, sign-off, rubric completeness, and quorum. It accepts an exported `session.json`, so CI can gate an artifact; the dashboard exposes the same report in one click.
+- **Opt-in URL evidence checks** — `audit --check-urls` (and MCP `check_urls`) fetches each cited URL once, strips markup, and records whether the quote actually appears on the page. It is off by default, capped (2 MiB body, 10 s timeout, 3 redirects, 20 URLs), refuses private/loopback/link-local addresses after DNS resolution, and supports a host allow list. Results are cached in `source-check.json` next to the session, so the dashboard can show them without ever fetching on its own. `--require-url-sources` turns a miss into a gate failure.
 - **Offline-verifiable receipt bundle** — `magpie-council bundle <session_id> --out receipt.zip` packages `session.json`, the ADR, the transcript, the audit report, and a SHA-256 manifest. `bundle verify receipt.zip --expect-fingerprint SHA256:...` re-checks every hash and the Ed25519 signature without the original data directory. Add `--sign-key` when building to seal the manifest itself (`--require-manifest-signature` / `--expect-manifest-fingerprint` on verify), so derived files such as `adr.md` cannot be rewritten together with their hashes.
 - **Hard cost budget** — pass `--max-cost 0.25` (or MCP `max_cost_usd`) to cap a run in USD. Every paid call reserves a conservative upper bound before it starts; unpriced models are excluded from selection, and if the next call cannot be reserved the run stops and persists the partial session instead of overspending.
 - **Auditable decision ledger** — every claim carries verbatim evidence, verified against the named seat's statement and tagged with the earliest round that supports it. The judge marks adopt / revise / hold, a human can override any claim, and every decision/note is appended to an approval history with operator, timestamp, and source. The ledger is rendered into `transcript.md`, `report.html`, and the `claims` CLI.
@@ -228,6 +229,10 @@ magpie-council audit <session_id> --require-signed-approvals \
 # Audit an exported artifact without the local data directory
 magpie-council audit --session-file ./session.json \
   --require-signature --require-evidence
+
+# Opt-in URL evidence: fetch cited pages and check the quote is really there
+magpie-council audit <session_id> --check-urls --allow-url-hosts docs.example.com
+magpie-council audit <session_id> --require-url-sources   # gate on a miss
 
 # Ship a receipt: session + ADR + transcript + audit + sealed SHA-256 manifest
 magpie-council bundle <session_id> --out receipt.zip --sign-key ~/.config/magpie-council/ed25519.key

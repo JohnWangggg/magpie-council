@@ -1,17 +1,113 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
+	"time"
 
 	"magpie-council/internal/config"
 	"magpie-council/internal/debate"
 	"magpie-council/internal/signing"
+	"magpie-council/internal/sourcecheck"
 	"magpie-council/internal/store"
 )
+
+// urlCheckOptions mirrors the bounded, opt-in URL evidence fetch.
+type urlCheckOptions struct {
+	Enabled      bool
+	AllowPrivate bool
+	AllowHosts   []string
+	Timeout      time.Duration
+	MaxURLs      int
+}
+
+func splitCSV(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if p := strings.TrimSpace(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// runURLChecks opts into fetching URL evidence exactly once per unique URL and
+// caches the result next to the session. It returns nil maps when disabled, so
+// the audit keeps treating URL citations as "not fetched".
+func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, opt urlCheckOptions) (map[string]bool, map[string]string, error) {
+	if !opt.Enabled {
+		return nil, nil, nil
+	}
+	var items []sourcecheck.Item
+	if sess.Verdict != nil {
+		for _, c := range sess.Verdict.Claims {
+			for _, e := range c.Evidence {
+				src := strings.TrimSpace(e.Source)
+				if !strings.HasPrefix(strings.ToLower(src), "http://") && !strings.HasPrefix(strings.ToLower(src), "https://") {
+					continue
+				}
+				items = append(items, sourcecheck.Item{URL: src, Quote: e.Quote})
+			}
+		}
+	}
+	matches := map[string]bool{}
+	errorsByURL := map[string]string{}
+	if len(items) == 0 {
+		return matches, errorsByURL, nil
+	}
+	cache, err := st.ReadSourceChecks(sess.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	cached := map[string]sourcecheck.SourceCheck{}
+	for _, c := range cache.Checks {
+		cached[c.URL] = c
+	}
+	results, skipped := sourcecheck.Run(ctx, items, sourcecheck.Options{
+		AllowPrivate: opt.AllowPrivate,
+		AllowedHosts: opt.AllowHosts,
+		Timeout:      opt.Timeout,
+		MaxURLs:      opt.MaxURLs,
+	})
+	for url, res := range results {
+		cached[url] = res
+	}
+	for _, url := range skipped {
+		errorsByURL[url] = "skipped: per-run URL limit reached"
+	}
+	// Refresh the cache with every check we now know about.
+	fresh := make([]sourcecheck.SourceCheck, 0, len(cached))
+	for _, c := range cached {
+		fresh = append(fresh, c)
+	}
+	sort.Slice(fresh, func(i, j int) bool { return fresh[i].URL < fresh[j].URL })
+	if err := st.WriteSourceChecks(sess.ID, sourcecheck.Cache{Checks: fresh}); err != nil {
+		return nil, nil, err
+	}
+	for _, item := range items {
+		check, ok := cached[item.URL]
+		if !ok {
+			continue
+		}
+		if check.Status == sourcecheck.StatusVerified && check.MatchesQuote(item.Quote) {
+			matches[item.URL] = true
+			continue
+		}
+		if _, ok := errorsByURL[item.URL]; !ok {
+			if check.Detail != "" {
+				errorsByURL[item.URL] = check.Status + ": " + check.Detail
+			} else {
+				errorsByURL[item.URL] = check.Status
+			}
+		}
+	}
+	return matches, errorsByURL, nil
+}
 
 func runAuditCLI(args []string) error {
 	userCfg, _ := config.Load("")
@@ -33,6 +129,12 @@ func runAuditCLI(args []string) error {
 	minRatio := fs.Float64("min-evidence-ratio", 0, "Minimum verified evidence ratio (0 = disabled)")
 	expectFingerprint := fs.String("expect-fingerprint", "", "Require the signing key to match this pinned fingerprint (SHA256:...)")
 	expectPublicKey := fs.String("expect-public-key", "", "Require the signing key to match this pinned Ed25519 public key")
+	checkURLs := fs.Bool("check-urls", false, "Fetch URL evidence and verify the quote appears on the page (opt-in, network)")
+	allowPrivate := fs.Bool("allow-private-urls", false, "Permit loopback/private address URLs when checking (unsafe; tests only)")
+	allowHosts := fs.String("allow-url-hosts", "", "Comma-separated host allow list for URL checks")
+	urlTimeout := fs.Duration("url-timeout", 10*time.Second, "Per-URL fetch timeout")
+	maxURLs := fs.Int("max-urls", 20, "Maximum URLs to fetch in one audit")
+	requireURLs := fs.Bool("require-url-sources", false, "Fail when a URL citation cannot be fetched or does not contain the quote")
 	gate := fs.Bool("gate", false, "Exit non-zero when the audit fails (implied by any requirement flag)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
@@ -54,7 +156,7 @@ func runAuditCLI(args []string) error {
 		case "strict", "require-signature", "require-sign-off", "require-evidence",
 			"require-signed-approvals", "require-rubric", "min-evidence-ratio",
 			"expect-fingerprint", "expect-public-key", "expect-operator",
-			"require-distinct-operators":
+			"require-distinct-operators", "check-urls", "require-url-sources":
 			gateMode = true
 		}
 	})
@@ -91,6 +193,17 @@ func runAuditCLI(args []string) error {
 		}
 		pinsByOperator[operator] = parsed
 	}
+	urlMatches, urlErrors, checkErr := runURLChecks(context.Background(), st, sess, urlCheckOptions{
+		Enabled:      *checkURLs || *requireURLs,
+		AllowPrivate: *allowPrivate,
+		AllowHosts:   splitCSV(*allowHosts),
+		Timeout:      *urlTimeout,
+		MaxURLs:      *maxURLs,
+	})
+	if checkErr != nil {
+		return checkErr
+	}
+
 	report := debate.AuditSession(sess, debate.AuditPolicy{
 		Strict:                   *strict,
 		RequireSignature:         *requireSignature,
@@ -101,6 +214,9 @@ func runAuditCLI(args []string) error {
 		MinEvidenceRatio:         *minRatio,
 		OperatorPins:             pinsByOperator,
 		RequireDistinctOperators: *requireDistinct,
+		URLSourceChecks:          urlMatches,
+		URLSourceErrors:          urlErrors,
+		RequireURLSources:        *requireURLs,
 	})
 	pinErr := checkSignaturePins(report.Signature, pins)
 	if pinErr != nil {

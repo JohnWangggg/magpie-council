@@ -15,12 +15,14 @@ import (
 	"time"
 
 	"magpie-council/internal/debate"
+	"magpie-council/internal/sourcecheck"
 )
 
 const (
 	sessionJSONFile = "session.json"
 	transcriptFile  = "transcript.md"
 	reportHTMLFile  = "report.html"
+	sourceCheckFile = "source-check.json"
 )
 
 var (
@@ -193,6 +195,44 @@ func (s *FSStore) Load(sessionID string) (*debate.Session, error) {
 		sess.ReportHTMLPath = filepath.Join(s.baseDir, sessionID, reportHTMLFile)
 	}
 	return &sess, nil
+}
+
+// ReadSourceChecks returns the cached URL-evidence checks for a session, or an
+// empty cache when none have been recorded.
+func (s *FSStore) ReadSourceChecks(sessionID string) (sourcecheck.Cache, error) {
+	cache := sourcecheck.Cache{Version: sourcecheck.CacheVersion}
+	if err := validateSessionID(sessionID); err != nil {
+		return cache, err
+	}
+	data, err := os.ReadFile(filepath.Join(s.baseDir, sessionID, sourceCheckFile))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return cache, nil
+		}
+		return cache, err
+	}
+	if err := json.Unmarshal(data, &cache); err != nil {
+		return sourcecheck.Cache{Version: sourcecheck.CacheVersion}, fmt.Errorf("parse source checks: %w", err)
+	}
+	if cache.Version == "" {
+		cache.Version = sourcecheck.CacheVersion
+	}
+	return cache, nil
+}
+
+// WriteSourceChecks persists the URL-evidence checks next to the session.
+func (s *FSStore) WriteSourceChecks(sessionID string, cache sourcecheck.Cache) error {
+	if err := validateSessionID(sessionID); err != nil {
+		return err
+	}
+	if cache.Version == "" {
+		cache.Version = sourcecheck.CacheVersion
+	}
+	data, err := json.MarshalIndent(cache, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(filepath.Join(s.baseDir, sessionID, sourceCheckFile), data, 0o644)
 }
 
 // ReadTranscript returns the full Markdown transcript for a session.
