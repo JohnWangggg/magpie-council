@@ -16,6 +16,9 @@
     --shadow: 0 16px 40px rgba(0,0,0,0.52);
     --ok-fg: var(--ok); --warn-fg: var(--warn); --revise: #b89cff;
     --focus-ring: #93b4ff; --btn-primary-fg: #0a0c12;
+    /* Referenced by the audit panel since 0.2.19 but never defined, so those
+       corners silently fell back to 0. Define it once for every consumer. */
+    --radius: 10px;
   }
   :root[data-theme="light"] {
     --bg: #f6f7fb; --rail: #ffffff; --surface: #fafbfe; --card: #ffffff; --subtle: #f2f4fa;

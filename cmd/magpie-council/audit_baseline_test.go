@@ -1,0 +1,233 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"magpie-council/internal/debate"
+	"magpie-council/internal/store"
+)
+
+// baselineCLISession builds a completed session with one claim whose quote is
+// either verified or not, so a test can flip one session into a fresh failure.
+func baselineCLISession(id string, verified bool) *debate.Session {
+	return &debate.Session{
+		ID: id, Status: debate.SessionCompleted, Topic: "baseline " + id,
+		Provider: "auto", Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "claim for " + id, Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "quote for " + id, Verified: verified, Round: 1}}},
+		}},
+	}
+}
+
+func TestAuditBaselineCLIGateOnNewFailures(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := []*debate.Session{
+		baselineCLISession("base-a", true),
+		baselineCLISession("base-b", true),
+		// A pre-existing defect: the baseline records it, so it must never gate.
+		baselineCLISession("base-c", false),
+	}
+	for _, sess := range sessions {
+		if _, err := st.Save(sess); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	baselinePath := filepath.Join(dir, "audit-baseline.json")
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--write-baseline", baselinePath}); err != nil {
+		t.Fatalf("writing the baseline should not fail: %v", err)
+	}
+	if _, err := os.Stat(baselinePath); err != nil {
+		t.Fatalf("baseline file missing: %v", err)
+	}
+	base, err := debate.LoadBaseline(baselinePath)
+	if err != nil {
+		t.Fatalf("load baseline: %v", err)
+	}
+	if len(base.Sessions) != 3 {
+		t.Fatalf("baseline sessions = %d", len(base.Sessions))
+	}
+
+	// Re-running against its own baseline must stay quiet even though base-c is
+	// still failing — that is the whole point of adopting a baseline.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--baseline", baselinePath, "--fail-on-new"}); err != nil {
+		t.Fatalf("unchanged archive should not gate: %v", err)
+	}
+
+	// Now break a session that used to pass: that is a new failure.
+	if _, err := st.Save(baselineCLISession("base-a", false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--baseline", baselinePath, "--fail-on-new"}); err == nil {
+		t.Fatal("a new failure must exit non-zero")
+	}
+
+	// The existing gate wording is unchanged when the flag is absent: the batch
+	// still fails on the known-bad session.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--require-evidence"}); err == nil {
+		t.Fatal("without --fail-on-new the full report must still gate")
+	}
+	// ...and without any requirement flag the same run stays informational.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all"}); err != nil {
+		t.Fatalf("informational batch should not gate: %v", err)
+	}
+
+	// Repair it: the session goes back to what the baseline recorded, so the
+	// regression gate passes again without rewriting the baseline.
+	if _, err := st.Save(baselineCLISession("base-a", true)); err != nil {
+		t.Fatal(err)
+	}
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--baseline", baselinePath, "--fail-on-new"}); err != nil {
+		t.Fatalf("repaired archive should pass: %v", err)
+	}
+
+	// A completely new failing session is also new failure signal.
+	if _, err := st.Save(baselineCLISession("base-d", false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--baseline", baselinePath, "--fail-on-new"}); err == nil {
+		t.Fatal("a session added after the snapshot must gate when it fails")
+	}
+}
+
+func TestAuditBaselineCLIJSONShape(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Save(baselineCLISession("json-1", true)); err != nil {
+		t.Fatal(err)
+	}
+	baselinePath := filepath.Join(dir, "baseline.json")
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--write-baseline", baselinePath}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Capture stdout because --json writes the document there.
+	out := filepath.Join(dir, "out.json")
+	stdout, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stdout
+	os.Stdout = stdout
+	runErr := runAuditCLI([]string{"--data-dir", dir, "--all", "--baseline", baselinePath, "--json"})
+	os.Stdout = orig
+	if closeErr := stdout.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if runErr != nil {
+		t.Fatalf("json run: %v", runErr)
+	}
+
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Report *debate.BatchReport `json:"report"`
+		Delta  *debate.Delta       `json:"delta"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("decode json output: %v\n%s", err, raw)
+	}
+	if doc.Report == nil || doc.Report.Sessions != 1 {
+		t.Fatalf("report = %+v", doc.Report)
+	}
+	if doc.Delta == nil || len(doc.Delta.NewFailures) != 0 {
+		t.Fatalf("delta = %+v", doc.Delta)
+	}
+
+	// Without a baseline the document keeps the same two keys, with an empty
+	// delta, so a caller parses one shape instead of sniffing for the key.
+	stdout2, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = stdout2
+	runErr = runAuditCLI([]string{"--data-dir", dir, "--all", "--json"})
+	os.Stdout = orig
+	if closeErr := stdout2.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if runErr != nil {
+		t.Fatalf("json run without baseline: %v", runErr)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw2 map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &raw2); err != nil {
+		t.Fatalf("decode json: %v\n%s", err, raw)
+	}
+	if _, ok := raw2["report"]; !ok {
+		t.Fatalf("report key missing without a baseline: %s", raw)
+	}
+	if _, ok := raw2["delta"]; !ok {
+		t.Fatalf("delta key missing without a baseline: %s", raw)
+	}
+	var noBaseDelta debate.Delta
+	if raw2["delta"] != nil {
+		if err := json.Unmarshal(raw2["delta"], &noBaseDelta); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(noBaseDelta.NewFailures) != 0 || len(noBaseDelta.Fixed) != 0 {
+		t.Fatalf("delta without a baseline must be empty: %+v", noBaseDelta)
+	}
+}
+
+func TestAuditBaselineCLIRejectsMisuse(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Save(baselineCLISession("usage-1", true)); err != nil {
+		t.Fatal(err)
+	}
+	cases := [][]string{
+		// Baseline flags describe an archive, not one session.
+		{"--data-dir", dir, "usage-1", "--baseline", filepath.Join(dir, "b.json")},
+		{"--data-dir", dir, "usage-1", "--write-baseline", filepath.Join(dir, "b.json")},
+		{"--data-dir", dir, "usage-1", "--fail-on-new"},
+		// --fail-on-new needs something to compare against.
+		{"--data-dir", dir, "--all", "--fail-on-new"},
+		// A missing baseline must fail rather than diff against nothing.
+		{"--data-dir", dir, "--all", "--baseline", filepath.Join(dir, "nope.json"), "--fail-on-new"},
+	}
+	for _, args := range cases {
+		if err := runAuditCLI(args); err == nil {
+			t.Fatalf("%v should have failed", args)
+		}
+	}
+}
+
+func TestAuditBaselineCLIMarkdownMentionsDelta(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Save(baselineCLISession("md-1", false)); err != nil {
+		t.Fatal(err)
+	}
+	baselinePath := filepath.Join(dir, "baseline.json")
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--write-baseline", baselinePath}); err != nil {
+		t.Fatal(err)
+	}
+	// A successful --write-baseline plus a diff run must both exit cleanly.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--baseline", baselinePath, "--lang", "zh"}); err != nil {
+		t.Fatalf("markdown delta run: %v", err)
+	}
+}

@@ -72,6 +72,22 @@ jobs:
             }
           '
 
+  manifest:
+    name: Manifests (version sync)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check the root manifest is in sync
+        run: node scripts/sync-root-manifest.mjs --check
+
   macos:
     name: macOS (race tests)
     runs-on: macos-latest

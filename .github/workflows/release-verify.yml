@@ -1,0 +1,97 @@
+name: Release verify
+
+# Post-publish smoke test: prove the artifacts attached to a release actually
+# checksum, unpack, and run. A release that ships a corrupted archive, a stale
+# version stamp, or a binary missing the `audit`/`bundle` subcommands fails here
+# instead of on a user's machine.
+#
+# It runs on an arm64 macOS runner because the verified artifact IS the
+# darwin/arm64 archive — the only way to run it for real is on a matching host.
+#
+# No secrets: the artifacts are read through the workflow's own token.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify the published darwin/arm64 artifact
+    # Pinned to an arm64 macOS image on purpose: `macos-15` is arm64, while
+    # `macos-15-intel` / `macos-latest-large` are x64 and cannot execute the
+    # darwin/arm64 archive this job verifies.
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Download the release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'magpie-council_darwin_arm64.tar.gz' \
+            --pattern 'checksums.txt'
+          ls -l
+
+      - name: Verify the checksum
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          grep ' magpie-council_darwin_arm64.tar.gz$' checksums.txt > checksums-darwin.txt
+          if [ ! -s checksums-darwin.txt ]; then
+            echo "::error::checksums.txt has no entry for magpie-council_darwin_arm64.tar.gz"
+            exit 1
+          fi
+          cat checksums-darwin.txt
+          shasum -a 256 -c checksums-darwin.txt
+
+      - name: Unpack and verify the version stamp
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          tar -xzf magpie-council_darwin_arm64.tar.gz
+          if [ ! -f ./magpie-council ]; then
+            echo "::error::the archive contains no magpie-council binary"
+            exit 1
+          fi
+          chmod +x ./magpie-council
+          ./magpie-council version
+
+          expected="${TAG#v}"
+          actual=$(./magpie-council version | awk '{print $NF}')
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::version mismatch: binary reports '$actual', tag $TAG expects '$expected'"
+            exit 1
+          fi
+          echo "version stamp OK: $actual"
+
+      - name: Verify the audit and bundle subcommands
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          help=$(./magpie-council --help)
+          for sub in audit bundle; do
+            if ! printf '%s\n' "$help" | grep -Eq "^[[:space:]]*magpie-council ${sub}([[:space:]]|$)"; then
+              echo "::error::the --help output has no '$sub' subcommand"
+              printf '%s\n' "$help"
+              exit 1
+            fi
+            echo "subcommand present: $sub"
+          done

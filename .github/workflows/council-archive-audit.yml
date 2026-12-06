@@ -1,0 +1,299 @@
+name: Council archive audit
+
+# Weekly (and on-demand) gate over a whole magpie-council session archive.
+#
+# It builds the CLI from the checked-out ref and runs `audit --all`, so it works
+# before a release contains the batch mode. Every audited session is rendered as
+# a Markdown summary in the job summary, and the job fails when a session fails
+# the policy.
+#
+# The archive is expected to be an uploaded artifact holding a .tar.gz of the
+# session data directory (`~/.local/share/magpie-council/sessions` by default,
+# i.e. one directory per session):
+#
+#   tar -czf sessions.tar.gz -C ~/.local/share/magpie-council sessions
+#   gh workflow run council-archive-audit.yml -f data-dir-artifact=sessions-archive
+#
+# Leave `data-dir-artifact` empty to audit the data directory present on the
+# runner instead (useful when the archive is staged on a self-hosted runner).
+
+on:
+  workflow_dispatch:
+    inputs:
+      data-dir-artifact:
+        description: Optional artifact name holding a session archive (.tar.gz). Empty audits the runner's own data dir.
+        required: false
+        default: ""
+        type: string
+      artifact-run-id:
+        description: Optional workflow run id that owns the artifact (empty = this run)
+        required: false
+        default: ""
+        type: string
+      require-signature:
+        description: Fail when a session is unsigned
+        required: false
+        default: true
+        type: boolean
+      require-sign-off:
+        description: Fail unless every claim has an operator decision
+        required: false
+        default: true
+        type: boolean
+      require-evidence:
+        description: Fail when a claim has no verified quote
+        required: false
+        default: true
+        type: boolean
+      limit:
+        description: Audit at most the N newest sessions (0 = every session)
+        required: false
+        default: 0
+        type: number
+  schedule:
+    # Every Monday at 01:00 UTC.
+    - cron: "0 1 * * 1"
+
+permissions:
+  contents: read
+  # Needed to download an artifact that belongs to another run.
+  actions: read
+
+jobs:
+  archive:
+    name: Audit the session archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download the archive artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.data-dir-artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.data-dir-artifact }}
+          # Fall back to the current run so an empty input cannot produce an
+          # empty run id, which the action rejects.
+          run-id: ${{ inputs.artifact-run-id || github.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/archive
+
+      - name: Unpack the archive
+        if: github.event_name == 'workflow_dispatch' && inputs.data-dir-artifact != ''
+        shell: bash
+        env:
+          ARTIFACT: ${{ inputs.data-dir-artifact }}
+        run: |
+          set -uo pipefail
+          found=0
+          mkdir -p "$RUNNER_TEMP/unpacked"
+          while IFS= read -r tarball; do
+            found=1
+            echo "extracting $tarball"
+            tar -xzf "$tarball" -C "$RUNNER_TEMP/unpacked"
+          done < <(find "$RUNNER_TEMP/archive" -type f -name '*.tar.gz' | sort)
+          if [ "$found" -eq 0 ]; then
+            echo "::error::artifact '$ARTIFACT' contains no .tar.gz"
+            exit 1
+          fi
+          # The archive may be rooted at sessions/ or hold the session
+          # directories directly; pick whichever level actually contains them.
+          if [ -d "$RUNNER_TEMP/unpacked/sessions" ]; then
+            data_dir="$RUNNER_TEMP/unpacked/sessions"
+          else
+            data_dir="$RUNNER_TEMP/unpacked"
+          fi
+          echo "Session directories found: $(find "$data_dir" -mindepth 1 -maxdepth 1 -type d | wc -l)"
+          echo "COUNCIL_DATA_DIR=$data_dir" >> "$GITHUB_ENV"
+          echo "COUNCIL_DATA_SOURCE=artifact:$ARTIFACT" >> "$GITHUB_ENV"
+
+      - name: Build magpie-council
+        run: go build -o "$RUNNER_TEMP/magpie-council" ./cmd/magpie-council
+
+      - name: Audit every session
+        id: audit
+        shell: bash
+        env:
+          REQUIRE_SIGNATURE: ${{ inputs.require-signature }}
+          REQUIRE_SIGN_OFF: ${{ inputs.require-sign-off }}
+          REQUIRE_EVIDENCE: ${{ inputs.require-evidence }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          set -uo pipefail
+          args=(audit --all --json)
+
+          # Dispatch inputs arrive as "true"/"false"; the schedule trigger has
+          # no inputs at all, so fall back to the same defaults as the
+          # workflow_dispatch block above.
+          add_bool() {
+            local flag="$1" value="$2" default="$3"
+            if [ -z "$value" ]; then value="$default"; fi
+            if [ "$value" = "true" ]; then args+=("--$flag"); fi
+            return 0
+          }
+          add_bool require-signature "${REQUIRE_SIGNATURE:-}" true
+          add_bool require-sign-off "${REQUIRE_SIGN_OFF:-}" true
+          add_bool require-evidence "${REQUIRE_EVIDENCE:-}" true
+          if [ -n "${LIMIT:-}" ] && [ "${LIMIT:-0}" != "0" ]; then
+            args+=(--limit "$LIMIT")
+          fi
+          if [ -n "${COUNCIL_DATA_DIR:-}" ]; then
+            args+=(--data-dir "$COUNCIL_DATA_DIR")
+          fi
+
+          echo "running: magpie-council ${args[*]}"
+          # Capture the exit code instead of letting the shell's `-e` abort the
+          # step: the summarizer needs the code, and batch mode still writes a
+          # complete JSON report to stdout before returning the failure.
+          status=0
+          "$RUNNER_TEMP/magpie-council" "${args[@]}" \
+            >"$RUNNER_TEMP/audit.json" 2>"$RUNNER_TEMP/audit.err" || status=$?
+
+          if [ -s "$RUNNER_TEMP/audit.err" ]; then
+            cat "$RUNNER_TEMP/audit.err" >&2
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "args=${args[*]}" >> "$GITHUB_OUTPUT"
+
+      - name: Summarize the audit
+        if: always()
+        shell: bash
+        env:
+          AUDIT_STATUS: ${{ steps.audit.outputs.status }}
+          AUDIT_ARGS: ${{ steps.audit.outputs.args }}
+        run: |
+          python3 - "$RUNNER_TEMP/audit.json" <<'PY'
+          import json
+          import os
+          import sys
+
+          json_path = sys.argv[1]
+          status = (os.environ.get("AUDIT_STATUS") or "").strip()
+          args = (os.environ.get("AUDIT_ARGS") or "").strip()
+          source = (os.environ.get("COUNCIL_DATA_SOURCE") or "").strip() or "default data dir"
+
+          payload = None
+          problem = ""
+          try:
+              with open(json_path, encoding="utf-8") as fh:
+                  raw = fh.read()
+              if raw.strip():
+                  payload = json.loads(raw)
+              else:
+                  problem = "the audit wrote no JSON to stdout"
+          except FileNotFoundError:
+              problem = f"audit output {json_path} is missing"
+          except json.JSONDecodeError as exc:
+              problem = f"the audit JSON could not be parsed: {exc}"
+
+          lines = ["## Council archive audit", ""]
+          lines.append(f"- data source: `{source}`")
+          if args:
+              lines.append(f"- command: `magpie-council {args}`")
+          lines.append(f"- audit exit code: `{status or 'unknown'}`")
+          lines.append("")
+
+          def cell(value):
+              text = str(value)
+              return text.replace("|", "\\|").replace("\n", " ")
+
+          exit_code = 0
+          if payload is None:
+              lines.append(f"**The audit returned no report.** {problem}")
+              exit_code = 1
+          else:
+              sessions = int(payload.get("sessions") or 0)
+              passed = int(payload.get("passed") or 0)
+              failed = int(payload.get("failed") or 0)
+              errors = int(payload.get("errors") or 0)
+              warnings = int(payload.get("warnings") or 0)
+              # `audit --all --json` emits the batch report either bare or
+              # wrapped as {"report": ..., "delta": ...}; accept both so the
+              # gate does not depend on which ref it built from.
+              if payload.get("entries") is None and isinstance(payload.get("report"), dict):
+                  payload = payload["report"]
+                  sessions = int(payload.get("sessions") or 0)
+                  passed = int(payload.get("passed") or 0)
+                  failed = int(payload.get("failed") or 0)
+                  errors = int(payload.get("errors") or 0)
+                  warnings = int(payload.get("warnings") or 0)
+
+              entries = payload.get("entries") or []
+
+              lines.append(f"**Result: {'PASS' if failed == 0 else 'FAIL'}**")
+              lines.append("")
+              lines.append("| Metric | Value |")
+              lines.append("| --- | --- |")
+              lines.append(f"| Sessions | {sessions} |")
+              lines.append(f"| Passed | {passed} |")
+              lines.append(f"| Failed | {failed} |")
+              lines.append(f"| Errors | {errors} |")
+              lines.append(f"| Warnings | {warnings} |")
+              lines.append("")
+
+              if sessions == 0:
+                  lines.append(
+                      "_No sessions were audited — pass `data-dir-artifact` or point the run at a data directory that holds sessions._"
+                  )
+                  lines.append("")
+
+              failures = [entry for entry in entries if not entry.get("ok", True)]
+              if failures:
+                  # A large archive can fail hundreds of sessions; the summary
+                  # has a size budget, and the first rows are the newest.
+                  shown_failures = failures[:50]
+                  lines.append("### Failing sessions")
+                  lines.append("")
+                  lines.append("| Session | Status | Errors | Issue codes |")
+                  lines.append("| --- | --- | --- | --- |")
+                  for entry in shown_failures:
+                      report = entry.get("report") or {}
+                      codes = [
+                          issue.get("code", "")
+                          for issue in (report.get("issues") or [])
+                          if issue.get("severity") == "error"
+                      ]
+                      seen = []
+                      for code in codes:
+                          if code and code not in seen:
+                              seen.append(code)
+                      shown = ", ".join(f"`{code}`" for code in seen[:5]) or "—"
+                      if len(seen) > 5:
+                          shown += f" (+{len(seen) - 5} more)"
+                      lines.append(
+                          "| `{}` | {} | {} | {} |".format(
+                              cell(entry.get("session_id", "")),
+                              cell(entry.get("status", "")),
+                              int(entry.get("errors") or 0),
+                              shown,
+                          )
+                      )
+                  if len(failures) > len(shown_failures):
+                      lines.append("")
+                      lines.append(
+                          f"_{len(failures) - len(shown_failures)} more failing session(s) are in the run log._"
+                      )
+                  lines.append("")
+
+              if failed > 0:
+                  exit_code = 1
+              elif status not in ("", "0"):
+                  lines.append(
+                      f"_The audit exited with code {status} but reported no failing session; see the run log._"
+                  )
+                  exit_code = 1
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          sys.exit(exit_code)
+          PY

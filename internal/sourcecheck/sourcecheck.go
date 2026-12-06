@@ -9,9 +9,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -73,6 +75,13 @@ type Options struct {
 	HTTPClient   *http.Client
 }
 
+// Sentinel errors let the caller classify failures without matching on message
+// text, which a remote page or a crafted host name could otherwise spoof.
+var (
+	ErrPrivateAddress = errors.New("private address")
+	ErrRedirect       = errors.New("redirect refused")
+)
+
 const (
 	StatusVerified        = "verified"
 	StatusQuoteMissing    = "quote_missing"
@@ -131,6 +140,12 @@ func Fetch(ctx context.Context, rawURL string, quotes []string, opt Options) Sou
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	// A caller-supplied client would bypass the dialer guard and the redirect
+	// policy, so only accept one together with an explicit AllowPrivate opt-in.
+	if opt.HTTPClient != nil && !opt.AllowPrivate {
+		result.Status, result.Detail = StatusError, "custom HTTP client requires AllowPrivate"
+		return result
+	}
 	client := opt.HTTPClient
 	if client == nil {
 		transport := &http.Transport{
@@ -147,13 +162,13 @@ func Fetch(ctx context.Context, rawURL string, quotes []string, opt Options) Sou
 			Timeout:   timeout,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= maxRedirects {
-					return fmt.Errorf("stopped after %d redirects", maxRedirects)
+					return fmt.Errorf("%w: stopped after %d redirects", ErrRedirect, maxRedirects)
 				}
 				if s := strings.ToLower(req.URL.Scheme); s != "http" && s != "https" {
-					return fmt.Errorf("redirect to unsupported scheme %q", s)
+					return fmt.Errorf("%w: unsupported scheme %q", ErrRedirect, s)
 				}
 				if len(opt.AllowedHosts) > 0 && !hostAllowed(req.URL.Hostname(), opt.AllowedHosts) {
-					return fmt.Errorf("redirect to host outside the allow list: %s", req.URL.Hostname())
+					return fmt.Errorf("%w: host outside the allow list: %s", ErrRedirect, req.URL.Hostname())
 				}
 				return nil
 			},
@@ -173,9 +188,9 @@ func Fetch(ctx context.Context, rawURL string, quotes []string, opt Options) Sou
 		switch {
 		case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
 			result.Status, result.Detail = StatusTimeout, "request timed out"
-		case strings.Contains(err.Error(), "private address"):
+		case errors.Is(err, ErrPrivateAddress):
 			result.Status, result.Detail = StatusPrivateAddress, "resolves to a private or loopback address"
-		case strings.Contains(err.Error(), "redirect"):
+		case errors.Is(err, ErrRedirect):
 			result.Status, result.Detail = StatusBlockedRedirect, "redirect refused"
 		default:
 			result.Status, result.Detail = StatusError, "request failed"
@@ -290,7 +305,7 @@ func guardedDialer(timeout time.Duration) func(ctx context.Context, network, add
 		var lastErr error
 		for _, ip := range ips {
 			if isBlockedIP(ip.IP) {
-				lastErr = fmt.Errorf("refusing private address %s for host %s", ip.IP, host)
+				lastErr = fmt.Errorf("%w %s for host %s", ErrPrivateAddress, ip.IP, host)
 				continue
 			}
 			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
@@ -306,88 +321,198 @@ func guardedDialer(timeout time.Duration) func(ctx context.Context, network, add
 	}
 }
 
+// blockedPrefixes covers reserved and special-purpose ranges that the stdlib
+// helpers miss. None of them can host public evidence, and several (NAT64,
+// Teredo, 6to4) can be used to reach an internal address from a public literal.
+var blockedPrefixes = func() []netip.Prefix {
+	cidrs := []string{
+		"0.0.0.0/8",       // "this network"
+		"10.0.0.0/8",      // RFC1918
+		"100.64.0.0/10",   // CGNAT
+		"127.0.0.0/8",     // loopback
+		"169.254.0.0/16",  // link-local / cloud metadata
+		"172.16.0.0/12",   // RFC1918
+		"192.0.0.0/24",    // IETF protocol assignments
+		"192.0.2.0/24",    // TEST-NET-1
+		"192.88.99.0/24",  // 6to4 relay anycast
+		"192.168.0.0/16",  // RFC1918
+		"198.18.0.0/15",   // benchmarking
+		"198.51.100.0/24", // TEST-NET-2
+		"203.0.113.0/24",  // TEST-NET-3
+		"224.0.0.0/4",     // multicast
+		"240.0.0.0/4",     // reserved + broadcast
+		"::/128",          // unspecified
+		"::1/128",         // loopback
+		"::ffff:0:0/96",   // IPv4-mapped
+		"64:ff9b::/96",    // NAT64 (can map to private v4)
+		"100::/64",        // discard-only
+		"2001::/32",       // Teredo
+		"2001:db8::/32",   // documentation
+		"2002::/16",       // 6to4
+		"fc00::/7",        // unique local
+		"fe80::/10",       // link-local
+		"fec0::/10",       // deprecated site-local
+		"ff00::/8",        // multicast
+	}
+	prefixes := make([]netip.Prefix, 0, len(cidrs))
+	for _, c := range cidrs {
+		if p, err := netip.ParsePrefix(c); err == nil {
+			prefixes = append(prefixes, p.Masked())
+		}
+	}
+	return prefixes
+}()
+
 func isBlockedIP(ip net.IP) bool {
 	if ip == nil {
 		return true
 	}
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() ||
-		ip.IsInterfaceLocalMulticast() {
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
 		return true
 	}
-	// IPv4-mapped IPv6 (::ffff:127.0.0.1) must not slip through.
-	if v4 := ip.To4(); v4 != nil {
-		if v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127 { // 100.64.0.0/10 CGNAT
-			return true
-		}
-		if v4[0] == 169 && v4[1] == 254 { // link-local
-			return true
-		}
-		if v4[0] == 0 {
-			return true
-		}
-	}
-	if len(ip) == net.IPv6len && ip.To4() == nil {
-		// Unique local fc00::/7 and 6to4/teredo ranges are not routable evidence.
-		if ip[0] == 0xfc || ip[0] == 0xfd {
-			return true
-		}
-		if ip[0] == 0x20 && ip[1] == 0x02 { // 2002::/16 6to4
+	// Unmap ::ffff:127.0.0.1 so one table covers both families' v4 space.
+	addr = addr.Unmap()
+	for _, prefix := range blockedPrefixes {
+		if prefix.Contains(addr) {
 			return true
 		}
 	}
 	return false
 }
 
-// NormalizeText strips HTML tags, scripts, styles, and entities, then collapses
-// whitespace so a quote can be matched across line wrapping and markup.
+// NormalizeText reduces HTML to the text a reader would see. It strips tags,
+// comments, and the contents of script/style/head-ish elements, then decodes
+// entities and collapses whitespace so a quote matches across line wrapping.
+//
+// A remote page must not be able to inject text into the result: a naive
+// scanner that only counts "<script" occurrences lets "<!-- <script></script>
+// FAKE QUOTE -->" leak FAKE QUOTE into the body. Comments and raw-text elements
+// are therefore handled as explicit states, and a tag only ends at an unquoted
+// ">".
 func NormalizeText(raw string) string {
 	var b strings.Builder
 	b.Grow(len(raw))
 	lower := strings.ToLower(raw)
-	skipDepth := 0
+	// skip is the raw-text element whose content is dropped: script, style, or
+	// inHead. Text inside those never reaches the output.
+	skip := ""
+	atStart := true
 	for i := 0; i < len(raw); {
-		if raw[i] == '<' {
-			rest := lower[i:]
-			switch {
-			case strings.HasPrefix(rest, "<script"):
-				skipDepth++
-			case strings.HasPrefix(rest, "</script"):
-				if skipDepth > 0 {
-					skipDepth--
-				}
-			case strings.HasPrefix(rest, "<style"):
-				skipDepth++
-			case strings.HasPrefix(rest, "</style"):
-				if skipDepth > 0 {
-					skipDepth--
-				}
+		if raw[i] != '<' {
+			if skip == "" {
+				b.WriteByte(raw[i])
 			}
-			// Drop the tag itself.
-			end := strings.IndexByte(raw[i:], '>')
+			i++
+			continue
+		}
+		rest := lower[i:]
+
+		// Comments, declarations, and processing instructions are dropped whole.
+		if strings.HasPrefix(rest, "<!--") {
+			end := strings.Index(rest[4:], "-->")
+			if end < 0 {
+				break
+			}
+			i += 4 + end + 3
+			continue
+		}
+		if strings.HasPrefix(rest, "<!") || strings.HasPrefix(rest, "<?") {
+			end := strings.IndexByte(rest, '>')
 			if end < 0 {
 				break
 			}
 			i += end + 1
 			continue
 		}
-		if skipDepth == 0 {
-			b.WriteByte(raw[i])
+		// A bare "<" that is not a tag start is literal text (e.g. "5 < 10").
+		if !isTagStart(rest) {
+			if skip == "" {
+				b.WriteByte(raw[i])
+			}
+			i++
+			continue
 		}
-		i++
+
+		name, closing, next := scanTag(rest)
+		if next < 0 {
+			break
+		}
+		if skip != "" {
+			// Only the matching close tag leaves the raw-text state.
+			if closing && name == skip {
+				skip = ""
+			}
+			i += next
+			continue
+		}
+		switch {
+		case closing:
+			// Ignore stray close tags.
+		case name == "script" || name == "style" || name == "template" || name == "noscript":
+			skip = name
+		case name == "head" || name == "title":
+			// head metadata is never evidence; drop until </head>.
+			if name == "head" {
+				skip = "head"
+			}
+		}
+		if atStart && name == "html" || name == "body" {
+			atStart = false
+		}
+		i += next
 	}
-	text := decodeEntities(b.String())
+	text := html.UnescapeString(b.String())
 	return collapseSpace(text)
 }
 
-func decodeEntities(s string) string {
-	replacer := strings.NewReplacer(
-		"&nbsp;", " ", "&amp;", "&", "&lt;", "<", "&gt;", ">",
-		"&quot;", `"`, "&#39;", "'", "&apos;", "'", "&mdash;", "—",
-		"&ndash;", "–", "&hellip;", "…", "&rsquo;", "’", "&lsquo;", "‘",
-		"&ldquo;", "“", "&rdquo;", "”",
-	)
-	return replacer.Replace(s)
+// isTagStart reports whether s begins with "<" followed by a tag name or a
+// closing slash. "< 10" and "<3" are literal text, not tags.
+func isTagStart(s string) bool {
+	if len(s) < 2 || s[0] != '<' {
+		return false
+	}
+	c := s[1]
+	if c == '/' {
+		return len(s) > 2 && isNameByte(s[2])
+	}
+	return isNameByte(c)
+}
+
+func isNameByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+}
+
+// scanTag reads one tag starting at s[0] == '<' and returns its lowercased name,
+// whether it was a close tag, and the index just past its ">". Attribute values
+// are quoted, so a ">" inside an attribute does not end the tag.
+func scanTag(s string) (name string, closing bool, next int) {
+	i := 1
+	if i < len(s) && s[i] == '/' {
+		closing = true
+		i++
+	}
+	start := i
+	for i < len(s) && (isNameByte(s[i]) || s[i] == '-' || s[i] == ':') {
+		i++
+	}
+	name = strings.ToLower(s[start:i])
+	quote := byte(0)
+	for i < len(s) {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '>':
+			return name, closing, i + 1
+		}
+		i++
+	}
+	return name, closing, -1
 }
 
 func collapseSpace(s string) string {

@@ -433,3 +433,59 @@ identity).
   Full gate: 158 passed / 11 packages, `-race` clean, `go vet` clean.
 - Real check: `audit --all` scanned 22 sessions → 12 pass / 10 fail with grouped
   failure details; `--limit 3 --json` reported 3 sessions / 2 pass / 1 fail.
+
+## 2026-12-06 14:55 — Multi-agent parallel batch
+
+Four workstreams ran concurrently; each agent owned a disjoint file set and did not commit.
+
+**1. Baseline-diff batch audit** (`internal/debate/baseline.go`, CLI flags)
+- `Baseline`/`BaselineEntry`/`BuildBaseline`/`Save`/`LoadBaseline`, `Delta`/`DiffBatch`/`FormatDeltaMarkdown`.
+- Issue identity is `ClaimID+Code`, excluding severity and message text, so a reworded
+  finding does not read as new; keys are sorted so unchanged runs produce identical files.
+- `audit --all --baseline <p> --fail-on-new` gates only on regressions; `--write-baseline`
+  records the snapshot. `--json` emits `{report, delta}`.
+- Real check: write → rerun exits 0; tampering one claim → 1 new failure, exits 1.
+
+**2. CI** (`.github/workflows/`)
+- `council-archive-audit.yml`: dispatch + weekly schedule, optional archive artifact,
+  summarizes `audit --all --json` into the step summary, fails the job on a bad result.
+  Accepts both the bare and `{report,delta}` JSON shapes.
+- `release-verify.yml`: on `release: published`, checksum-verifies the darwin/arm64
+  asset, asserts the binary version matches the tag, and requires `audit`/`bundle`.
+  Pinned to `macos-15` (arm64); `macos-14` is retired.
+- `ci.yml` gained a `manifest` job running `sync-root-manifest.mjs --check`.
+- All three YAML parse; the agent also ran them through a local harness.
+
+**3. Read-only security review of `internal/sourcecheck`** — no files changed.
+- Confirmed safe: DNS rebinding closed (dialer resolves and dials the IP literal),
+  every redirect re-dials, redirect cap off-by-one absent, body cap and client timeout
+  both effective, no page text on disk or in logs, opt-in gate holds, dashboard reads
+  cache only.
+- Found: string-sniffed error classification (spoofable by host name), missing reserved
+  ranges (198.18/15, 192.0.2/24, 240/4, NAT64, Teredo, fec0::/10), HTML comments able to
+  inject text, `--session-file` overwriting a same-ID store cache, custom HTTP client
+  bypassing the guard, cache never expiring, MCP fetch without deadline.
+
+**4. UI design** (`docs/design/archive-audit-ui.md`) — design only, no code.
+- Three wireframes, CSS/typography spec, bilingual copy table, implementation checklist.
+- Caught two real defects: `--radius` was referenced but never defined (audit panels had
+  square corners), and `AuditBatch` cannot share one policy across sessions without
+  disagreeing with the per-session panel.
+
+### Fixes applied on top of the reviews
+
+- `ErrPrivateAddress` / `ErrRedirect` sentinels replace message-text matching.
+- `isBlockedIP` now uses a `netip.Prefix` table covering the full reserved set, with
+  `Unmap()` so IPv4-mapped IPv6 is covered by the v4 rows.
+- `NormalizeText` is now a small HTML lexer: comments/declarations dropped whole,
+  script/style/template/noscript/head content skipped via explicit state, tags end only
+  at an unquoted `>`, `<` that does not start a name stays literal, and
+  `html.UnescapeString` replaces the 15-entity table (numeric entities work).
+- A caller-supplied `HTTPClient` now requires `AllowPrivate`, so it cannot silently
+  bypass the dialer guard.
+- URL-check caching is skipped for `--session-file` runs (`urlCheckOptions.Persist`), so
+  a crafted file cannot overwrite a same-ID store session's cache.
+- `--radius: 10px` defined once in `:root`.
+
+Gate after all fixes: **179 passed / 11 packages**, `-race` clean, `go vet` clean,
+`gofmt` clean, dashboard JS `node --check` clean, three workflow YAMLs parse.

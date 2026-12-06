@@ -224,6 +224,10 @@ magpie-council audit <session_id> --require-signed-approvals \
 magpie-council audit --all --require-signature --require-evidence
 magpie-council audit --all --limit 50 --json
 
+# 把当前结果存成基线，之后只对「新增问题」做门禁
+magpie-council audit --all --write-baseline .audit-baseline.json
+magpie-council audit --all --baseline .audit-baseline.json --fail-on-new
+
 # 直接审计导出的 session.json，不依赖本地数据目录
 magpie-council audit --session-file ./session.json \
   --require-signature --require-evidence

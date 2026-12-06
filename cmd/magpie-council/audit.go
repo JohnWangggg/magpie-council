@@ -19,7 +19,10 @@ import (
 
 // urlCheckOptions mirrors the bounded, opt-in URL evidence fetch.
 type urlCheckOptions struct {
-	Enabled      bool
+	Enabled bool
+	// Persist is false for --session-file runs: the store copy of that ID may be
+	// a different session, so writing the cache would corrupt it.
+	Persist      bool
 	AllowPrivate bool
 	AllowHosts   []string
 	Timeout      time.Duration
@@ -60,6 +63,14 @@ func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, 
 	if len(items) == 0 {
 		return matches, errorsByURL, nil
 	}
+	// Checks may only be cached for a session that lives in this store. An
+	// `audit --session-file` run must never overwrite another session's cache.
+	persist := false
+	if opt.Persist {
+		if stored, err := st.Load(sess.ID); err == nil && stored.ID == sess.ID {
+			persist = true
+		}
+	}
 	cache, err := st.ReadSourceChecks(sess.ID)
 	if err != nil {
 		return nil, nil, err
@@ -86,8 +97,10 @@ func runURLChecks(ctx context.Context, st *store.FSStore, sess *debate.Session, 
 		fresh = append(fresh, c)
 	}
 	sort.Slice(fresh, func(i, j int) bool { return fresh[i].URL < fresh[j].URL })
-	if err := st.WriteSourceChecks(sess.ID, sourcecheck.Cache{Checks: fresh}); err != nil {
-		return nil, nil, err
+	if persist {
+		if err := st.WriteSourceChecks(sess.ID, sourcecheck.Cache{Checks: fresh}); err != nil {
+			return nil, nil, err
+		}
 	}
 	for _, item := range items {
 		check, ok := cached[item.URL]
@@ -137,6 +150,9 @@ func runAuditCLI(args []string) error {
 	requireURLs := fs.Bool("require-url-sources", false, "Fail when a URL citation cannot be fetched or does not contain the quote")
 	all := fs.Bool("all", false, "Audit every stored session (batch mode)")
 	limit := fs.Int("limit", 0, "With --all, audit at most N newest sessions (0 = all)")
+	baselinePath := fs.String("baseline", "", "With --all, compare the batch against a saved baseline file")
+	writeBaseline := fs.String("write-baseline", "", "With --all, write the current batch result as the new baseline file")
+	failOnNew := fs.Bool("fail-on-new", false, "With --all, exit non-zero only when the baseline diff has new failures")
 	gate := fs.Bool("gate", false, "Exit non-zero when the audit fails (implied by any requirement flag)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
@@ -153,6 +169,22 @@ func runAuditCLI(args []string) error {
 	}
 	if *limit < 0 {
 		return errors.New("--limit must be >= 0")
+	}
+	// Baselines describe a whole archive, so the flags are batch-only: silently
+	// ignoring them on a single-session audit would look like the gate ran.
+	if !batchMode {
+		if path := strings.TrimSpace(*baselinePath); path != "" {
+			return errors.New("--baseline requires --all")
+		}
+		if path := strings.TrimSpace(*writeBaseline); path != "" {
+			return errors.New("--write-baseline requires --all")
+		}
+		if *failOnNew {
+			return errors.New("--fail-on-new requires --all")
+		}
+	}
+	if *failOnNew && strings.TrimSpace(*baselinePath) == "" {
+		return errors.New("--fail-on-new requires --baseline")
 	}
 
 	// Any explicit requirement implies gate semantics, so CI can simply pass flags.
@@ -214,12 +246,66 @@ func runAuditCLI(args []string) error {
 			return err
 		}
 		batch := debate.AuditBatch(sessions, policy)
+
+		// A baseline is loaded before anything is printed so a typo in the path
+		// fails the run instead of reporting an "all new" delta against nothing.
+		var delta debate.Delta
+		var haveDelta bool
+		if path := strings.TrimSpace(*baselinePath); path != "" {
+			base, err := debate.LoadBaseline(path)
+			if err != nil {
+				return err
+			}
+			delta = debate.DiffBatch(batch, base)
+			haveDelta = true
+		}
+		if path := strings.TrimSpace(*writeBaseline); path != "" {
+			// A baseline is meant to describe the whole archive, so recording one
+			// from a --limit slice would make every older session look new on the
+			// next full run. Warn rather than refuse: capturing a slice on purpose
+			// is legitimate.
+			if *limit > 0 && batch.Sessions == *limit {
+				fmt.Fprintf(os.Stderr, "warning: --write-baseline records only the %d newest session(s) due to --limit\n", batch.Sessions)
+			}
+			if err := debate.BuildBaseline(batch).Save(path); err != nil {
+				return err
+			}
+		}
+
 		if *asJSON {
-			if err := writeJSON(os.Stdout, batch); err != nil {
+			// The batch document always carries both keys so a consumer can read
+			// one fixed shape; `delta` simply holds empty lists when no baseline
+			// was supplied. Emitting a bare report in that case would force every
+			// caller to branch on the document's shape before it could trust it.
+			out := struct {
+				Report debate.BatchReport `json:"report"`
+				Delta  debate.Delta       `json:"delta"`
+			}{Report: batch, Delta: delta}
+			if err := writeJSON(os.Stdout, out); err != nil {
 				return err
 			}
 		} else {
 			fmt.Print(debate.FormatBatchMarkdown(batch, *langFlag))
+			if haveDelta {
+				// One blank line between the batch report and the delta section
+				// keeps the combined document valid Markdown in one stream.
+				fmt.Print("\n" + debate.FormatDeltaMarkdown(batch, delta, *langFlag))
+			}
+			if path := strings.TrimSpace(*writeBaseline); path != "" {
+				// stderr keeps the Markdown document on stdout intact when it is
+				// redirected to a file or a PR comment.
+				fmt.Fprintf(os.Stderr, "baseline written to %s\n", path)
+			}
+		}
+
+		// --fail-on-new replaces the full-report gate with a regression gate: an
+		// archive with known defects can be adopted as-is and still block on new
+		// ones. Without the flag the existing semantics are untouched.
+		if *failOnNew && haveDelta {
+			if n := len(delta.NewFailures); n > 0 {
+				return fmt.Errorf("batch audit found %d new failure(s) against baseline %s", n, *baselinePath)
+			}
+			return nil
 		}
 		if gateMode && !batch.OK() {
 			return fmt.Errorf("batch audit failed: %d of %d session(s)", batch.Failed, batch.Sessions)
@@ -236,6 +322,7 @@ func runAuditCLI(args []string) error {
 	}
 	urlMatches, urlErrors, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
 		Enabled:      *checkURLs || *requireURLs,
+		Persist:      strings.TrimSpace(*sessionFile) == "",
 		AllowPrivate: *allowPrivate,
 		AllowHosts:   splitCSV(*allowHosts),
 		Timeout:      *urlTimeout,

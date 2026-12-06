@@ -166,7 +166,7 @@ func runBundleCLI(args []string) error {
 		// Reuse the checks the caller already ran (or run them now), and seal the
 		// result into the manifest so a recipient can see what was fetched.
 		matches, failures, err := runURLChecks(context.Background(), st, sess, urlCheckOptions{
-			Enabled: true, AllowPrivate: *allowPrivate,
+			Enabled: true, Persist: true, AllowPrivate: *allowPrivate,
 		})
 		if err != nil {
 			return err

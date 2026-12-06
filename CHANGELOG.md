@@ -17,6 +17,13 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 - **Batch audit** — `audit --all [--limit N]` runs the audit policy over every stored
   session, prints a pass/fail table with per-session failures, and supports `--json`
   plus gate semantics for CI.
+- **Audit baselines** — `audit --all --write-baseline audit-baseline.json` snapshots
+  the archive's current findings, and `audit --all --baseline audit-baseline.json
+  --fail-on-new` exits non-zero only for issues the baseline did not already
+  contain. Squads can adopt a backlog of legacy defects without disabling the gate,
+  and the report separates new failures, fixed sessions, still-failing sessions, and
+  sessions added since the snapshot. With `--json` the output carries both `report`
+  and `delta`; without `--fail-on-new` the existing gate semantics are unchanged.
 - **Opt-in URL evidence checks** — `audit --check-urls` / MCP `check_urls` fetch each
   cited URL once (2 MiB cap, 10 s timeout, 3 redirects, 20 URLs), strip markup, and
   record whether the quote appears. Private/loopback/link-local addresses are

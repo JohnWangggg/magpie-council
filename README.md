@@ -230,6 +230,10 @@ magpie-council audit <session_id> --require-signed-approvals \
 magpie-council audit --all --require-signature --require-evidence
 magpie-council audit --all --limit 50 --json
 
+# Adopt today's findings as the baseline, then gate only on new regressions
+magpie-council audit --all --write-baseline .audit-baseline.json
+magpie-council audit --all --baseline .audit-baseline.json --fail-on-new
+
 # Audit an exported artifact without the local data directory
 magpie-council audit --session-file ./session.json \
   --require-signature --require-evidence

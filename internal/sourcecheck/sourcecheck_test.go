@@ -261,3 +261,95 @@ func TestHostAllowed(t *testing.T) {
 		t.Fatal("case/trailing dot should match")
 	}
 }
+
+func TestIsBlockedIPReservedRanges(t *testing.T) {
+	// Ranges the stdlib helpers miss but that cannot host public evidence, and
+	// a few of which can be routed to an internal address.
+	blocked := []string{
+		"198.18.0.1", "198.19.255.254", // RFC 2544 benchmarking
+		"192.0.2.1", "198.51.100.7", "203.0.113.9", // documentation
+		"192.88.99.1", // 6to4 relay anycast
+		"240.0.0.1",   // reserved
+		"255.255.255.255",
+		"64:ff9b::7f00:1", // NAT64 mapping of 127.0.0.1
+		"2001::1",         // Teredo
+		"fec0::1",         // deprecated site-local
+		"2001:db8::1",     // documentation
+		"100::1",          // discard-only
+	}
+	for _, raw := range blocked {
+		ip := net.ParseIP(raw)
+		if ip == nil {
+			t.Fatalf("bad test IP %q", raw)
+		}
+		if !isBlockedIP(ip) {
+			t.Fatalf("%s should be blocked", raw)
+		}
+	}
+	for _, raw := range []string{"8.8.8.8", "1.1.1.1", "93.184.216.34", "2606:4700:4700::1111"} {
+		ip := net.ParseIP(raw)
+		if ip == nil {
+			t.Fatalf("bad test IP %q", raw)
+		}
+		if isBlockedIP(ip) {
+			t.Fatalf("%s should be allowed", raw)
+		}
+	}
+}
+
+func TestFetchRefusesReservedRangeLiteral(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	got := Fetch(ctx, "http://192.0.2.1/", []string{"anything"}, Options{})
+	if got.Status != StatusPrivateAddress {
+		t.Fatalf("status = %q detail=%q", got.Status, got.Detail)
+	}
+}
+
+func TestHostNameCannotSpoofErrorClass(t *testing.T) {
+	// A crafted host name used to be classified as a blocked redirect because
+	// the classifier matched on message text.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got := Fetch(ctx, "https://redirect.invalid.example/", []string{"anything here"}, Options{})
+	if got.Status == StatusBlockedRedirect {
+		t.Fatalf("host name spoofed the redirect class: %+v", got)
+	}
+}
+
+func TestNormalizeTextCannotInjectThroughComments(t *testing.T) {
+	// A remote page must not be able to prove a quote it never wrote.
+	raw := `<p>Hello</p><!-- <script></script> ACME ONLY SUPPORTS POSTGRES --><p>bye</p>`
+	got := NormalizeText(raw)
+	if strings.Contains(got, "ACME ONLY SUPPORTS POSTGRES") {
+		t.Fatalf("comment text leaked into the body: %q", got)
+	}
+	if !strings.Contains(got, "Hello") || !strings.Contains(got, "bye") {
+		t.Fatalf("real text lost: %q", got)
+	}
+}
+
+func TestNormalizeTextHandlesScriptAndStyle(t *testing.T) {
+	raw := `<style>p{color:red}</style><script>var x="<script>";</script><p>real evidence</p>`
+	got := NormalizeText(raw)
+	if strings.Contains(got, "color") || strings.Contains(got, "var x") {
+		t.Fatalf("script/style leaked: %q", got)
+	}
+	if !strings.Contains(got, "real evidence") {
+		t.Fatalf("body text lost after script: %q", got)
+	}
+}
+
+func TestNormalizeTextKeepsLiteralAngleBrackets(t *testing.T) {
+	got := NormalizeText(`<p>5 < 10 and x > 3</p>`)
+	if !strings.Contains(got, "5 < 10") || !strings.Contains(got, "x > 3") {
+		t.Fatalf("literal angle brackets lost: %q", got)
+	}
+}
+
+func TestNormalizeTextDecodesNumericEntities(t *testing.T) {
+	got := NormalizeText(`<p>cost&nbsp;&#8212;&#x27;cheap&#39;</p>`)
+	if !strings.Contains(got, "—") || !strings.Contains(got, "'") {
+		t.Fatalf("numeric entities not decoded: %q", got)
+	}
+}
