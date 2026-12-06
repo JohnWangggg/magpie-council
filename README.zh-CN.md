@@ -223,6 +223,11 @@ magpie-council audit <session_id> --require-signed-approvals \
   --expect-operator alice=SHA256:... --expect-operator bob=SHA256:... \
   --require-distinct-operators 2
 
+# 删除可恢复：会话先移入 .trash，再决定是否真的清掉
+magpie-council trash                      # 列出可恢复的删除
+magpie-council trash --restore latest     # 恢复最近删掉的那个
+magpie-council trash --empty              # 永久清空回收站
+
 # 把团队门禁写成可评审的文件，而不是 CI 里的一长串 flag
 magpie-council audit --all --policy .magpie-policy.json --write-policy effective.json
 # --explain 会把每个错误码翻成"该敲哪条命令"

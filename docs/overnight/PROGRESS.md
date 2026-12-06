@@ -766,3 +766,29 @@ old manifests byte-identical (Policy is omitted when nil, before BundleSignature
 `SetAuditPolicy` runs before serving so `auditGates` has no race.
 
 Gate: **231 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 18:40 — 0.2.21 shipped; recoverable deletes
+
+**Release 0.2.21** — commit `6d0e0e0`, tag `v0.2.21`. Release workflow green, 7
+assets; npm both packages 0.2.21; MCP registry 0.2.21 active; local binary
+checksum-verified. Release verify **triggered automatically** via `workflow_run`
+(run `47638506079`, green) — the trigger fix from 0.2.20 worked.
+
+Pre-release audit found four issues, all fixed before tagging: empty archive
+passing a gate, policy pins being dropped when `--expect-operator` was also given,
+a CJK quote-floor regression, and `--policy -` hanging on a terminal.
+
+**Data loss noticed during the release smoke test.** All *completed* sessions were
+gone from `~/.local/share/magpie-council/sessions` (mtime 18:21:58); only
+failed/running ones remained — the exact signature of the dashboard's "clear
+completed" action. Cause not conclusively proven (the Magpie sidebar embeds the
+same page and talks to the same store), but the root problem is that deleting was
+irreversible. Fixed:
+
+- `FSStore.Delete` now moves the session into `<data-dir>/.trash/<id>-<unixnano>`.
+- `FSStore.Purge`, `ListTrash`, `RestoreTrash` (restore refuses to overwrite).
+- `magpie-council trash [--restore latest|--purge <entry>|--empty]`.
+- Tests: delete→list→restore round trip, restore-over-existing refusal, purge and
+  path-traversal rejection.
+
+Gate: **234 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

@@ -478,3 +478,92 @@ func TestFSStoreSourceCheckCache(t *testing.T) {
 		t.Fatal("invalid session id should be rejected")
 	}
 }
+
+func TestDeleteMovesToTrashAndRestores(t *testing.T) {
+	dir := t.TempDir()
+	st, err := NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{ID: "trash-me", Status: debate.SessionCompleted, Topic: "t", Provider: "auto", Mode: "fast", MaxRounds: 1}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Delete("trash-me"); err != nil {
+		t.Fatal(err)
+	}
+	// Gone from the active store...
+	if _, err := st.Load("trash-me"); err == nil {
+		t.Fatal("session should be gone from the active store")
+	}
+	// ...but recoverable, which is the whole point: a mistaken "clear completed"
+	// must not destroy a decision record.
+	entries, err := st.ListTrash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].SessionID != "trash-me" {
+		t.Fatalf("trash = %+v", entries)
+	}
+	if _, err := st.RestoreTrash(entries[0].Entry); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.Load("trash-me"); err != nil || got.ID != "trash-me" {
+		t.Fatalf("restore failed: %v", err)
+	}
+	if left, _ := st.ListTrash(); len(left) != 0 {
+		t.Fatalf("trash should be empty after restore: %+v", left)
+	}
+}
+
+func TestRestoreRefusesToOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	st, err := NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{ID: "dup", Status: debate.SessionCompleted, Topic: "t", Provider: "auto", Mode: "fast", MaxRounds: 1}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Delete("dup"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := st.ListTrash()
+	if _, err := st.RestoreTrash(entries[0].Entry); err == nil {
+		t.Fatal("restoring over an existing session should be refused")
+	}
+}
+
+func TestPurgeAndTrashValidation(t *testing.T) {
+	dir := t.TempDir()
+	st, err := NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{ID: "purge-me", Status: debate.SessionCompleted, Topic: "t", Provider: "auto", Mode: "fast", MaxRounds: 1}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Delete("purge-me"); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := st.ListTrash()
+	if err := st.Purge(entries[0].Entry); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := st.ListTrash(); len(left) != 0 {
+		t.Fatalf("purge left entries: %+v", left)
+	}
+	for _, bad := range []string{"../escape", "a/b", "", ".."} {
+		if err := st.Purge(bad); err == nil {
+			t.Fatalf("Purge(%q) should be rejected", bad)
+		}
+		if _, err := st.RestoreTrash(bad); err == nil {
+			t.Fatalf("RestoreTrash(%q) should be rejected", bad)
+		}
+	}
+}

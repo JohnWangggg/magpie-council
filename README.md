@@ -229,6 +229,11 @@ magpie-council audit <session_id> --require-signed-approvals \
   --expect-operator alice=SHA256:... --expect-operator bob=SHA256:... \
   --require-distinct-operators 2
 
+# Deleting is recoverable: sessions go to .trash before removal
+magpie-council trash                      # list recoverable deletions
+magpie-council trash --restore latest     # bring the newest one back
+magpie-council trash --empty              # permanently clear the trash
+
 # Team policy as a reviewed file instead of a wall of CI flags
 magpie-council audit --all --policy .magpie-policy.json --write-policy effective.json
 # --explain turns each error code into the command that clears it

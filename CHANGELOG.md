@@ -2,6 +2,15 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.22-dev] — unreleased
+
+### Fixed
+
+- **Deleting a session is now recoverable.** `Delete` moves the session into
+  `.trash/<id>-<timestamp>` instead of erasing it, so a mistaken "clear completed"
+  click can be undone. `magpie-council trash` lists entries, `--restore latest`
+  brings one back, `--purge`/`--empty` remove them permanently.
+
 ## [0.2.21] — 2026-12-06
 
 ### Added

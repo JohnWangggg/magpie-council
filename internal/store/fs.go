@@ -23,6 +23,7 @@ const (
 	transcriptFile  = "transcript.md"
 	reportHTMLFile  = "report.html"
 	sourceCheckFile = "source-check.json"
+	trashDirName    = ".trash"
 )
 
 var (
@@ -500,8 +501,15 @@ func (s *FSStore) Delete(sessionID string) error {
 		}
 		return fmt.Errorf("stat session %q: %w", sessionID, err)
 	}
-	if err := os.RemoveAll(dir); err != nil {
-		return fmt.Errorf("delete session %q: %w", sessionID, err)
+	// Move to trash instead of erasing. A mistaken "clear completed" click used to
+	// be unrecoverable, which is far too sharp an edge for a UI button.
+	trashDir := filepath.Join(s.baseDir, trashDirName)
+	if err := os.MkdirAll(trashDir, 0o755); err != nil {
+		return fmt.Errorf("create trash dir: %w", err)
+	}
+	entry := fmt.Sprintf("%s-%d", sessionID, time.Now().UTC().UnixNano())
+	if err := os.Rename(dir, filepath.Join(trashDir, entry)); err != nil {
+		return fmt.Errorf("move session %q to trash: %w", sessionID, err)
 	}
 	s.cacheMu.Lock()
 	if s.listCache != nil {
@@ -509,6 +517,90 @@ func (s *FSStore) Delete(sessionID string) error {
 	}
 	s.cacheMu.Unlock()
 	return nil
+}
+
+// Purge permanently removes a trashed session entry.
+func (s *FSStore) Purge(entry string) error {
+	if strings.ContainsAny(entry, "/\\") || entry == "" || entry == "." || entry == ".." {
+		return fmt.Errorf("invalid trash entry %q", entry)
+	}
+	target := filepath.Join(s.baseDir, trashDirName, entry)
+	if !strings.HasPrefix(target, filepath.Join(s.baseDir, trashDirName)+string(os.PathSeparator)) {
+		return fmt.Errorf("invalid trash entry %q", entry)
+	}
+	if err := os.RemoveAll(target); err != nil {
+		return fmt.Errorf("purge %q: %w", entry, err)
+	}
+	return nil
+}
+
+// TrashEntry is one recoverable deleted session.
+type TrashEntry struct {
+	Entry     string    `json:"entry"`
+	SessionID string    `json:"session_id"`
+	DeletedAt time.Time `json:"deleted_at"`
+}
+
+// ListTrash returns recoverable deletions, newest first.
+func (s *FSStore) ListTrash() ([]TrashEntry, error) {
+	dir := filepath.Join(s.baseDir, trashDirName)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := make([]TrashEntry, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		id, ts := name, ""
+		if i := strings.LastIndex(name, "-"); i > 0 {
+			id, ts = name[:i], name[i+1:]
+		}
+		deleted := time.Time{}
+		if n, err := strconv.ParseInt(ts, 10, 64); err == nil {
+			deleted = time.Unix(0, n).UTC()
+		}
+		out = append(out, TrashEntry{Entry: name, SessionID: id, DeletedAt: deleted})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].DeletedAt.After(out[j].DeletedAt) })
+	return out, nil
+}
+
+// RestoreTrash moves a trashed entry back into the active store. It refuses to
+// overwrite a session that already exists.
+func (s *FSStore) RestoreTrash(entry string) (string, error) {
+	if strings.ContainsAny(entry, "/\\") || entry == "" || entry == "." || entry == ".." {
+		return "", fmt.Errorf("invalid trash entry %q", entry)
+	}
+	src := filepath.Join(s.baseDir, trashDirName, entry)
+	if _, err := os.Stat(src); err != nil {
+		return "", fmt.Errorf("trash entry %q: %w", entry, err)
+	}
+	id := entry
+	if i := strings.LastIndex(entry, "-"); i > 0 {
+		id = entry[:i]
+	}
+	if err := validateSessionID(id); err != nil {
+		return "", fmt.Errorf("trash entry %q has no usable session id: %w", entry, err)
+	}
+	dst := filepath.Join(s.baseDir, id)
+	if _, err := os.Stat(dst); err == nil {
+		return "", fmt.Errorf("session %q already exists; purge the newer copy first", id)
+	}
+	if err := os.Rename(src, dst); err != nil {
+		return "", fmt.Errorf("restore %q: %w", entry, err)
+	}
+	s.cacheMu.Lock()
+	if s.listCache != nil {
+		delete(s.listCache, id)
+	}
+	s.cacheMu.Unlock()
+	return id, nil
 }
 
 // SessionModSig returns a lightweight filesystem signature (mtime + size) for session.json

@@ -73,6 +73,8 @@ func run(args []string) error {
 		return runAuditCLI(args[1:])
 	case "bundle":
 		return runBundleCLI(args[1:])
+	case "trash":
+		return runTrashCLI(args[1:])
 	case "config":
 		return runConfigCLI(args[1:])
 	case "ui":
@@ -108,6 +110,7 @@ Usage:
   magpie-council audit --all [flags]          Audit every stored session (batch)
   magpie-council bundle [flags] <id>          Build an offline-verifiable receipt bundle (.zip)
   magpie-council bundle verify [flags] <zip>  Verify a receipt bundle's hashes and signature
+  magpie-council trash [--restore <e>]        List, restore, or empty deleted sessions
   magpie-council config [show|set|reset]     View or update default preferences (~/.config/magpie-council/config.json)
   magpie-council ui [flags]                  Serve local spectator & archive panel (used by Magpie page plugin)
   magpie-council version                     Print version
