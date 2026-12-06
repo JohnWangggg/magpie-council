@@ -35,7 +35,7 @@
 - **按评分标准裁决**：传入 `--criteria "security=40,performance=30,maintainability=30"`（或 MCP `criteria` 字段），裁判必须逐项打 0–10 分并给出依据，分数随台账、纪要、战报与 ADR 一起输出。
 - **Ed25519 裁决签名**：传入 `--sign-key`（或 `MAGPIE_COUNCIL_SIGN_KEY`）在会话完成时自动签名；`magpie-council verify <id>` 重新校验规范化 JSON 并显示公钥指纹。可用 `--expect-fingerprint SHA256:...`（或 `--expect-public-key`）把可信签名密钥带外固定下来，即使 `session.json` 被整体重写并换上另一把密钥也无法通过验证。建议在最终人工签核后再签；之后任何修改都会使签名失效，而不是悄悄通过。
 - **全链路审计门禁**：`magpie-council audit`（以及 `council_audit` MCP 工具）统一检查会话签名与指纹、审批签名覆盖与操作人密钥、逐条证据与 `file:line` 来源、人工签核、评分完整性和最少签核人数。支持直接读导出的 `session.json`，CI 可把裁决产物当门禁；看板里也能一键查看同一份审计报告。
-- **可离线校验的证据包**：`magpie-council bundle <session_id> --out receipt.zip` 把 `session.json`、ADR、纪要和 SHA-256 清单打成一个文件；`bundle verify receipt.zip --expect-fingerprint SHA256:...` 无需原始数据目录即可逐个校验哈希与 Ed25519 签名，篡改文件会被拒绝。
+- **可离线校验的证据包**：`magpie-council bundle <session_id> --out receipt.zip` 把 `session.json`、ADR、纪要、审计报告和 SHA-256 清单打成一个文件；`bundle verify receipt.zip --expect-fingerprint SHA256:...` 无需原始数据目录即可逐个校验哈希与 Ed25519 签名。打包时加 `--sign-key` 可给清单本身签名（校验时用 `--require-manifest-signature` / `--expect-manifest-fingerprint`），这样连 `adr.md` 这类派生文件也没法连哈希一起改。
 - **硬费用预算**：传入 `--max-cost 0.25`（或 MCP `max_cost_usd`）给整场运行设美元上限。每次付费调用前先按保守上界预留额度；无定价的模型会被排除出选型；下一次调用预留不到额度时立即停止，并落盘已完成的部分，而不是继续超支。
 - **可审计裁决台账**：每条主张都带逐字引用，回查指定席位原话并标注最早支撑轮次；裁判给出采纳 / 改写 / 待定，人工可逐条覆盖。每次裁决 / 备注都会追加一条审批记录，包含操作人、时间与来源；台账同步写入 `transcript.md`、`report.html` 与 `claims` CLI。
 - **释放每个模型的最强实力**：会话级上下文按**参会最大窗口模型**放开（`deep` 模式最高支持 16 万字符），仅对小窗口席位在单席调用时做 70%/30% 首尾智能裁剪，绝不因木桶效应拖累 1M 大上下文模型。
@@ -223,9 +223,11 @@ magpie-council audit <session_id> --require-signed-approvals \
 magpie-council audit --session-file ./session.json \
   --require-signature --require-evidence
 
-# 打一个可离线校验的证据包：裁决 + ADR + 纪要 + SHA-256 清单
-magpie-council bundle <session_id> --out receipt.zip
-magpie-council bundle verify receipt.zip --expect-fingerprint SHA256:...
+# 打一个可离线校验的证据包：裁决 + ADR + 纪要 + 审计 + 已签名清单
+magpie-council bundle <session_id> --out receipt.zip --sign-key ~/.config/magpie-council/ed25519.key
+magpie-council bundle verify receipt.zip \
+  --require-manifest-signature --expect-manifest-fingerprint SHA256:... \
+  --expect-fingerprint SHA256:...
 ```
 
 ## MCP 工具与评审场景

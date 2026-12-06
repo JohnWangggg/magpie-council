@@ -2,7 +2,9 @@ package main
 
 import (
 	"archive/zip"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -18,6 +20,7 @@ import (
 	"magpie-council/internal/config"
 	"magpie-council/internal/debate"
 	"magpie-council/internal/report"
+	"magpie-council/internal/signing"
 	"magpie-council/internal/store"
 )
 
@@ -36,6 +39,69 @@ type bundleManifest struct {
 	Files            map[string]bundleFile `json:"files"`
 	SessionSignature *debate.Signature     `json:"session_signature,omitempty"`
 	Audit            debate.AuditReport    `json:"audit"`
+	// BundleSignature covers this manifest (with the field itself omitted), so
+	// derived files such as adr.md and audit.md cannot be rewritten together
+	// with their hashes. The session signature alone only covers session.json.
+	BundleSignature *bundleSignature `json:"bundle_signature,omitempty"`
+}
+
+type bundleSignature struct {
+	Algorithm     string    `json:"algorithm"`
+	PublicKey     string    `json:"public_key"`
+	Signature     string    `json:"signature"`
+	SignedAt      time.Time `json:"signed_at"`
+	PayloadSHA256 string    `json:"payload_sha256"`
+}
+
+// manifestPayload returns the canonical bytes a bundle signature covers.
+func manifestPayload(m bundleManifest) ([]byte, error) {
+	m.BundleSignature = nil
+	return json.Marshal(m)
+}
+
+func signManifest(m *bundleManifest, key ed25519.PrivateKey) error {
+	payload, err := manifestPayload(*m)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(payload)
+	m.BundleSignature = &bundleSignature{
+		Algorithm:     "ed25519",
+		PublicKey:     signing.PublicKeyBase64(key),
+		Signature:     base64.StdEncoding.EncodeToString(signing.Sign(key, payload)),
+		SignedAt:      time.Now().UTC(),
+		PayloadSHA256: hex.EncodeToString(sum[:]),
+	}
+	return nil
+}
+
+// verifyManifestSignature checks the manifest signature, if present.
+func verifyManifestSignature(m bundleManifest) (present, valid bool, fingerprint, errMsg string) {
+	if m.BundleSignature == nil {
+		return false, false, "", ""
+	}
+	present = true
+	pub, err := signing.DecodePublicKey(m.BundleSignature.PublicKey)
+	if err != nil {
+		return true, false, "", err.Error()
+	}
+	fingerprint = signing.Fingerprint(pub)
+	sig, err := signing.DecodeSignature(m.BundleSignature.Signature)
+	if err != nil {
+		return true, false, fingerprint, err.Error()
+	}
+	payload, err := manifestPayload(m)
+	if err != nil {
+		return true, false, fingerprint, err.Error()
+	}
+	sum := sha256.Sum256(payload)
+	if !strings.EqualFold(hex.EncodeToString(sum[:]), m.BundleSignature.PayloadSHA256) {
+		return true, false, fingerprint, "manifest changed after signing"
+	}
+	if !signing.Verify(pub, payload, sig) {
+		return true, false, fingerprint, "manifest signature verification failed"
+	}
+	return true, true, fingerprint, ""
 }
 
 func runBundleCLI(args []string) error {
@@ -49,6 +115,7 @@ func runBundleCLI(args []string) error {
 	outPath := fs.String("out", "", "Output bundle path (default magpie-council-<session>.zip)")
 	langFlag := fs.String("lang", userCfg.EffectiveLanguage(), "ADR language: zh or en")
 	includeReport := fs.Bool("include-report", false, "Include report.html when present")
+	signKey := fs.String("sign-key", os.Getenv("MAGPIE_COUNCIL_SIGN_KEY"), "Ed25519 key that signs the bundle manifest (default: MAGPIE_COUNCIL_SIGN_KEY)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
@@ -100,6 +167,15 @@ func runBundleCLI(args []string) error {
 		sum := sha256.Sum256(data)
 		manifest.Files[name] = bundleFile{SHA256: hex.EncodeToString(sum[:]), Size: len(data)}
 	}
+	if strings.TrimSpace(*signKey) != "" {
+		key, err := signing.LoadPrivateKey(*signKey)
+		if err != nil {
+			return err
+		}
+		if err := signManifest(&manifest, key); err != nil {
+			return err
+		}
+	}
 	manifestJSON, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return err
@@ -112,7 +188,11 @@ func runBundleCLI(args []string) error {
 	if err := writeBundle(out, manifestJSON, files); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "wrote %s (%d files, session %s)\n", out, len(files)+1, id)
+	signed := "unsigned"
+	if manifest.BundleSignature != nil {
+		signed = "manifest signed"
+	}
+	fmt.Fprintf(os.Stderr, "wrote %s (%d files, session %s, %s)\n", out, len(files)+1, id, signed)
 	return nil
 }
 
@@ -164,8 +244,10 @@ func runBundleVerifyCLI(args []string) error {
 	asJSON := fs.Bool("json", false, "Output verification status as JSON")
 	requireSignature := fs.Bool("require-signature", false, "Fail when the session is unsigned or its signature is invalid")
 	requireApprovals := fs.Bool("require-signed-approvals", false, "Fail when any approval lacks an operator signature")
-	expectFingerprint := fs.String("expect-fingerprint", "", "Require the signing key to match this pinned fingerprint (SHA256:...)")
-	expectPublicKey := fs.String("expect-public-key", "", "Require the signing key to match this pinned Ed25519 public key")
+	requireManifestSignature := fs.Bool("require-manifest-signature", false, "Fail unless the manifest itself is signed")
+	expectFingerprint := fs.String("expect-fingerprint", "", "Require the session signer to match this pinned fingerprint (SHA256:...)")
+	expectPublicKey := fs.String("expect-public-key", "", "Require the session signer to match this pinned Ed25519 public key")
+	expectManifestFingerprint := fs.String("expect-manifest-fingerprint", "", "Require the manifest signer to match this pinned fingerprint (SHA256:...)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
@@ -206,6 +288,25 @@ func runBundleVerifyCLI(args []string) error {
 			problems = append(problems, "unexpected file: "+name)
 		}
 	}
+	manifestPresent, manifestValid, manifestFingerprint, manifestErr := verifyManifestSignature(manifest)
+	switch {
+	case manifestPresent && !manifestValid:
+		problems = append(problems, "manifest signature invalid: "+manifestErr)
+	case !manifestPresent && *requireManifestSignature:
+		problems = append(problems, "manifest is not signed")
+	}
+	if pin := strings.TrimSpace(*expectManifestFingerprint); pin != "" {
+		want, err := signing.ParseFingerprint(pin)
+		switch {
+		case err != nil:
+			problems = append(problems, "invalid --expect-manifest-fingerprint: "+err.Error())
+		case !manifestPresent:
+			problems = append(problems, "cannot check --expect-manifest-fingerprint: manifest is unsigned")
+		case !strings.EqualFold(want, manifestFingerprint):
+			problems = append(problems, fmt.Sprintf("manifest fingerprint mismatch: signed by %s, expected %s", manifestFingerprint, want))
+		}
+	}
+
 	var sess *debate.Session
 	var status debate.SignatureStatus
 	var approvals debate.ApprovalSummary
@@ -246,8 +347,16 @@ func runBundleVerifyCLI(args []string) error {
 		Files     int                    `json:"files"`
 		Signature debate.SignatureStatus `json:"session_signature"`
 		Approvals debate.ApprovalSummary `json:"approvals"`
-		Problems  []string               `json:"problems,omitempty"`
+		Manifest  struct {
+			Present     bool   `json:"present"`
+			Valid       bool   `json:"valid"`
+			Fingerprint string `json:"fingerprint,omitempty"`
+			Error       string `json:"error,omitempty"`
+		} `json:"manifest_signature"`
+		Problems []string `json:"problems,omitempty"`
 	}{OK: len(problems) == 0, Signature: status, Approvals: approvals, Problems: problems}
+	result.Manifest.Present, result.Manifest.Valid = manifestPresent, manifestValid
+	result.Manifest.Fingerprint, result.Manifest.Error = manifestFingerprint, manifestErr
 	result.Files = len(manifest.Files) + 1
 	if sess != nil {
 		result.SessionID = sess.ID
@@ -270,6 +379,11 @@ func runBundleVerifyCLI(args []string) error {
 		}
 		if approvals.Total > 0 {
 			fmt.Printf("approvals: %d signed / %d total, %d invalid\n", approvals.Signed, approvals.Total, approvals.Invalid)
+		}
+		if manifestPresent {
+			fmt.Printf("manifest signature: valid (%s)\n", manifestFingerprint)
+		} else {
+			fmt.Println("manifest signature: unsigned")
 		}
 		return nil
 	}

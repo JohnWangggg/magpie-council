@@ -376,3 +376,15 @@ identity).
   `-race` clean, `go vet` clean.
 - Real check: 4-file receipt (session/adr/transcript/manifest) verifies with the
   expected fingerprint; tampering the transcript exits 1 with hash + size mismatch.
+
+## 2026-12-06 14:09 — Sealed bundle manifests
+
+- `bundle build --sign-key` (or `MAGPIE_COUNCIL_SIGN_KEY`) signs the manifest with
+  Ed25519; the signature covers every file hash, so rewriting `adr.md`/`audit.md`
+  and their hashes no longer passes.
+- `bundle verify` checks the manifest signature and supports
+  `--require-manifest-signature` and `--expect-manifest-fingerprint SHA256:...`;
+  `--json` now includes `manifest_signature`.
+- Tests: signed manifest verifies, wrong manifest pin fails, a rewritten ADR with a
+  fresh hash fails as `manifest changed after signing`, unsigned + require fails.
+  Full gate: 135 passed / 10 packages, `-race` clean, `go vet` clean.

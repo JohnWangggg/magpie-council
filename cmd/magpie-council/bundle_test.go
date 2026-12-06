@@ -3,6 +3,8 @@ package main
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -130,5 +132,63 @@ func TestBundleRequireSignature(t *testing.T) {
 	}
 	if err := runBundleVerifyCLI([]string{out, "--require-signature"}); err == nil {
 		t.Fatal("unsigned bundle should fail --require-signature")
+	}
+}
+
+func TestBundleManifestSignature(t *testing.T) {
+	dataDir, out := bundleFixture(t)
+	keyPath := filepath.Join(dataDir, "bundle.key")
+	if err := runKeygenCLI([]string{"--out", keyPath}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBundleCLI([]string{"--data-dir", dataDir, "--out", out, "--sign-key", keyPath, "bundle-1"}); err != nil {
+		t.Fatalf("bundle: %v", err)
+	}
+	manifest, files, err := readBundle(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	present, valid, fingerprint, errMsg := verifyManifestSignature(manifest)
+	if !present || !valid || fingerprint == "" || errMsg != "" {
+		t.Fatalf("manifest signature: present=%v valid=%v fp=%q err=%q", present, valid, fingerprint, errMsg)
+	}
+	if err := runBundleVerifyCLI([]string{out}); err != nil {
+		t.Fatalf("verify signed bundle: %v", err)
+	}
+	if err := runBundleVerifyCLI([]string{out, "--expect-manifest-fingerprint", fingerprint}); err != nil {
+		t.Fatalf("verify with correct manifest pin: %v", err)
+	}
+	if err := runBundleVerifyCLI([]string{out, "--expect-manifest-fingerprint", "SHA256:0000000000000000"}); err == nil {
+		t.Fatal("wrong manifest pin should fail")
+	}
+
+	// Rewrite a derived file and its hash: the sealed manifest must notice.
+	files["adr.md"] = []byte("# rewritten ADR\n")
+	sum := sha256.Sum256(files["adr.md"])
+	manifest.Files["adr.md"] = bundleFile{SHA256: hex.EncodeToString(sum[:]), Size: len(files["adr.md"])}
+	delete(files, "manifest.json")
+	manifestJSON, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewritten := filepath.Join(t.TempDir(), "rewritten.zip")
+	if err := writeBundle(rewritten, manifestJSON, files); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBundleVerifyCLI([]string{rewritten}); err == nil {
+		t.Fatal("rewriting a derived file with a fresh hash should fail the manifest signature")
+	}
+}
+
+func TestBundleRequireManifestSignature(t *testing.T) {
+	dataDir, out := bundleFixture(t)
+	if err := runBundleCLI([]string{"--data-dir", dataDir, "--out", out, "bundle-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBundleVerifyCLI([]string{out}); err != nil {
+		t.Fatalf("unsigned manifest should verify by default: %v", err)
+	}
+	if err := runBundleVerifyCLI([]string{out, "--require-manifest-signature"}); err == nil {
+		t.Fatal("--require-manifest-signature should fail an unsigned manifest")
 	}
 }
