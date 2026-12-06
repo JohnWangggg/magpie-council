@@ -568,3 +568,32 @@ Gate: **188 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean
 dashboard JS `node --check` clean, three workflow YAMLs parse. Browser-verified:
 `[hidden]` computed display, badge `1/2` → empty after deleting a session, rescan
 showing only the surviving session.
+
+## 2026-12-06 16:50 — Release 0.2.20 shipped
+
+- Commit `f87b755` `release: v0.2.20`; tag `v0.2.20`. Pre-release gate:
+  188 passed / 11 packages, `-race` clean, `go vet` clean, `gofmt` clean,
+  `sync-root-manifest --check` clean, `version` → 0.2.20.
+- **Blocking findings fixed before tagging** (see the 15:45 entry): URL quotes no
+  longer vouch for each other, `--fail-on-new` no longer swallows the other gates,
+  signature pins apply to batch/MCP/dashboard, dashboard URL judgement unified,
+  archive cache invalidated, `[hidden]` restored, empty archive fails CI,
+  baselines written only after gates pass.
+- **Release verify never fired.** GoReleaser publishes the release with
+  `GITHUB_TOKEN`, and GitHub does not start workflows from events that token
+  creates — so `release: published` was dead. Added `workflow_run` on Release plus
+  `workflow_dispatch`, resolve the tag from whichever trigger ran, and skip
+  cleanly when the Release run did not succeed. Manually dispatched it:
+  run `47629724575` green (checksum, version stamp, `audit`/`bundle` present).
+- GitHub Release `v0.2.20`: 7 assets, not a draft; workflow `47629008326` green in
+  ~1m27s. Release body replaced with the human-facing notes from
+  `docs/release/2026-12-06-v0.2.20.md`, with the auto commit list folded into a
+  `<details>` block.
+- npm: both packages published; `latest` reached 0.2.20 (plugin ~1.5 min, CLI
+  ~2.5 min). `npx magpie-council@0.2.20 version` → 0.2.20 (first attempt hit a
+  transient `fetch failed`, second passed).
+- MCP registry: first publish 400'd because npm had not propagated the version
+  yet; retried after propagation and got `0.2.20 active`.
+- Local binary replaced from the release, checksum verified.
+- Smoke on the released binary: single `audit` passes; `audit --all --limit 3`
+  reports 2 pass / 1 fail; `bundle` + `bundle verify` validate a real session.

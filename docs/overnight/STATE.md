@@ -67,6 +67,16 @@ Updated by the overnight worker after every task. Do not ask the owner.
 - [x] Opt-in, bounded URL fetching with SSRF guards, per-session cache, audit/bundle
   integration, MCP flags, and dashboard chips.
 
+## Release 0.2.20 (2026-12-06 16:50)
+
+- Shipped `v0.2.20`: archive health overlay, batch-audit baselines, opt-in URL
+  evidence checks with SSRF guards, sealed receipt bundles, archive-audit and
+  release-verify CI workflows.
+- Two release blockers found by a read-only audit were fixed before tagging:
+  URL quotes vouching for each other, and `--fail-on-new` swallowing every other
+  gate (plus signature pins being ignored in batch mode).
+- Release verify now actually runs (workflow_run + dispatch); dispatched run green.
+
 ## Status notes
 
 - 2026-12-06 00:40 — worker loop initialized. Latest release: 0.2.17. Main: 0.2.18-dev.
