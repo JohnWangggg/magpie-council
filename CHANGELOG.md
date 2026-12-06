@@ -9,6 +9,10 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 - **`prune` by status** — `magpie-council prune --status failed [--older-than 48h]`
   previews matches and only deletes with `--force`; running sessions are refused
   unless `--include-running` is passed explicitly.
+- **`prune --orphans`** — lists and removes session directories a crashed run left
+  behind (no `session.json`). It refuses anything younger than `--older-than`
+  (default 1h) and anything whose run lock is still held, so a live run is never
+  deleted.
 - **Recoverable deletion** — `Delete` moves a session into `.trash/<id>-<timestamp>`
   instead of erasing it, so a mistaken "clear completed" can be undone.
   `magpie-council trash` lists entries, `--restore latest` brings one back, and

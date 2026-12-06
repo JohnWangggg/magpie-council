@@ -829,3 +829,25 @@ Found and fixed five issues:
    debate was open. It now skips them with a printed count, plus `--include-running`.
 
 Gate: **245 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 19:20 — orphan cleanup
+
+A killed run can leave a session directory with no `session.json` (usually just a
+stale `.run.lock`). `List` skips those, so nothing ever cleaned them up and they
+stayed invisible.
+
+- `store.ListOrphans(minAge)` / `RemoveOrphan(id)`:
+  - skips `.trash`, invalid ids, anything with a `session.json`, anything younger
+    than the age floor, and anything whose run lock is still held
+  - the lock probe is the safety property: a directory may exist for a moment
+    before the first `session.json` is written, and that window belongs to a live
+    run
+  - `RemoveOrphan` re-checks both conditions rather than trusting the listing
+- `prune --orphans [--older-than 1h] [--force]`: preview by default, refuses to
+  combine with `--status`.
+- Removed the one real orphan (`20261205-150021-8acb011c`, 0 B); the running
+  session was untouched.
+- Tests: listing excludes real/fresh/locked dirs, removal refuses real sessions,
+  held locks and bad ids, and the CLI preview/force path.
+
+Gate: **251 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

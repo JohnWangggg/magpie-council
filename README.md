@@ -233,6 +233,10 @@ magpie-council audit <session_id> --require-signed-approvals \
 magpie-council prune --status failed
 magpie-council prune --status failed --older-than 48h --force
 
+# Clean up directories a crashed run left behind (no session.json)
+magpie-council prune --orphans            # preview
+magpie-council prune --orphans --force    # remove
+
 # Deleting is recoverable: sessions go to .trash before removal
 magpie-council trash                      # list recoverable deletions
 magpie-council trash --restore latest     # bring the newest one back

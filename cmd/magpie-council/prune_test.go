@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -133,5 +134,50 @@ func TestAuditAllRejectsSessionFile(t *testing.T) {
 	}
 	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "some-session-id"}); err == nil {
 		t.Fatal("--all with a positional id should be refused")
+	}
+}
+
+func TestPruneOrphansFlag(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Save(&debate.Session{
+		ID: "keep-me", Status: debate.SessionCompleted, Topic: "keep",
+		Provider: "auto", Mode: "fast", MaxRounds: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// An orphan has no session.json, which is what distinguishes it from a session.
+	orphan := filepath.Join(dir, "orphan-x")
+	if err := os.MkdirAll(orphan, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(orphan, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	// Mixing the two targets is ambiguous and must be refused.
+	if err := runPruneCLI([]string{"--data-dir", dir, "--orphans", "--status", "failed"}); err == nil {
+		t.Fatal("--orphans with --status should be refused")
+	}
+	// Preview does not delete.
+	if err := runPruneCLI([]string{"--data-dir", dir, "--orphans"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(orphan); err != nil {
+		t.Fatal("preview removed the orphan")
+	}
+	// Force removes the orphan but never the real session.
+	if err := runPruneCLI([]string{"--data-dir", dir, "--orphans", "--force"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(orphan); err == nil {
+		t.Fatal("orphan should be gone")
+	}
+	if _, err := st.Load("keep-me"); err != nil {
+		t.Fatal("a real session was removed by orphan pruning")
 	}
 }

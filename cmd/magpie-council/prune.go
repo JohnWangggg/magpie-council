@@ -29,14 +29,22 @@ func runPruneCLI(args []string) error {
 	olderThan := fs.Duration("older-than", 0, "Only prune sessions older than this (e.g. 168h)")
 	force := fs.Bool("force", false, "Actually move matching sessions to the trash (default: preview only)")
 	includeRunning := fs.Bool("include-running", false, "Also prune running sessions (refused by default)")
+	orphans := fs.Bool("orphans", false, "Also list/remove session directories with no session.json (crashed runs)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
 
 	raw := strings.TrimSpace(*statusFlag)
-	if raw == "" {
-		return errors.New("prune requires --status (completed, failed, or both); nothing is deleted without naming a status")
+	if raw == "" && !*orphans {
+		return errors.New("prune requires --status (completed, failed, or both) or --orphans; nothing is deleted without naming a target")
 	}
+	if *orphans && raw != "" {
+		return errors.New("choose --status or --orphans, not both")
+	}
+	if *orphans {
+		return runPruneOrphans(*dataDir, *olderThan, *force)
+	}
+
 	wanted := map[string]bool{}
 	for _, part := range strings.Split(raw, ",") {
 		s := strings.ToLower(strings.TrimSpace(part))
@@ -118,4 +126,62 @@ func topicOrIDForPrune(s *debate.Session) string {
 		return t
 	}
 	return s.ID
+}
+
+// runPruneOrphans reports or removes directories a crashed run left behind.
+// These contain no session.json, so there is no decision data to lose; the risk
+// is deleting a directory that a live run is still populating, which the lock
+// probe and the age floor both guard against.
+func pluralDir(n int) string {
+	if n == 1 {
+		return "directory"
+	}
+	return "directories"
+}
+
+func runPruneOrphans(dataDir string, olderThan time.Duration, force bool) error {
+	if olderThan <= 0 {
+		olderThan = time.Hour
+	}
+	st, err := store.NewFSStore(dataDir)
+	if err != nil {
+		return err
+	}
+	entries, err := st.ListOrphans(olderThan)
+	if err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		fmt.Printf("no orphaned session directories older than %s\n", olderThan)
+		return nil
+	}
+	verb := "would remove"
+	if force {
+		verb = "removed"
+	}
+	for _, e := range entries {
+		lockNote := "no lock"
+		if e.HasLock {
+			lockNote = "stale lock"
+		}
+		fmt.Printf("%s %-12s %s  %s  %d B\n", verb, e.ID, e.ModifiedAt.Format("2006-01-02 15:04"), lockNote, e.Bytes)
+	}
+	if !force {
+		verbMatch := "matches"
+		if len(entries) != 1 {
+			verbMatch = "match"
+		}
+		fmt.Printf("\n%d orphaned %s %s. Nothing was removed: re-run with --force.\n", len(entries), pluralDir(len(entries)), verbMatch)
+		fmt.Printf("Orphans hold no session.json, so there is no decision data in them.\n")
+		return nil
+	}
+	removed := 0
+	for _, e := range entries {
+		if err := st.RemoveOrphan(e.ID); err != nil {
+			return err
+		}
+		removed++
+	}
+	fmt.Printf("\n%d orphaned %s removed.\n", removed, pluralDir(removed))
+	return nil
 }

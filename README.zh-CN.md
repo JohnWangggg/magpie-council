@@ -227,6 +227,10 @@ magpie-council audit <session_id> --require-signed-approvals \
 magpie-council prune --status failed
 magpie-council prune --status failed --older-than 48h --force
 
+# 清理崩溃残留的目录（没有 session.json）
+magpie-council prune --orphans            # 预览
+magpie-council prune --orphans --force    # 执行
+
 # 删除可恢复：会话先移入 .trash，再决定是否真的清掉
 magpie-council trash                      # 列出可恢复的删除
 magpie-council trash --restore latest     # 恢复最近删掉的那个
