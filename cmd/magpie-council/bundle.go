@@ -162,6 +162,8 @@ func runBundleVerifyCLI(args []string) error {
 	fs := flag.NewFlagSet("bundle verify", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	asJSON := fs.Bool("json", false, "Output verification status as JSON")
+	requireSignature := fs.Bool("require-signature", false, "Fail when the session is unsigned or its signature is invalid")
+	requireApprovals := fs.Bool("require-signed-approvals", false, "Fail when any approval lacks an operator signature")
 	expectFingerprint := fs.String("expect-fingerprint", "", "Require the signing key to match this pinned fingerprint (SHA256:...)")
 	expectPublicKey := fs.String("expect-public-key", "", "Require the signing key to match this pinned Ed25519 public key")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
@@ -227,6 +229,12 @@ func runBundleVerifyCLI(args []string) error {
 			}
 			if approvals.Invalid > 0 {
 				problems = append(problems, fmt.Sprintf("%d approval signature(s) invalid", approvals.Invalid))
+			}
+			if *requireSignature && (!status.Present || !status.Valid) {
+				problems = append(problems, "session is not validly signed")
+			}
+			if *requireApprovals && approvals.Signed < approvals.Total {
+				problems = append(problems, fmt.Sprintf("%d of %d approvals are unsigned", approvals.Total-approvals.Signed, approvals.Total))
 			}
 		}
 	}

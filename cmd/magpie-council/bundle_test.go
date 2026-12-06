@@ -103,3 +103,32 @@ func TestBundleVerifyDetectsTamperAndPin(t *testing.T) {
 		t.Fatal("wrong pin should fail")
 	}
 }
+
+func TestBundleRequireSignature(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID: "unsigned-bundle", Status: debate.SessionCompleted, Topic: "unsigned",
+		Provider: "auto", Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "unsigned", Decision: debate.ClaimHold,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "unsigned", Verified: true, Round: 1}}},
+		}},
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "unsigned.zip")
+	if err := runBundleCLI([]string{"--data-dir", dir, "--out", out, "unsigned-bundle"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBundleVerifyCLI([]string{out}); err != nil {
+		t.Fatalf("unsigned bundle should verify as a bundle: %v", err)
+	}
+	if err := runBundleVerifyCLI([]string{out, "--require-signature"}); err == nil {
+		t.Fatal("unsigned bundle should fail --require-signature")
+	}
+}
