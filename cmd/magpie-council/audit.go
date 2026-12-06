@@ -145,6 +145,7 @@ func runAuditCLI(args []string) error {
 	baselinePath := fs.String("baseline", "", "With --all, compare the batch against a saved baseline file")
 	writeBaseline := fs.String("write-baseline", "", "With --all, write the current batch result as the new baseline file")
 	failOnNew := fs.Bool("fail-on-new", false, "With --all, exit non-zero only when the baseline diff has new failures")
+	explain := fs.Bool("explain", false, "Add a per-issue-code \"how to fix\" section")
 	policyPath := fs.String("policy", "", "Read audit gates from a JSON policy file (explicit flags override it)")
 	writePolicy := fs.String("write-policy", "", "Write the effective policy to a JSON file for the CI record")
 	gate := fs.Bool("gate", false, "Exit non-zero when the audit fails (implied by any requirement flag)")
@@ -428,6 +429,9 @@ func runAuditCLI(args []string) error {
 				// keeps the combined document valid Markdown in one stream.
 				fmt.Print("\n" + debate.FormatDeltaMarkdown(batch, delta, *langFlag))
 			}
+			if *explain {
+				fmt.Print(debate.FormatBatchRemediation(batch, *langFlag))
+			}
 		}
 
 		// --fail-on-new adds a regression gate on top of whatever gates the caller
@@ -488,6 +492,9 @@ func runAuditCLI(args []string) error {
 		}
 	} else {
 		fmt.Print(debate.FormatAuditMarkdown(report, *langFlag))
+		if *explain {
+			fmt.Print(debate.FormatRemediation(report, *langFlag))
+		}
 	}
 
 	if gateMode && !report.OK {

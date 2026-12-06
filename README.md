@@ -229,6 +229,8 @@ magpie-council audit <session_id> --require-signed-approvals \
 
 # Team policy as a reviewed file instead of a wall of CI flags
 magpie-council audit --all --policy .magpie-policy.json --write-policy effective.json
+# --explain turns each error code into the command that clears it
+magpie-council audit <session_id> --explain
 
 # Batch-audit the whole archive (team hygiene / release readiness)
 magpie-council audit --all --require-signature --require-evidence
@@ -250,7 +252,7 @@ magpie-council audit <session_id> --require-url-sources   # gate on a miss
 magpie-council bundle <session_id> --out receipt.zip --sign-key ~/.config/magpie-council/ed25519.key
 magpie-council bundle verify receipt.zip \
   --require-manifest-signature --expect-manifest-fingerprint SHA256:... \
-  --expect-fingerprint SHA256:...
+  --expect-fingerprint SHA256:... --expect-policy .magpie-policy.json
 ```
 
 ## MCP Tools & Presets

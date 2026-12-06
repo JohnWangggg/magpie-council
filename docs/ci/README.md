@@ -32,6 +32,16 @@ magpie-council audit --all --policy .magpie-policy.json --write-policy effective
 - Malformed fingerprints and out-of-range values are rejected at load time, before
   any session is audited.
 
+## Explaining a failure
+
+```bash
+magpie-council audit <session_id> --explain
+```
+
+Each distinct error code gets one line naming the command or edit that clears it.
+The batch form prints one remedy per code across the whole scan, not one per
+session.
+
 ## Whole-archive gate
 
 ```bash

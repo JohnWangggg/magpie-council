@@ -40,6 +40,9 @@ type bundleManifest struct {
 	Files            map[string]bundleFile `json:"files"`
 	SessionSignature *debate.Signature     `json:"session_signature,omitempty"`
 	Audit            debate.AuditReport    `json:"audit"`
+	// Policy records the gates this bundle was sealed under, so a recipient can
+	// see what "passed" meant instead of guessing from the flags of the day.
+	Policy *policyFile `json:"policy,omitempty"`
 	// BundleSignature covers this manifest (with the field itself omitted), so
 	// derived files such as adr.md and audit.md cannot be rewritten together
 	// with their hashes. The session signature alone only covers session.json.
@@ -117,6 +120,7 @@ func runBundleCLI(args []string) error {
 	langFlag := fs.String("lang", userCfg.EffectiveLanguage(), "ADR language: zh or en")
 	includeReport := fs.Bool("include-report", false, "Include report.html when present")
 	signKey := fs.String("sign-key", os.Getenv("MAGPIE_COUNCIL_SIGN_KEY"), "Ed25519 key that signs the bundle manifest (default: MAGPIE_COUNCIL_SIGN_KEY)")
+	policyPath := fs.String("policy", "", "Audit and seal the bundle under this policy file")
 	checkURLs := fs.Bool("check-urls", false, "Fetch cited URLs now and record whether each quote was found")
 	allowPrivate := fs.Bool("allow-private-urls", false, "Permit loopback/private URLs when checking (tests only)")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
@@ -139,7 +143,17 @@ func runBundleCLI(args []string) error {
 	if err != nil {
 		return err
 	}
-	auditReport := debate.AuditSession(sess, debate.AuditPolicy{})
+	sealPolicy := debate.AuditPolicy{}
+	var sealedPolicy *policyFile
+	if path := strings.TrimSpace(*policyPath); path != "" {
+		file, err := loadPolicyFile(path)
+		if err != nil {
+			return err
+		}
+		sealPolicy = file.auditPolicy()
+		sealedPolicy = &file
+	}
+	auditReport := debate.AuditSession(sess, sealPolicy)
 	files := map[string][]byte{
 		"session.json": sessionJSON,
 		"adr.md":       []byte(report.RenderADR(sess, *langFlag)),
@@ -161,6 +175,7 @@ func runBundleCLI(args []string) error {
 		ToolVersion: version,
 		Files:       make(map[string]bundleFile, len(files)),
 		Audit:       auditReport,
+		Policy:      sealedPolicy,
 	}
 	if *checkURLs {
 		// Reuse the checks the caller already ran (or run them now), and seal the
@@ -171,11 +186,11 @@ func runBundleCLI(args []string) error {
 		if err != nil {
 			return err
 		}
-		sealPolicy := debate.AuditPolicy{}
+		urlPolicy := sealPolicy
 		if refs != nil {
-			sealPolicy.URLSourceMatches, sealPolicy.URLSourceFailure = debate.URLSourceResolver(refs)
+			urlPolicy.URLSourceMatches, urlPolicy.URLSourceFailure = debate.URLSourceResolver(refs)
 		}
-		manifest.Audit = debate.AuditSession(sess, sealPolicy)
+		manifest.Audit = debate.AuditSession(sess, urlPolicy)
 		files["audit.md"] = []byte(debate.FormatAuditMarkdown(manifest.Audit, *langFlag))
 	}
 	if sess.Signature != nil {
@@ -267,6 +282,7 @@ func runBundleVerifyCLI(args []string) error {
 	expectFingerprint := fs.String("expect-fingerprint", "", "Require the session signer to match this pinned fingerprint (SHA256:...)")
 	expectPublicKey := fs.String("expect-public-key", "", "Require the session signer to match this pinned Ed25519 public key")
 	expectManifestFingerprint := fs.String("expect-manifest-fingerprint", "", "Require the manifest signer to match this pinned fingerprint (SHA256:...)")
+	expectPolicy := fs.String("expect-policy", "", "Fail unless the bundle was sealed under this policy file")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
 	}
@@ -307,6 +323,17 @@ func runBundleVerifyCLI(args []string) error {
 			problems = append(problems, "unexpected file: "+name)
 		}
 	}
+	if path := strings.TrimSpace(*expectPolicy); path != "" {
+		want, err := loadPolicyFile(path)
+		if err != nil {
+			problems = append(problems, err.Error())
+		} else if manifest.Policy == nil {
+			problems = append(problems, "bundle recorded no policy; cannot compare")
+		} else if !samePolicy(*manifest.Policy, want) {
+			problems = append(problems, "bundle was sealed under a different policy")
+		}
+	}
+
 	manifestPresent, manifestValid, manifestFingerprint, manifestErr := verifyManifestSignature(manifest)
 	switch {
 	case manifestPresent && !manifestValid:
@@ -366,6 +393,7 @@ func runBundleVerifyCLI(args []string) error {
 		Files     int                    `json:"files"`
 		Signature debate.SignatureStatus `json:"session_signature"`
 		Approvals debate.ApprovalSummary `json:"approvals"`
+		Policy    *policyFile            `json:"policy,omitempty"`
 		Manifest  struct {
 			Present     bool   `json:"present"`
 			Valid       bool   `json:"valid"`
@@ -374,6 +402,7 @@ func runBundleVerifyCLI(args []string) error {
 		} `json:"manifest_signature"`
 		Problems []string `json:"problems,omitempty"`
 	}{OK: len(problems) == 0, Signature: status, Approvals: approvals, Problems: problems}
+	result.Policy = manifest.Policy
 	result.Manifest.Present, result.Manifest.Valid = manifestPresent, manifestValid
 	result.Manifest.Fingerprint, result.Manifest.Error = manifestFingerprint, manifestErr
 	result.Files = len(manifest.Files) + 1

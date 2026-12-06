@@ -662,3 +662,18 @@ showing only the surviving session.
   override, write/load round trip, and two end-to-end CLI cases (file drives the
   exit code; written policy is loadable after a failing run).
 - Gate: **206 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 17:50 — 0.2.21-dev: remedies and policy-carrying receipts
+
+- **`audit --explain`** appends a "how to fix" section with one line per distinct
+  error code (errors only; warnings get no advice). Covers all 21 codes the auditor
+  can emit, EN/ZH, with real commands (`sign`, `claims --decide`, `--check-urls`,
+  `run --follow-up`). Batch mode deduplicates across sessions, so a 200-session scan
+  prints one line per code rather than 200 copies.
+- **Receipts record their policy.** `bundle --policy <file>` audits under that
+  policy and seals it into `manifest.json`; `bundle verify --expect-policy <file>`
+  fails if the receipt was sealed under different rules (`bundle recorded no policy`
+  when absent). This answers "passed what, exactly?" without reconstructing flags.
+- Tests: every code has EN+ZH advice, dedup, clean-report empty section, batch
+  dedup; bundle policy round trip, mismatch, and missing-policy cases.
+- Gate: **212 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

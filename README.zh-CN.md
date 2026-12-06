@@ -223,6 +223,8 @@ magpie-council audit <session_id> --require-signed-approvals \
 
 # 把团队门禁写成可评审的文件，而不是 CI 里的一长串 flag
 magpie-council audit --all --policy .magpie-policy.json --write-policy effective.json
+# --explain 会把每个错误码翻成"该敲哪条命令"
+magpie-council audit <session_id> --explain
 
 # 批量审计整个归档（团队巡检 / 发布前检查）
 magpie-council audit --all --require-signature --require-evidence
@@ -244,7 +246,7 @@ magpie-council audit <session_id> --require-url-sources   # 没抓到或没命�
 magpie-council bundle <session_id> --out receipt.zip --sign-key ~/.config/magpie-council/ed25519.key
 magpie-council bundle verify receipt.zip \
   --require-manifest-signature --expect-manifest-fingerprint SHA256:... \
-  --expect-fingerprint SHA256:...
+  --expect-fingerprint SHA256:... --expect-policy .magpie-policy.json
 ```
 
 ## MCP 工具与评审场景

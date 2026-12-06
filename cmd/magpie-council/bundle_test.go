@@ -192,3 +192,47 @@ func TestBundleRequireManifestSignature(t *testing.T) {
 		t.Fatal("--require-manifest-signature should fail an unsigned manifest")
 	}
 }
+
+func TestBundleRecordsAndChecksPolicy(t *testing.T) {
+	dataDir, out := bundleFixture(t)
+	policyPath := filepath.Join(t.TempDir(), "policy.json")
+	body := `{"version":"1","require_signature":true,"require_evidence":true}`
+	if err := os.WriteFile(policyPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBundleCLI([]string{"--data-dir", dataDir, "--out", out, "--policy", policyPath, "bundle-1"}); err != nil {
+		t.Fatalf("bundle: %v", err)
+	}
+	manifest, _, err := readBundle(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Policy == nil || !manifest.Policy.RequireSignature {
+		t.Fatalf("policy not recorded: %+v", manifest.Policy)
+	}
+	if err := runBundleVerifyCLI([]string{out, "--expect-policy", policyPath}); err != nil {
+		t.Fatalf("matching policy should verify: %v", err)
+	}
+
+	other := filepath.Join(t.TempDir(), "other.json")
+	if err := os.WriteFile(other, []byte(`{"version":"1","require_signature":true,"require_evidence":true,"require_sign_off":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBundleVerifyCLI([]string{out, "--expect-policy", other}); err == nil {
+		t.Fatal("a different policy should fail verification")
+	}
+}
+
+func TestBundleVerifyPolicyMissing(t *testing.T) {
+	dataDir, out := bundleFixture(t)
+	if err := runBundleCLI([]string{"--data-dir", dataDir, "--out", out, "bundle-1"}); err != nil {
+		t.Fatal(err)
+	}
+	policyPath := filepath.Join(t.TempDir(), "policy.json")
+	if err := os.WriteFile(policyPath, []byte(`{"version":"1"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBundleVerifyCLI([]string{out, "--expect-policy", policyPath}); err == nil {
+		t.Fatal("expecting a policy on a bundle without one should fail")
+	}
+}

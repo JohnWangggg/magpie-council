@@ -239,3 +239,17 @@ func sortedOperatorNames(pins map[string]string) []string {
 	sort.Strings(names)
 	return names
 }
+
+// samePolicy compares two policies after normalising the optional fields, so
+// `""` and `"1"` are the same version and pin order does not matter.
+func samePolicy(a, b policyFile) bool {
+	norm := func(p policyFile) []byte {
+		p.Version = policyVersion
+		if p.MinEvidenceRatio != nil && *p.MinEvidenceRatio == 0 {
+			p.MinEvidenceRatio = nil
+		}
+		out, _ := json.Marshal(p)
+		return out
+	}
+	return bytes.Equal(norm(a), norm(b))
+}
