@@ -2,7 +2,7 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
-## [0.2.20-dev] — unreleased
+## [0.2.20] — 2026-12-06
 
 ### Added
 
