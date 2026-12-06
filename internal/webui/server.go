@@ -809,8 +809,9 @@ func (s *Server) handleSessionAudit(w http.ResponseWriter, r *http.Request, id s
 	report := debate.AuditSession(sess, panelPolicy)
 	writeJSON(w, http.StatusOK, struct {
 		debate.AuditReport
-		Markdown string `json:"markdown,omitempty"`
-	}{report, debate.FormatAuditMarkdown(report, lang)})
+		Markdown string               `json:"markdown,omitempty"`
+		Remedies []debate.RemedyEntry `json:"remedies,omitempty"`
+	}{report, debate.FormatAuditMarkdown(report, lang), debate.RemedyList(report, lang)})
 }
 
 // handleSessionADR returns the ADR Markdown for a session, using the same

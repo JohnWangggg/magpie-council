@@ -354,3 +354,47 @@ func TestCouncilAuditTool(t *testing.T) {
 		t.Fatalf("council_audit returned an error: %+v", callRes.Content)
 	}
 }
+
+func TestCouncilAuditIncludesRemedies(t *testing.T) {
+	srv, _, _, _ := setupInMemoryPair(t, &mockGateway{})
+	st := srv.store
+	sess := &debate.Session{
+		ID: "audit-remedy", Status: debate.SessionCompleted, Topic: "remedy", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "unbacked", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "nope", Verified: false, Round: 1}}},
+		}},
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	_, out, err := srv.handleAudit(context.Background(), nil, AuditInput{SessionID: "audit-remedy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Remedies) == 0 {
+		t.Fatal("expected remedies for a failing audit")
+	}
+	found := false
+	for _, r := range out.Remedies {
+		if r.Code == "evidence_unverified" && r.Advice != "" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing evidence_unverified remedy: %+v", out.Remedies)
+	}
+	if !strings.Contains(out.Markdown, "怎么修") {
+		t.Fatalf("markdown missing remedy section:\n%s", out.Markdown)
+	}
+
+	off := false
+	_, quiet, err := srv.handleAudit(context.Background(), nil, AuditInput{SessionID: "audit-remedy", Explain: &off})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(quiet.Remedies) != 0 || strings.Contains(quiet.Markdown, "怎么修") {
+		t.Fatalf("explain=false still emitted remedies: %+v", quiet.Remedies)
+	}
+}

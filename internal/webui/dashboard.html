@@ -425,6 +425,8 @@
   .audit-issues { margin: 0; padding-left: 18px; font-size: 12px; }
   .audit-issues li { margin: 3px 0; }
   .audit-issues code { font-size: 11px; }
+  .audit-fix { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line-strong); }
+  .audit-fix .archive-group { margin-top: 0; }
   .audit-ok { color: var(--ok-fg); }
   .audit-bad { color: var(--warn-fg); }
   @media (max-width: 720px) { .audit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -878,6 +880,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       auditError: "审计失败",
       auditClose: "关闭",
       auditURLSources: (ok, total) => `URL 来源：${ok}/${total} 条引用已在页面中核对`,
+      auditFixes: "怎么修",
       urlCheckedOk: "已抓取页面并确认引文存在",
       urlCheckedMiss: "已抓取页面，但未找到该引文",
       urlNotChecked: "未抓取：运行 magpie-council audit --check-urls 可核对",
@@ -1152,6 +1155,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       auditError: "Audit failed",
       auditClose: "Close",
       auditURLSources: (ok, total) => `URL sources: ${ok}/${total} quotes found on the page`,
+      auditFixes: "How to fix",
       urlCheckedOk: "page fetched and the quote was found",
       urlCheckedMiss: "page fetched but the quote was not found",
       urlNotChecked: "not fetched — run magpie-council audit --check-urls",
@@ -3502,7 +3506,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
               <div class="audit-metric"><span>${esc(T().auditApprovals)}</span><strong>${approvals.valid}/${approvals.total}</strong></div>
             </div>
             ${data.url_sources_checked ? `<div class="muted" style="margin-bottom:8px">${esc(T().auditURLSources(data.url_sources_verified || 0, data.url_sources_checked))}</div>` : ""}
-            ${issueHTML}`;
+            ${issueHTML}
+            ${(data.remedies || []).length ? `<div class="audit-fix"><div class="archive-group">${esc(T().auditFixes)}</div><ul class="audit-issues">${data.remedies.map(r => `<li><code>${esc(r.code)}</code> — ${esc(r.advice)}</li>`).join("")}</ul></div>` : ""}`;
           const closeBtn = document.getElementById("auditCloseBtn");
           if (closeBtn) closeBtn.onclick = () => { panel.hidden = true; panel.innerHTML = ""; };
         } catch (err) {

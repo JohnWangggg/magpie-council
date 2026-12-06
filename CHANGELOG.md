@@ -19,6 +19,9 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
   `--write-policy` records the gates a run actually applied.
   See `docs/ci/audit-policy.example.json`.
 
+- **Remedies everywhere** — the dashboard audit panel and the `council_audit` MCP
+  tool now carry the same per-code advice as `--explain`; pass `explain: false` to
+  suppress it.
 - **`audit --explain`** appends a "how to fix" section, one line per distinct error
   code, so a failing gate ends with the command that clears it.
 - **Receipts record their policy** — `bundle --policy` seals the gates it was judged

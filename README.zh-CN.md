@@ -258,7 +258,7 @@ magpie-council bundle verify receipt.zip \
 | `council_providers` | 列出当前可用供应商、自定义显示名、路由组、模型与额度健康度 | `provider`（供应商 ID、显示名或子串） |
 | `council_debate` | 发起新会议或基于 `session_id` 追问续辩（支持 12s 进度心跳与 `async: true` 后台执行） | `topic`、`provider`、`all_models`、`seats`、`models`、`mode`、`preset`、`cost_preference`、`context`、`context_files`（支持 `:start-end` 行号区间）、`max_context_runes`、`criteria`、`drafts`、`max_cost_usd`、`session_id`、`follow_up`、`async` |
 | `council_session` | 查询运行进度（含活跃锁状态与孤儿恢复指引）或读取终局裁决、`report.html` 路径与完整实录 | `session_id`、`include_transcript`、`round` |
-| `council_audit` | 把已落盘的裁决当门禁审：签名与指纹、审批签名覆盖、逐条证据、人工签核、评分完整性 | `session_id`、`strict`、`require_signature`、`require_sign_off`、`require_evidence`、`require_signed_approvals`、`operator_pins`、`require_distinct_operators`、`require_rubric`、`min_evidence_ratio`、`expect_fingerprint` |
+| `council_audit` | 把已落盘的裁决当门禁审：签名与指纹、审批签名覆盖、逐条证据、人工签核、评分完整性；每个错误码附一条修复建议 | `session_id`、`strict`、`require_signature`、`require_sign_off`、`require_evidence`、`require_signed_approvals`、`operator_pins`、`require_distinct_operators`、`require_rubric`、`min_evidence_ratio`、`check_urls`、`require_url_sources`、`explain`、`expect_fingerprint` |
 
 ### 深度模式与评审预设
 

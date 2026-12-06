@@ -677,3 +677,16 @@ showing only the surviving session.
 - Tests: every code has EN+ZH advice, dedup, clean-report empty section, batch
   dedup; bundle policy round trip, mismatch, and missing-policy cases.
 - Gate: **212 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.
+
+## 2026-12-06 18:05 — 0.2.21-dev: remedies in the dashboard and MCP
+
+- `debate.RemedyList` returns one entry per distinct error code, so every consumer
+  renders the same advice instead of duplicating 21 strings per UI.
+- Dashboard audit panel appends a 「怎么修 / How to fix」 block under the issues,
+  populated from the audit API's new `remedies` array.
+- `council_audit` MCP output gains `remedies` and appends the same section to its
+  Markdown; `explain: false` turns it off for callers that only want codes.
+- Verified in a browser on a real failing session: the panel lists
+  `evidence_unverified` with its advice, and the warning `unsigned_session` gets no
+  fix line (warnings are not actionable failures).
+- Gate: **214 passed / 11 packages**, `-race` clean, `go vet` clean, `gofmt` clean.

@@ -117,6 +117,36 @@ func RemedyFor(code, lang string) string {
 	return r.zh
 }
 
+// RemedyEntry is one code plus its advice, for APIs that render their own UI.
+type RemedyEntry struct {
+	Code   string `json:"code"`
+	Advice string `json:"advice"`
+}
+
+// RemedyList returns one entry per distinct error code, sorted, so a UI can
+// render the same advice the CLI prints without duplicating the text.
+func RemedyList(report AuditReport, lang string) []RemedyEntry {
+	seen := map[string]bool{}
+	var out []RemedyEntry
+	for _, issue := range report.Issues {
+		if issue.Severity != AuditError || seen[issue.Code] {
+			continue
+		}
+		seen[issue.Code] = true
+		advice := RemedyFor(issue.Code, lang)
+		if advice == "" {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "en") {
+				advice = "No canned advice for this code; inspect the session JSON."
+			} else {
+				advice = "该错误码暂无固定建议，请检查会话 JSON。"
+			}
+		}
+		out = append(out, RemedyEntry{Code: issue.Code, Advice: advice})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
+	return out
+}
+
 // FormatRemediation groups the distinct issue codes in a report and prints one
 // remedy per code, so a failing run ends with "what to do next" instead of a
 // wall of repeated findings.

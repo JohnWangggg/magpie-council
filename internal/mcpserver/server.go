@@ -144,6 +144,7 @@ type AuditInput struct {
 	RequireDistinctOperators int      `json:"require_distinct_operators,omitempty" jsonschema:"Minimum number of distinct signed operators"`
 	MinEvidenceRatio         float64  `json:"min_evidence_ratio,omitempty" jsonschema:"Minimum verified evidence ratio (0-1; 0 disables)"`
 	CheckURLs                bool     `json:"check_urls,omitempty" jsonschema:"Fetch cited URLs and verify each quote appears on the page (opt-in network access)"`
+	Explain                  *bool    `json:"explain,omitempty" jsonschema:"Include a how-to-fix entry per error code (default true)"`
 	RequireURLSources        bool     `json:"require_url_sources,omitempty" jsonschema:"Fail when a URL citation cannot be fetched or does not contain the quote"`
 	ExpectFingerprint        string   `json:"expect_fingerprint,omitempty" jsonschema:"Require the signing key to match this pinned fingerprint (SHA256:...)"`
 	ExpectPublicKey          string   `json:"expect_public_key,omitempty" jsonschema:"Require the signing key to match this pinned Ed25519 public key (base64 or hex)"`
@@ -153,6 +154,9 @@ type AuditInput struct {
 type AuditOutput struct {
 	debate.AuditReport
 	Markdown string `json:"markdown,omitempty"`
+	// Remedies is one entry per distinct error code, so an agent can act on the
+	// audit instead of only reporting it.
+	Remedies []debate.RemedyEntry `json:"remedies,omitempty"`
 }
 
 // New creates a pure-tool MCP Server registered with council_providers, council_debate, and council_session.
@@ -486,7 +490,12 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 			Code: "signature_pin_mismatch", Severity: debate.AuditError, Message: err.Error(),
 		})
 	}
+	explain := in.Explain == nil || *in.Explain
 	out := AuditOutput{AuditReport: report, Markdown: debate.FormatAuditMarkdown(report, "")}
+	if explain {
+		out.Remedies = debate.RemedyList(report, "")
+		out.Markdown += debate.FormatRemediation(report, "")
+	}
 	text := out.Markdown
 	if !report.OK {
 		text += "\nAudit failed."

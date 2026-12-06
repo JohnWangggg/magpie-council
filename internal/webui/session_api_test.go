@@ -634,3 +634,38 @@ func TestArchiveAuditLimitBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionAuditReturnsRemedies(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	sess := &debate.Session{
+		ID: "audit-remedy-api", Status: debate.SessionCompleted, Topic: "remedy", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "unbacked", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "nope", Verified: false, Round: 1}}},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/audit-remedy-api/audit?lang=en", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		Remedies []debate.RemedyEntry `json:"remedies"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Remedies) == 0 {
+		t.Fatal("API returned no remedies")
+	}
+	for _, r := range got.Remedies {
+		if r.Code == "evidence_unverified" && strings.Contains(strings.ToLower(r.Advice), "re-run") {
+			return
+		}
+	}
+	t.Fatalf("unexpected remedies: %+v", got.Remedies)
+}
