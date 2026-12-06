@@ -395,3 +395,46 @@ func TestSessionDetailApprovalStatus(t *testing.T) {
 		t.Fatalf("approval status = %+v", got.ApprovalStatus)
 	}
 }
+
+func TestSessionAuditEndpoint(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	sess := &debate.Session{
+		ID:        "audit-panel",
+		Status:    debate.SessionCompleted,
+		Topic:     "audit panel",
+		Provider:  "auto",
+		Mode:      "fast",
+		MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "show it", Decision: debate.ClaimApprove, OperatorDecision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "show it", Verified: true, Round: 1}}},
+		}},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/audit-panel/audit?lang=en", nil, srv.APIToken()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("audit: %d %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		debate.AuditReport
+		Markdown string `json:"markdown"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.OK || got.Claims != 1 || got.ClaimsSignedOff != 1 || got.EvidenceVerified != 1 {
+		t.Fatalf("report = %+v", got.AuditReport)
+	}
+	if !strings.Contains(got.Markdown, "Audit report") {
+		t.Fatalf("markdown = %q", got.Markdown)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/sessions/audit-panel/audit", nil, srv.APIToken()))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST status = %d", rec.Code)
+	}
+}

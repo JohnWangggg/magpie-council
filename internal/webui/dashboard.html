@@ -412,6 +412,19 @@
   .sig-stale strong { color:var(--warn-fg); white-space:nowrap; }
   .sig-stale code { word-break:break-all; }
   .sig-stale .sig-stale-key { flex-basis:100%; font-size:11px; margin-top:-2px; }
+  .audit-panel { margin: 10px 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--card); padding: 12px; }
+  .audit-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .audit-head h3 { margin: 0; font-size: 14px; }
+  .audit-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .audit-metric { border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 9px; min-width: 0; }
+  .audit-metric span { display: block; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; }
+  .audit-metric strong { display: block; margin-top: 2px; font-size: 13px; }
+  .audit-issues { margin: 0; padding-left: 18px; font-size: 12px; }
+  .audit-issues li { margin: 3px 0; }
+  .audit-issues code { font-size: 11px; }
+  .audit-ok { color: var(--ok-fg); }
+  .audit-bad { color: var(--warn-fg); }
+  @media (max-width: 720px) { .audit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width:620px) {
     .evidence-item { grid-template-columns:1fr auto; }
     .ev-seat { grid-column:1/-1; }
@@ -807,6 +820,20 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       approvalSigned: "已签",
       approvalUnsigned: "未签",
       approvalCheckBad: "有审批签名校验失败，请运行 magpie-council verify",
+      auditBtn: "审计",
+      auditTitle: "审计报告",
+      auditPass: "通过",
+      auditFail: "不通过",
+      auditClaims: "主张",
+      auditSignedOff: "已签核",
+      auditEvidence: "证据",
+      auditSignatures: "签名",
+      auditApprovals: "审批签名",
+      auditIssues: "问题",
+      auditNoIssues: "未发现问题",
+      auditLoading: "审计中…",
+      auditError: "审计失败",
+      auditClose: "关闭",
       approvalInvalidPill: "审批签名无效",
       operatorPrompt: "你的名字（写入审批记录）",
       stepRound: (n) => `第 ${n} 轮`,
@@ -1043,6 +1070,20 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       approvalSigned: "signed",
       approvalUnsigned: "unsigned",
       approvalCheckBad: "Some approval signatures failed to verify — run magpie-council verify",
+      auditBtn: "Audit",
+      auditTitle: "Audit report",
+      auditPass: "PASS",
+      auditFail: "FAIL",
+      auditClaims: "Claims",
+      auditSignedOff: "signed off",
+      auditEvidence: "Evidence",
+      auditSignatures: "Signature",
+      auditApprovals: "Approvals",
+      auditIssues: "Issues",
+      auditNoIssues: "No issues found",
+      auditLoading: "Auditing…",
+      auditError: "Audit failed",
+      auditClose: "Close",
       approvalInvalidPill: "approval sig invalid",
       operatorPrompt: "Your name (recorded in the approval history)",
       stepRound: (n) => `R${n}`,
@@ -2772,11 +2813,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           <button class="btn" id="shareImageBtn" type="button">${esc(t.shareImage)}</button>
           ${s.verdict ? `<button class="btn" id="exportAdrBtn" type="button">${esc(t.exportAdr)}</button>` : ""}
           ${s.verdict ? `<button class="btn" id="copyVerdictBtn" type="button">${esc(t.copyVerdict)}</button>` : ""}
+          ${s.verdict ? `<button class="btn" id="auditBtn" type="button">${esc(t.auditBtn)}</button>` : ""}
           ${canContinue ? `<button class="btn ${isResuming ? "primary" : ""}" id="toggleFuBtn" type="button">${esc(isResuming ? t.resumeBtn : t.followUpBtn)}</button>` : ""}
           <a class="btn" href="./api/sessions/${encodeURIComponent(s.id)}/report?token=${encodeURIComponent(TOKEN)}" target="_blank">${esc(t.openReport)}</a>
         </div>
       </div>
-      <div class="meta-bar">${pills.join("")}</div>`;
+      <div class="meta-bar">${pills.join("")}</div>
+      <div id="auditPanel" class="audit-panel" hidden></div>`;
 
     if (s.signature_status && s.signature_status.present && !s.signature_status.valid) {
       const signCmd = `magpie-council sign ${s.id}`;
@@ -3076,6 +3119,46 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           const el = document.getElementById("copySignCmdBtn");
           if (el && activeSession && activeSession.id === s.id) el.textContent = T().copy;
         }, 1400);
+      };
+    }
+    const auditBtn = document.getElementById("auditBtn");
+    if (auditBtn) {
+      auditBtn.onclick = async () => {
+        const panel = document.getElementById("auditPanel");
+        if (!panel) return;
+        panel.hidden = false;
+        panel.innerHTML = `<div class="muted">${esc(T().auditLoading)}</div>`;
+        auditBtn.disabled = true;
+        try {
+          const data = await apiFetch("./api/sessions/" + encodeURIComponent(s.id) +
+            "/audit?lang=" + encodeURIComponent(lang));
+          const issues = data.issues || [];
+          const sigOK = Boolean(data.session_signature && data.session_signature.valid);
+          const approvals = data.approvals || { valid: 0, total: 0 };
+          const issueHTML = issues.length
+            ? `<ul class="audit-issues">${issues.map(i =>
+                `<li><code>${esc(i.code)}</code>${i.claim_id ? ` · ${esc(i.claim_id)}` : ""} · ${esc(i.message)}</li>`
+              ).join("")}</ul>`
+            : `<div class="muted">${esc(T().auditNoIssues)}</div>`;
+          panel.innerHTML = `
+            <div class="audit-head">
+              <h3>${esc(T().auditTitle)} · <span class="${data.ok ? "audit-ok" : "audit-bad"}">${esc(data.ok ? T().auditPass : T().auditFail)}</span></h3>
+              <button class="btn ghost" id="auditCloseBtn" type="button">${esc(T().auditClose)}</button>
+            </div>
+            <div class="audit-grid">
+              <div class="audit-metric"><span>${esc(T().auditClaims)}</span><strong>${data.claims} · ${data.claims_signed_off} ${esc(T().auditSignedOff)}</strong></div>
+              <div class="audit-metric"><span>${esc(T().auditEvidence)}</span><strong>${data.evidence_verified}/${data.evidence_total}</strong></div>
+              <div class="audit-metric"><span>${esc(T().auditSignatures)}</span><strong class="${sigOK ? "audit-ok" : "audit-bad"}">${sigOK ? "✓" : "⚠"}</strong></div>
+              <div class="audit-metric"><span>${esc(T().auditApprovals)}</span><strong>${approvals.valid}/${approvals.total}</strong></div>
+            </div>
+            ${issueHTML}`;
+          const closeBtn = document.getElementById("auditCloseBtn");
+          if (closeBtn) closeBtn.onclick = () => { panel.hidden = true; panel.innerHTML = ""; };
+        } catch (err) {
+          panel.innerHTML = `<div class="audit-bad">${esc(T().auditError)}: ${esc(err.message || String(err))}</div>`;
+        } finally {
+          auditBtn.disabled = false;
+        }
       };
     }
     const cancelRunBtn = document.getElementById("cancelRunBtn");

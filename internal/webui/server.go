@@ -470,6 +470,12 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 		})(w, r)
 		return
 	}
+	if len(parts) == 2 && parts[1] == "audit" {
+		s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.handleSessionAudit(w, r, id)
+		})(w, r)
+		return
+	}
 	if len(parts) == 3 && parts[1] == "claims" {
 		s.withAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 			s.handleClaimDecision(w, r, id, parts[2])
@@ -596,6 +602,31 @@ func (s *Server) handleClaimNote(w http.ResponseWriter, r *http.Request, id, cla
 	}
 	runnerActive, orphaned := s.sessionLiveness(sess)
 	writeJSON(w, http.StatusOK, s.sessionDetail(sess, runnerActive, orphaned))
+}
+
+// handleSessionAudit returns the audit report for one session. It is read-only;
+// operators use it to inspect evidence/signature/sign-off gaps without a CLI.
+func (s *Server) handleSessionAudit(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	sess, err := s.store.Load(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	strict := r.URL.Query().Get("strict") == "1" || strings.EqualFold(r.URL.Query().Get("strict"), "true")
+	lang := r.URL.Query().Get("lang")
+	report := debate.AuditSession(sess, debate.AuditPolicy{
+		Strict:         strict,
+		RequireRubric:  len(sess.Criteria) > 0,
+		RequireSignOff: false,
+	})
+	writeJSON(w, http.StatusOK, struct {
+		debate.AuditReport
+		Markdown string `json:"markdown,omitempty"`
+	}{report, debate.FormatAuditMarkdown(report, lang)})
 }
 
 // handleSessionADR returns the ADR Markdown for a session, using the same

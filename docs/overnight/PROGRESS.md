@@ -350,3 +350,14 @@ identity).
   installed to `/opt/homebrew/bin/magpie-council`; `version` → 0.2.19.
 - Smoke: `audit` on the real signed session passes (4 claims, 6/6 verified quotes);
   `audit --session-file ... --require-signature --json` returns ok=true.
+
+## 2026-12-06 13:55 — Post-release: dashboard audit panel
+
+- API: `GET /api/sessions/{id}/audit?lang=zh|en[&strict=1]` returns the
+  `AuditReport` plus Markdown; read-only, API-token protected.
+- Dashboard: a new **审计 / Audit** button on completed sessions renders a panel with
+  verdict status, claims/sign-off, verified evidence, session signature, approval
+  coverage, and every issue code/message; close button hides it.
+- Tests: API report + method guard; headless Chrome on a real signed session shows
+  `审计报告 · 通过`, `4 · 0 已签核`, `6/6`, `✓`, `0/0`, `未发现问题`.
+- Full gate: 130 passed / 10 packages, `-race` clean, `go vet` clean.
