@@ -940,5 +940,8 @@ dashboard JS `node --check` clean.
   (`workflow_run` on Release + `workflow_dispatch`). It verifies `server.json`
   matches the tag, publishes, and the registry reports
   `io.github.JohnWangggg/magpie-council 0.2.22 isLatest=True`.
+- `magpie-council-plugin@0.2.22` published. It failed the first time with ENEEDAUTH
+  because the machine's user-level registry is a Tencent mirror and the plugin
+  package had no `publishConfig`; pinning `publishConfig.registry` to npmjs fixes it.
 - Local `/opt/homebrew/bin/magpie-council` rebuilt: `0.2.22`.
 - Fixed `--help` exiting 1 (scripts saw usage as a failure).
