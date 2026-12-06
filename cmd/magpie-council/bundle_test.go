@@ -69,6 +69,9 @@ func TestBundleCreateAndVerify(t *testing.T) {
 	if _, ok := files["adr.md"]; !ok {
 		t.Fatal("missing adr.md")
 	}
+	if _, ok := files["audit.md"]; !ok {
+		t.Fatal("missing audit.md")
+	}
 	if err := runBundleVerifyCLI([]string{out}); err != nil {
 		t.Fatalf("verify: %v", err)
 	}

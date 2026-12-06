@@ -69,9 +69,11 @@ func runBundleCLI(args []string) error {
 	if err != nil {
 		return err
 	}
+	auditReport := debate.AuditSession(sess, debate.AuditPolicy{})
 	files := map[string][]byte{
 		"session.json": sessionJSON,
 		"adr.md":       []byte(report.RenderADR(sess, *langFlag)),
+		"audit.md":     []byte(debate.FormatAuditMarkdown(auditReport, *langFlag)),
 	}
 	if transcript, err := st.ReadTranscript(id); err == nil && strings.TrimSpace(transcript) != "" {
 		files["transcript.md"] = []byte(transcript)
@@ -88,7 +90,7 @@ func runBundleCLI(args []string) error {
 		CreatedAt:   time.Now().UTC(),
 		ToolVersion: version,
 		Files:       make(map[string]bundleFile, len(files)),
-		Audit:       debate.AuditSession(sess, debate.AuditPolicy{}),
+		Audit:       auditReport,
 	}
 	if sess.Signature != nil {
 		sig := *sess.Signature
