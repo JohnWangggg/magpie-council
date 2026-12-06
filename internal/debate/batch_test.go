@@ -84,3 +84,23 @@ func TestFormatBatchMarkdownAllPass(t *testing.T) {
 		t.Fatal("clean batch should not include a failures section")
 	}
 }
+
+func TestEmptyBatchIsNotAPass(t *testing.T) {
+	// Zero sessions means nothing was examined; calling it "PASS" is how a
+	// mis-pointed data directory turns into a green check.
+	batch := AuditBatch(nil, AuditPolicy{})
+	if !batch.OK() {
+		t.Fatal("an empty batch has no failures, so OK() stays true")
+	}
+	en := FormatBatchMarkdown(batch, "en")
+	if strings.Contains(en, "PASS") {
+		t.Fatalf("empty batch must not read as PASS:\n%s", en)
+	}
+	if !strings.Contains(en, "NOTHING AUDITED") {
+		t.Fatalf("empty batch should say nothing was audited:\n%s", en)
+	}
+	zh := FormatBatchMarkdown(batch, "zh")
+	if !strings.Contains(zh, "未审计任何会话") {
+		t.Fatalf("zh empty batch missing notice:\n%s", zh)
+	}
+}

@@ -15,10 +15,30 @@ func runTrashCLI(args []string) error {
 	fs.SetOutput(os.Stderr)
 	dataDir := fs.String("data-dir", "", "Session storage directory")
 	restore := fs.String("restore", "", "Restore this trash entry (or 'latest')")
-	empty := fs.Bool("empty", false, "Permanently delete everything in the trash")
-	purge := fs.String("purge", "", "Permanently delete one trash entry")
+	empty := fs.Bool("empty", false, "Permanently delete everything in the trash (requires --force)")
+	purge := fs.String("purge", "", "Permanently delete one trash entry (requires --force)")
+	force := fs.Bool("force", false, "Confirm a permanent deletion")
 	if err := fs.Parse(reorderFlags(args, fs)); err != nil {
 		return err
+	}
+
+	// Destructive actions are mutually exclusive and need explicit confirmation.
+	// A combined invocation used to silently empty the whole trash.
+	actions := 0
+	if *empty {
+		actions++
+	}
+	if strings.TrimSpace(*purge) != "" {
+		actions++
+	}
+	if strings.TrimSpace(*restore) != "" {
+		actions++
+	}
+	if actions > 1 {
+		return errors.New("choose exactly one of --restore, --purge, or --empty")
+	}
+	if (*empty || strings.TrimSpace(*purge) != "") && !*force {
+		return errors.New("permanent deletion requires --force; without it, use --restore to bring a session back")
 	}
 	st, err := store.NewFSStore(*dataDir)
 	if err != nil {

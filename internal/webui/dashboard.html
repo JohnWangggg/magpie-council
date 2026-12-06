@@ -714,7 +714,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       deleteSession: "删除",
       deleteConfirm: "确认删除",
       clearCompleted: (n) => `清理已完成 (${n})`,
-      clearCompletedConfirm: "再点一次确认清理",
+      clearCompletedConfirm: "再点一次确认（会移入回收站，可恢复）",
       actionFailed: "操作失败，请重试",
       noMatch: "没有匹配的会议记录。",
       emptyRail: "暂无会议记录",
@@ -993,7 +993,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       deleteSession: "Delete",
       deleteConfirm: "Confirm delete",
       clearCompleted: (n) => `Clear completed (${n})`,
-      clearCompletedConfirm: "Click again to confirm",
+      clearCompletedConfirm: "Click again (moves to trash, recoverable)",
       actionFailed: "Action failed, try again",
       noMatch: "No matching sessions.",
       emptyRail: "No sessions yet",
@@ -3206,7 +3206,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           ${s.verdict ? `<button class="btn" id="exportAdrBtn" type="button">${esc(t.exportAdr)}</button>` : ""}
           ${s.verdict ? `<button class="btn" id="copyVerdictBtn" type="button">${esc(t.copyVerdict)}</button>` : ""}
           ${s.verdict ? `<button class="btn" id="auditBtn" type="button">${esc(t.auditBtn)}</button>` : ""}
-          <a class="btn" href="./api/sessions/${encodeURIComponent(s.id)}/receipt?lang=${encodeURIComponent(lang)}&token=${encodeURIComponent(TOKEN)}" target="_blank" rel="noopener">${esc(t.receiptBtn)}</a>
+          ${s.verdict ? `<a class="btn" href="./api/sessions/${encodeURIComponent(s.id)}/receipt?lang=${encodeURIComponent(lang)}&token=${encodeURIComponent(TOKEN)}" target="_blank" rel="noopener">${esc(t.receiptBtn)}</a>` : ""}
           ${canContinue ? `<button class="btn ${isResuming ? "primary" : ""}" id="toggleFuBtn" type="button">${esc(isResuming ? t.resumeBtn : t.followUpBtn)}</button>` : ""}
           <a class="btn" href="./api/sessions/${encodeURIComponent(s.id)}/report?token=${encodeURIComponent(TOKEN)}" target="_blank">${esc(t.openReport)}</a>
         </div>

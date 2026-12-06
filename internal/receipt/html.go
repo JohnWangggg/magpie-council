@@ -35,6 +35,9 @@ type View struct {
 	Audit     debate.AuditReport
 	Signature debate.SignatureStatus
 	Approvals debate.ApprovalSummary
+	// Status is the session lifecycle state. A running debate has no verdict yet,
+	// which is "not finished", not "audit failed" — the page must say so.
+	Status string
 
 	// Verified is true only when the data came from a bundle whose hashes and
 	// signatures passed. A live dashboard receipt sets it false and the page says
@@ -105,22 +108,35 @@ func Render(v View) string {
 	}
 	b.WriteString("</p>\n")
 
-	ok := v.Audit.OK
-	b.WriteString("<section class=\"verdict ")
-	if ok {
-		b.WriteString("pass")
+	// A running session has no verdict to audit. Rendering it as a failure would
+	// accuse an in-progress debate of failing a gate it has not reached.
+	if v.Status == debate.SessionRunning {
+		b.WriteString("<section class=\"verdict pending\">\n<strong>")
+		b.WriteString(html.EscapeString(tr("辩论进行中", "Debate in progress")))
+		b.WriteString("</strong>\n<p>")
+		b.WriteString(html.EscapeString(tr(
+			"这场辩论还没结束，暂时没有可审计的裁决。",
+			"This debate has not finished yet, so there is no verdict to audit.",
+		)))
+		b.WriteString("</p>\n</section>\n")
 	} else {
-		b.WriteString("fail")
+		ok := v.Audit.OK
+		b.WriteString("<section class=\"verdict ")
+		if ok {
+			b.WriteString("pass")
+		} else {
+			b.WriteString("fail")
+		}
+		b.WriteString("\">\n<strong>")
+		if ok {
+			b.WriteString(html.EscapeString(tr("审计通过", "Audit passed")))
+		} else {
+			b.WriteString(html.EscapeString(tr("审计未通过", "Audit failed")))
+		}
+		b.WriteString("</strong>\n<p>")
+		b.WriteString(html.EscapeString(summary(v.Audit, en)))
+		b.WriteString("</p>\n</section>\n")
 	}
-	b.WriteString("\">\n<strong>")
-	if ok {
-		b.WriteString(html.EscapeString(tr("审计通过", "Audit passed")))
-	} else {
-		b.WriteString(html.EscapeString(tr("审计未通过", "Audit failed")))
-	}
-	b.WriteString("</strong>\n<p>")
-	b.WriteString(html.EscapeString(summary(v.Audit, en)))
-	b.WriteString("</p>\n</section>\n")
 
 	b.WriteString("<section>\n<h2>")
 	b.WriteString(html.EscapeString(tr("信任状态", "Trust state")))
@@ -133,7 +149,7 @@ func Render(v View) string {
 	}
 	b.WriteString("</dl>\n</section>\n")
 
-	if len(v.Audit.Issues) > 0 {
+	if len(v.Audit.Issues) > 0 && v.Status != debate.SessionRunning {
 		b.WriteString("<section>\n<h2>")
 		b.WriteString(html.EscapeString(tr("发现的问题", "Findings")))
 		b.WriteString("</h2>\n<ul class=\"issues\">\n")
@@ -159,7 +175,7 @@ func Render(v View) string {
 		b.WriteString("</ul>\n</section>\n")
 	}
 
-	if remedies := debate.RemedyList(v.Audit, v.Language); len(remedies) > 0 {
+	if remedies := debate.RemedyList(v.Audit, v.Language); len(remedies) > 0 && v.Status != debate.SessionRunning {
 		b.WriteString("<section>\n<h2>")
 		b.WriteString(html.EscapeString(tr("怎么修", "How to fix")))
 		b.WriteString("</h2>\n<ul class=\"issues\">\n")
@@ -334,6 +350,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 .verdict{border:1px solid var(--line);border-left-width:4px;border-radius:10px;padding:12px 14px;margin:0 0 22px;background:var(--card)}
 .verdict.pass{border-left-color:var(--ok);background:var(--okbg)}
 .verdict.fail{border-left-color:var(--err);background:var(--errbg)}
+.verdict.pending{border-left-color:var(--warn);background:var(--warnbg)}
 .verdict strong{display:block;font-size:15px;margin-bottom:2px}
 .verdict p{margin:0;color:var(--muted);font-size:13px}
 section{margin:0 0 24px}

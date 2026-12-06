@@ -141,6 +141,7 @@ func runAuditCLI(args []string) error {
 	urlTotalBudget := fs.Duration("url-total-budget", 120*time.Second, "Overall wall-clock budget for URL checks in one run")
 	requireURLs := fs.Bool("require-url-sources", false, "Fail when a URL citation cannot be fetched or does not contain the quote")
 	all := fs.Bool("all", false, "Audit every stored session (batch mode)")
+	includeRunning := fs.Bool("include-running", false, "Also audit running sessions (skipped by default: a live debate is not a failed audit)")
 	limit := fs.Int("limit", 0, "With --all, audit at most N newest sessions (0 = all)")
 	baselinePath := fs.String("baseline", "", "With --all, compare the batch against a saved baseline file")
 	writeBaseline := fs.String("write-baseline", "", "With --all, write the current batch result as the new baseline file")
@@ -231,6 +232,12 @@ func runAuditCLI(args []string) error {
 	}
 
 	batchMode := *all
+	if batchMode && strings.TrimSpace(*sessionFile) != "" {
+		return errors.New("--all audits the store; drop --session-file (or audit that file without --all)")
+	}
+	if batchMode && fs.NArg() > 0 {
+		return errors.New("--all takes no session id; drop the extra argument")
+	}
 	if !batchMode && fs.NArg() == 0 && strings.TrimSpace(*sessionFile) == "" {
 		return errors.New("audit requires a session id, --session-file, or --all")
 	}
@@ -369,8 +376,21 @@ func runAuditCLI(args []string) error {
 		if err != nil {
 			return err
 		}
-		// URL flags used to be accepted under --all and silently ignored, which
-		// made `--check-urls` look like a gate that ran. Honour them per session.
+		// A debate someone is running right now has no verdict yet. Counting it as
+		// a failure makes an archive gate red for no reason, and silently counting
+		// it as a pass would hide real incompleteness — so skip it and say how many.
+		skippedRunning := 0
+		if !*includeRunning {
+			kept := make([]*debate.Session, 0, len(sessions))
+			for _, sess := range sessions {
+				if sess != nil && sess.Status == debate.SessionRunning {
+					skippedRunning++
+					continue
+				}
+				kept = append(kept, sess)
+			}
+			sessions = kept
+		}
 		// URL flags used to be accepted under --all and silently ignored, which
 		// made `--check-urls` look like a gate that ran. Build a per-session policy
 		// instead: URL evidence is cached per session, so one shared resolver
@@ -421,6 +441,9 @@ func runAuditCLI(args []string) error {
 			delta = debate.DiffBatch(batch, base)
 			haveDelta = true
 		}
+		if skippedRunning > 0 {
+			fmt.Fprintf(os.Stderr, "skipped %d running session(s)\n", skippedRunning)
+		}
 		if *asJSON {
 			// The batch document always carries both keys so a consumer can read
 			// one fixed shape; `delta` simply holds empty lists when no baseline
@@ -435,6 +458,9 @@ func runAuditCLI(args []string) error {
 			}
 		} else {
 			fmt.Print(debate.FormatBatchMarkdown(batch, *langFlag))
+			if skippedRunning > 0 {
+				fmt.Printf("\nskipped %d running session(s); pass --include-running to audit them\n", skippedRunning)
+			}
 			if haveDelta {
 				// One blank line between the batch report and the delta section
 				// keeps the combined document valid Markdown in one stream.

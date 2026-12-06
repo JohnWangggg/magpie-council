@@ -85,6 +85,14 @@ func FormatBatchMarkdown(batch BatchReport, lang string) string {
 	if !batch.OK() {
 		verdict = failLabel
 	}
+	// Zero sessions is neither a pass nor a failure: nothing was examined.
+	if batch.Sessions == 0 {
+		if en {
+			verdict = "NOTHING AUDITED"
+		} else {
+			verdict = "未审计任何会话"
+		}
+	}
 	fmt.Fprintf(&out, "# %s: %s\n\n", title, verdict)
 	if en {
 		fmt.Fprintf(&out, "- sessions: %d (%d passed, %d failed)\n", batch.Sessions, batch.Passed, batch.Failed)

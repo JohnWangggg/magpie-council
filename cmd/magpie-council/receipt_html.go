@@ -18,6 +18,7 @@ func buildReceiptView(m bundleManifest, status debate.SignatureStatus, manifestV
 		CreatedAt:      m.CreatedAt,
 		ToolVersion:    m.ToolVersion,
 		Audit:          m.Audit,
+		Status:         m.Audit.Status,
 		Signature:      status,
 		Approvals:      m.Audit.Approvals,
 		Verified:       true,

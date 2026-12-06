@@ -131,3 +131,37 @@ func TestRenderSortedFiles(t *testing.T) {
 		t.Fatal("files should be sorted for a stable diff")
 	}
 }
+
+func TestRunningSessionShowsInProgressNotFailure(t *testing.T) {
+	// A debate that has not finished has no verdict to audit. Calling it a failed
+	// audit would accuse work that is still running.
+	v := fixture()
+	v.Status = debate.SessionRunning
+	v.Audit.OK = false
+	v.Audit.Issues = []debate.AuditIssue{
+		{Code: "session_not_completed", Severity: debate.AuditError},
+		{Code: "no_verdict", Severity: debate.AuditError},
+	}
+	out := Render(v)
+	if !strings.Contains(out, "辩论进行中") {
+		t.Fatal("running session should show an in-progress banner")
+	}
+	if strings.Contains(out, "审计未通过") {
+		t.Fatal("running session must not be reported as an audit failure")
+	}
+	if strings.Contains(out, "session_not_completed") {
+		t.Fatal("running session should not list not-yet-relevant findings")
+	}
+	if strings.Contains(out, "怎么修") {
+		t.Fatal("running session should not offer fixes for work in progress")
+	}
+}
+
+func TestCompletedSessionStillShowsFailure(t *testing.T) {
+	v := fixture()
+	v.Status = debate.SessionCompleted
+	out := Render(v)
+	if !strings.Contains(out, "审计未通过") {
+		t.Fatal("a completed failing session must still say it failed")
+	}
+}

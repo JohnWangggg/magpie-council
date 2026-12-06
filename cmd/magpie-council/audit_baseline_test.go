@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -440,5 +442,44 @@ func TestEmptyArchiveFailsTheGate(t *testing.T) {
 	// caller did not ask for a gate.
 	if err := runAuditCLI([]string{"--data-dir", empty, "--all"}); err != nil {
 		t.Fatalf("advisory audit of an empty archive should not fail: %v", err)
+	}
+}
+
+func TestBatchSkipsRunningByDefault(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := &debate.Session{
+		ID: "run-done", Status: debate.SessionCompleted, Topic: "done", Provider: "auto", Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
+		}},
+	}
+	live := &debate.Session{ID: "run-live", Status: debate.SessionRunning, Topic: "live", Provider: "auto", Mode: "fast", MaxRounds: 1}
+	// Sign the completed one so --require-signature isolates the running-session
+	// behaviour under test.
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := debate.SignSession(done, key); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []*debate.Session{done, live} {
+		if _, err := st.Save(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A live debate must not turn the gate red.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--require-signature"}); err != nil {
+		t.Fatalf("running session should be skipped, not failed: %v", err)
+	}
+	// But asking for it explicitly should surface it.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--include-running", "--require-signature"}); err == nil {
+		t.Fatal("--include-running should audit the live session")
 	}
 }

@@ -106,3 +106,32 @@ func TestPruneDoesNotTouchRunningEvenWhenOtherStatusesNamed(t *testing.T) {
 		t.Fatal("running session must survive a status-scoped prune")
 	}
 }
+
+func TestTrashActionsAreExclusiveAndConfirmed(t *testing.T) {
+	dir := t.TempDir()
+	// Conflicting actions used to run the first one and ignore the rest, which
+	// silently emptied the trash.
+	if err := runTrashCLI([]string{"--data-dir", dir, "--empty", "--restore", "latest"}); err == nil {
+		t.Fatal("combining --empty and --restore should be refused")
+	}
+	if err := runTrashCLI([]string{"--data-dir", dir, "--empty"}); err == nil {
+		t.Fatal("--empty without --force should be refused")
+	}
+	if err := runTrashCLI([]string{"--data-dir", dir, "--purge", "x"}); err == nil {
+		t.Fatal("--purge without --force should be refused")
+	}
+	// Listing is always safe.
+	if err := runTrashCLI([]string{"--data-dir", dir}); err != nil {
+		t.Fatalf("listing trash should work: %v", err)
+	}
+}
+
+func TestAuditAllRejectsSessionFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--session-file", "/tmp/whatever.json"}); err == nil {
+		t.Fatal("--all with --session-file is contradictory and should be refused")
+	}
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "some-session-id"}); err == nil {
+		t.Fatal("--all with a positional id should be refused")
+	}
+}
