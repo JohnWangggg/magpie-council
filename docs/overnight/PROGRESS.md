@@ -1030,3 +1030,21 @@ even though the winner was serving.
 - `--allow-incomplete` warns that the sealed verdict may change.
 - Gate: **282 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   7 plugin host tests pass.
+
+## 2026-12-10 18:00 — P0.2 closed, P1.1 version single-source
+
+- P0.2: added the expiry boundary (valid at exp-1s, rejected at exp itself) and a
+  test that a bogus scoped token answers identically for an existing and a missing
+  session, so the endpoint is not an id oracle.
+- P1.1: `scripts/version.mjs` reads the canonical version from
+  `cmd/magpie-council/main.go` and checks or rewrites `server.json` (both fields),
+  root and plugin `package.json`, `npm/package.json`, `.claude-plugin/plugin.json`,
+  both README badges, and the CHANGELOG header — 9 files, one input.
+  - CI runs `--check`; the release job also refuses `tag != version` and any
+    `-dev`/`-rc` suffix before building.
+  - Verified both directions: editing `server.json` makes `--check` fail loudly, and
+    `--set 0.2.24-dev` restores it byte-for-byte.
+- Plugin now has `npm test` (`node --test index.test.mjs`); the root manifest drops
+  `scripts` because its paths are relative to `magpie-plugin/`.
+- Gate: **284 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  7 plugin tests pass.

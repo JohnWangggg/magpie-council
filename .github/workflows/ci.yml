@@ -44,7 +44,7 @@ jobs:
           CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -o /tmp/magpie-council-win-arm64.exe ./cmd/magpie-council
 
       - name: Test the plugin host lifecycle
-        run: node --test magpie-plugin/index.test.mjs
+        run: npm --prefix magpie-plugin test
 
       - name: Check JS syntax, manifests, and icon sync
         run: |
@@ -88,6 +88,9 @@ jobs:
         with:
           # Node 20 is EOL; the manifest script only uses fs/path, so 24 is safe.
           node-version: "24"
+
+      - name: Check version consistency
+        run: node scripts/version.mjs --check
 
       - name: Check the root manifest is in sync
         run: node scripts/sync-root-manifest.mjs --check

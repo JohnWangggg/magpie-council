@@ -26,6 +26,9 @@ const prefixPath = (value) => {
 };
 
 manifest.private = true;
+// The root manifest exists for discovery, not to be run: a copied "test" or
+// "build" script would point at paths relative to magpie-plugin/.
+delete manifest.scripts;
 manifest.main = prefixPath(source.main);
 if (typeof source.exports === "string") manifest.exports = prefixPath(source.exports);
 if (Array.isArray(source.files)) manifest.files = source.files.map(prefixPath);

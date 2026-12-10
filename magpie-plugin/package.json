@@ -76,5 +76,8 @@
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
     "access": "public"
+  },
+  "scripts": {
+    "test": "node --test index.test.mjs"
   }
 }

@@ -165,3 +165,48 @@ func TestScopedTokenCannotReachWriteAPI(t *testing.T) {
 		t.Fatalf("header auth accepted a scoped token: %d", rec.Code)
 	}
 }
+
+func TestScopedTokenExpiryBoundary(t *testing.T) {
+	secret := []byte("secret")
+	exp := time.Now().Add(time.Minute).Truncate(time.Second)
+	tok := issueScopedToken(secret, "receipt", "sess-1", exp)
+
+	// Valid strictly before expiry...
+	if !verifyScopedToken(secret, "receipt", "sess-1", tok, exp.Add(-time.Second)) {
+		t.Fatal("token rejected one second before expiry")
+	}
+	// ...and not at the expiry instant itself, so "expired" has one definition.
+	if verifyScopedToken(secret, "receipt", "sess-1", tok, exp) {
+		t.Fatal("token accepted at its expiry instant")
+	}
+	if verifyScopedToken(secret, "receipt", "sess-1", tok, exp.Add(time.Second)) {
+		t.Fatal("token accepted after expiry")
+	}
+}
+
+func TestScopedAuthDoesNotLeakSessionExistence(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	if _, err := srv.store.Save(&debate.Session{
+		ID: "exists-1", Status: debate.SessionCompleted, Topic: "t", Provider: "auto", Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "127.0.0.1:3497"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	// A bogus token must look the same whether or not the session exists; otherwise
+	// the endpoint is an oracle for which ids are present.
+	a := get("/api/sessions/exists-1/receipt?st=v1.9999999999.bogus")
+	b := get("/api/sessions/missing-1/receipt?st=v1.9999999999.bogus")
+	if a.Code != http.StatusForbidden || b.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for both, got %d and %d", a.Code, b.Code)
+	}
+	if a.Body.String() != b.Body.String() {
+		t.Fatalf("responses differ by session existence: %q vs %q", a.Body.String(), b.Body.String())
+	}
+}

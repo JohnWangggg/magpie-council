@@ -20,6 +20,14 @@ If you fork or rename the repository, replace `JohnWangggg` in those files befor
 
 Magpie's built-in MCP Market queries the official MCP Registry (`registry.modelcontextprotocol.io/v0/servers`). Using stdio MCP gives `council_debate` unlimited execution time and 12s `notifications/progress` heartbeats (unlike Magpie's `tool` hook, which has a hard 55s timeout).
 
+0. **Cut the version in one place**:
+   ```bash
+   node scripts/version.mjs --set X.Y.Z   # rewrites CLI, manifests, badges, CHANGELOG
+   node scripts/version.mjs --check       # CI runs this too
+   ```
+   The release workflow refuses a tag that disagrees with the source version, and
+   refuses any `-dev`/`-rc` suffix, so a wrong tag fails before anything is built.
+
 1. **Tag a GitHub Release** (`.github/workflows/release.yml` + `.goreleaser.yaml` automatically build multi-OS Go binaries and `checksums.txt`):
    ```bash
    git tag vX.Y.Z

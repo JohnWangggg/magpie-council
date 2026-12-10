@@ -17,6 +17,22 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify the tag matches the source version
+        # A tag that disagrees with the binary version ships a release whose
+        # --version output lies; refuse before building anything.
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          node scripts/version.mjs --check
+          version=$(node -p "require('./npm/package.json').version")
+          if [ "$tag" != "$version" ]; then
+            echo "tag v$tag does not match source version $version" >&2
+            exit 1
+          fi
+          case "$version" in
+            *-*) echo "refusing to release a pre-release version $version" >&2; exit 1 ;;
+          esac
+
       - name: Set up Go
         uses: actions/setup-go@v7
         with:

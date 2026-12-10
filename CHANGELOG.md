@@ -6,6 +6,11 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Added
 
+- **One version input**: `node scripts/version.mjs --check|--set` covers the CLI
+  constant, `server.json`, both package manifests, the Claude plugin, README badges,
+  and the CHANGELOG header. CI fails on drift, and the release workflow refuses a
+  tag that disagrees with the source version or carries a `-dev` suffix.
+- `npm --prefix magpie-plugin test` is the plugin's test entry, used by CI.
 - **Bundle policy digest**: `bundle --policy` records `policy_sha256` over the
   normalized policy, and `bundle verify` recomputes it. An unsigned bundle whose
   recorded gates were edited now fails instead of silently proving weaker ones, and
