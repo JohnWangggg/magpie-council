@@ -43,6 +43,10 @@ type bundleManifest struct {
 	// Policy records the gates this bundle was sealed under, so a recipient can
 	// see what "passed" meant instead of guessing from the flags of the day.
 	Policy *policyFile `json:"policy,omitempty"`
+	// PolicySHA256 is the digest of the canonical policy JSON. It is covered by
+	// the manifest signature, so a recipient holding the policy file can prove the
+	// gates were not rewritten; without it they would have to deep-compare structs.
+	PolicySHA256 string `json:"policy_sha256,omitempty"`
 	// BundleSignature covers this manifest (with the field itself omitted), so
 	// derived files such as adr.md and audit.md cannot be rewritten together
 	// with their hashes. The session signature alone only covers session.json.
@@ -55,6 +59,18 @@ type bundleSignature struct {
 	Signature     string    `json:"signature"`
 	SignedAt      time.Time `json:"signed_at"`
 	PayloadSHA256 string    `json:"payload_sha256"`
+}
+
+// policyDigest is stable across runs: the policy struct has no map ordering issue
+// because encoding/json sorts map keys, and all fields are normalized by
+// loadPolicyFile before it reaches here.
+func policyDigest(p policyFile) (string, error) {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // manifestPayload returns the canonical bytes a bundle signature covers.
@@ -142,8 +158,11 @@ func runBundleCLI(args []string) error {
 	}
 	// A receipt attests a decision. Sealing a debate that is still running produces
 	// a document that stops being true the moment the next round lands.
-	if sess.Status == debate.SessionRunning && !*allowIncomplete {
-		return errors.New("session is still running; wait for it to finish, or pass --allow-incomplete to seal the current state")
+	if sess.Status == debate.SessionRunning {
+		if !*allowIncomplete {
+			return errors.New("session is still running; wait for it to finish, or pass --allow-incomplete to seal the current state")
+		}
+		fmt.Fprintf(os.Stderr, "warning: sealing a running session; its verdict may change after this receipt is written\n")
 	}
 
 	sessionJSON, err := json.MarshalIndent(sess, "", "  ")
@@ -231,6 +250,13 @@ func runBundleCLI(args []string) error {
 	for name, data := range files {
 		sum := sha256.Sum256(data)
 		manifest.Files[name] = bundleFile{SHA256: hex.EncodeToString(sum[:]), Size: len(data)}
+	}
+	if manifest.Policy != nil {
+		digest, err := policyDigest(*manifest.Policy)
+		if err != nil {
+			return err
+		}
+		manifest.PolicySHA256 = digest
 	}
 	if strings.TrimSpace(*signKey) != "" {
 		key, err := signing.LoadPrivateKey(*signKey)
@@ -363,6 +389,19 @@ func runBundleVerifyCLI(args []string) error {
 			problems = append(problems, "bundle recorded no policy; cannot compare")
 		} else if !samePolicy(*manifest.Policy, want) {
 			problems = append(problems, "bundle was sealed under a different policy")
+		} else if manifest.PolicySHA256 != "" {
+			if got, err := policyDigest(want); err == nil && !strings.EqualFold(got, manifest.PolicySHA256) {
+				problems = append(problems, "policy digest mismatch: the recorded policy is not byte-identical to the expected one")
+			}
+		}
+	}
+	if manifest.PolicySHA256 != "" {
+		if manifest.Policy == nil {
+			problems = append(problems, "policy digest present but no policy recorded")
+		} else if got, err := policyDigest(*manifest.Policy); err != nil {
+			problems = append(problems, "policy digest: "+err.Error())
+		} else if !strings.EqualFold(got, manifest.PolicySHA256) {
+			problems = append(problems, "policy digest mismatch: the recorded policy was edited after sealing")
 		}
 	}
 
@@ -473,7 +512,10 @@ func runBundleVerifyCLI(args []string) error {
 		if manifestPresent {
 			fmt.Printf("manifest signature: valid (%s)\n", manifestFingerprint)
 		} else {
-			fmt.Println("manifest signature: unsigned")
+			fmt.Println("manifest signature: unsigned (hashes are checked against manifest.json, which is itself not authenticated)")
+		}
+		if manifest.PolicySHA256 != "" {
+			fmt.Printf("policy digest: %s (matches the recorded policy)\n", manifest.PolicySHA256[:16])
 		}
 		return nil
 	}
@@ -481,6 +523,18 @@ func runBundleVerifyCLI(args []string) error {
 		fmt.Fprintf(os.Stderr, "error: %s\n", p)
 	}
 	return errors.New("bundle verification failed")
+}
+
+// Bundle size limits. They are variables so tests can lower them without
+// materializing hundreds of megabytes.
+var bundleLimits = struct {
+	Manifest int64
+	Entry    int64
+	Total    int64
+}{
+	Manifest: 4 << 20,
+	Entry:    64 << 20,
+	Total:    256 << 20,
 }
 
 func readBundle(path string) (bundleManifest, map[string][]byte, error) {
@@ -491,19 +545,46 @@ func readBundle(path string) (bundleManifest, map[string][]byte, error) {
 	}
 	defer zr.Close()
 	files := map[string][]byte{}
+	var total int64
 	for _, f := range zr.File {
 		name := filepath.ToSlash(f.Name)
-		if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "..") {
+		// A backslash would survive ToSlash on Unix and let "..\..\x" through; a
+		// name containing ".." anywhere is refused regardless of where it lands.
+		if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "..") || strings.Contains(name, "\\") {
 			return manifest, nil, fmt.Errorf("unsafe bundle entry %q", f.Name)
+		}
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		// Two entries with one name let a verifier and a reader disagree about which
+		// bytes they mean, so a bundle with duplicates is not a bundle.
+		if _, dup := files[name]; dup {
+			return manifest, nil, fmt.Errorf("duplicate bundle entry %q", f.Name)
+		}
+		limit := bundleLimits.Entry
+		if name == "manifest.json" {
+			limit = bundleLimits.Manifest
+		}
+		if f.UncompressedSize64 > uint64(limit) {
+			return manifest, nil, fmt.Errorf("bundle entry %q is larger than %d bytes", f.Name, limit)
 		}
 		rc, err := f.Open()
 		if err != nil {
 			return manifest, nil, err
 		}
-		data, err := io.ReadAll(io.LimitReader(rc, 100<<20))
+		// Read one byte past the limit so a truncated read is reported as oversize
+		// instead of silently hashing a prefix.
+		data, err := io.ReadAll(io.LimitReader(rc, limit+1))
 		rc.Close()
 		if err != nil {
 			return manifest, nil, err
+		}
+		if int64(len(data)) > limit {
+			return manifest, nil, fmt.Errorf("bundle entry %q is larger than %d bytes", f.Name, limit)
+		}
+		total += int64(len(data))
+		if total > bundleLimits.Total {
+			return manifest, nil, fmt.Errorf("bundle is larger than %d bytes", bundleLimits.Total)
 		}
 		files[name] = data
 	}

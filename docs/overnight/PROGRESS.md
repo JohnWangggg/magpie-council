@@ -1013,3 +1013,20 @@ even though the winner was serving.
   and by header auth.
 - Gate: **275 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   7 plugin host tests pass.
+
+## 2026-12-10 17:45 — P0.4 bundle immutability
+
+- Manifest now records `policy_sha256` over the normalized policy struct. Verify
+  recomputes it, so an unsigned bundle whose policy block was edited fails with
+  "policy digest mismatch" instead of quietly proving weaker gates. `--expect-policy`
+  compares the digest too, and formatting (key order, explicit `false`) does not
+  change it — tested.
+- `readBundle` rejects duplicate entries (two entries with one name let a reader and
+  a verifier hash different bytes), backslash traversal that `filepath.ToSlash`
+  leaves intact on Unix, and entries/archives over a size limit. It reads one byte
+  past the limit so a truncated read is reported as oversize rather than hashing a
+  prefix. Limits are variables (<4 MiB manifest, <64 MiB entry, <256 MiB total) so
+  tests can lower them.
+- `--allow-incomplete` warns that the sealed verdict may change.
+- Gate: **282 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  7 plugin host tests pass.

@@ -6,6 +6,15 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Added
 
+- **Bundle policy digest**: `bundle --policy` records `policy_sha256` over the
+  normalized policy, and `bundle verify` recomputes it. An unsigned bundle whose
+  recorded gates were edited now fails instead of silently proving weaker ones, and
+  `--expect-policy` accepts a policy written with different key order or explicit
+  false values.
+- **Bundle reader hardening**: duplicate zip entries, backslash traversal, and
+  entries or archives past a size limit are rejected. A truncated read is reported
+  as oversize instead of hashing a prefix.
+- `bundle --allow-incomplete` prints a warning that the verdict may change.
 - **`/api/health` now carries a contract**: `protocol` (`council.ui/v1`), `instance`,
   `pid`, `started_at`, and `address`. A plugin host on a shared port can tell our
   daemon from a stranger's HTTP server, and a page that reached the wrong port is
