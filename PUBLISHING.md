@@ -1,5 +1,7 @@
 # Publishing `magpie-council` for Magpie Search & 1-Click Install
 
+> 后续路线图与发布前未完成项见 [`docs/roadmap/2026-12.md`](./docs/roadmap/2026-12.md)。本文件中的发布命令只应在明确批准发布时执行；审查和候选验证不得打 tag、推送远端或修改用户系统配置。
+
 This repository includes ready-to-use manifests aligned with the [official Magpie Plugin Docs](https://usemagpie.ai/docs/zh/plugins), [magpie-community/plugins](https://github.com/magpie-community/plugins), and the Official MCP Registry.
 
 The GitHub owner is already configured as `JohnWangggg` in:
@@ -29,12 +31,15 @@ Magpie's built-in MCP Market queries the official MCP Registry (`registry.modelc
    npm publish --access public
    ```
 3. **Publish `server.json` to the Official MCP Registry**:
+   Push the release tag, then let `.github/workflows/mcp-registry.yml` publish through GitHub Actions OIDC after the npm version becomes visible. It also retries the registry publish when the registry's npm mirror lags.
+
+   For a manual, already-authenticated local publish only:
    ```bash
    # Install mcp-publisher from https://github.com/modelcontextprotocol/registry
    mcp-publisher login github
    mcp-publisher publish
    ```
-   Once published, any Magpie user can search **`magpie-council`** directly inside **Library › MCP › Market** and install it with one click.
+   Do not rely on a cached local JWT for releases; it expires. Once published, any Magpie user can search **`magpie-council`** directly inside **Library › MCP › Market** and install it with one click.
 
 ---
 
