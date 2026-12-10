@@ -1071,3 +1071,19 @@ called a deliberate stop a broken debate.
   `failed` to `cancelled`.
 - Gate: **291 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   7 plugin tests, version check consistent.
+
+## 2026-12-10 18:35 — P1.2 daemon observability
+
+- The plugin now emits one `event=<name>` line per lifecycle transition
+  (`spawn`, `adopt`, `port_foreign`, `lost_bind_race`, `exit`, `stale_handle`,
+  `start_failed`) instead of prose, so `grep "event=" ` in Magpie's log answers
+  "what happened to 3493" directly.
+- The daemon logs `event=listen addr=… version=… idle_timeout=…` and
+  `event=idle_exit idle_for=…`; `/api/health` reports `idle_timeout` too.
+- **Found a real defect while writing the soak test**: `ensureStarted` ignored the
+  requested port when a daemon was cached, so changing the `port` plugin option kept
+  serving the old one. It now notices the port change and restarts.
+- Soak test: five SIGKILL/open cycles on one port, asserting one respawn per crash
+  and exactly one listener at the end.
+- Gate: **292 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  8 plugin tests, version + manifest checks clean.

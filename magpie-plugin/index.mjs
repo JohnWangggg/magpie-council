@@ -24,6 +24,18 @@ let lastOptions = {};
 let restartCount = 0;
 let restartTimer = null;
 
+// One line per lifecycle event, key=value, so a user can grep "event=" in
+// Magpie's app log and see exactly what the daemon did without reading prose.
+function logEvent(event, fields = {}) {
+  const parts = [`event=${event}`];
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === undefined || v === null || v === "") continue;
+    const raw = String(v);
+    parts.push(`${k}=${/\s/.test(raw) ? JSON.stringify(raw) : raw}`);
+  }
+  console.log(`[magpie-council] ${parts.join(" ")}`);
+}
+
 function parsePort(raw) {
   if (raw === undefined || raw === null || raw === "") return DEFAULT_PORT;
   const n = Number(raw);
@@ -155,11 +167,14 @@ async function startService(options = {}) {
   const probe = await probeService(port);
   if (probe.state === "council" || probe.state === "legacy") {
     if (probe.state === "legacy") {
-      console.log(`[magpie-council] adopting a daemon without a protocol field${describeService(probe.info)}`);
+      logEvent("adopt", { port, protocol: "missing", version: probe.info?.version, pid: probe.info?.pid });
+    } else {
+      logEvent("adopt", { port, version: probe.info?.version, instance: probe.info?.instance, pid: probe.info?.pid });
     }
     return { url, port, owned: false, service: probe.info };
   }
   if (probe.state === "foreign") {
+    logEvent("port_foreign", { port, detail: probe.detail });
     throw new Error(
       `port ${port} is already used by another local service (${probe.detail}); ` +
         `set a different "port" via Magpie Plugin Options`
@@ -201,11 +216,12 @@ async function startService(options = {}) {
   }
 
   child.on("error", (err) => {
-    console.error(`[magpie-council] failed to spawn ${bin}: ${err?.message || err}`);
+    logEvent("spawn_error", { binary: bin, error: err?.message || String(err) });
   });
 
-  child.on("exit", () => {
+  child.on("exit", (code, signal) => {
     if (childProc === child) {
+      logEvent("exit", { code, signal, restart: !shuttingDown });
       childProc = null;
       service = null;
       if (!shuttingDown && restartCount < 5) {
@@ -219,6 +235,7 @@ async function startService(options = {}) {
     }
   });
 
+  logEvent("spawn", { port, binary: bin, idle });
   const ready = await waitForHealth(port, START_TIMEOUT_MS);
   if (ready && child.exitCode !== null) {
     // Our child lost the bind race and exited, but the winner answers health:
@@ -232,9 +249,11 @@ async function startService(options = {}) {
     // exits. If the winner is healthy, adopt it instead of reporting a failure
     // the page would render as "not connected".
     if ((await probePort(port)) === "council") {
+      logEvent("lost_bind_race", { port });
       if (childProc === child) childProc = null;
       return { url, port, owned: false, service: (await probeService(port)).info };
     }
+    logEvent("start_failed", { port, binary: bin });
     try {
       child.kill("SIGTERM");
     } catch {}
@@ -252,9 +271,17 @@ function ensureStarted(options = {}) {
   // Never trust the cached handle: another host may have killed the daemon, or it
   // may have hit its idle timeout. Every page open re-checks and restarts.
   starting = (async () => {
+    const wantPort = parsePort(options.port);
+    if (service && service.port !== wantPort) {
+      // The operator changed the port option (or a different caller asked for
+      // another one). Reusing the old daemon would leave the page pointing at the
+      // wrong address while health checks kept succeeding.
+      logEvent("port_changed", { from: service.port, to: wantPort });
+      service = null;
+    }
     if (service) {
       if ((await probePort(service.port)) === "council") return service;
-      console.error("[magpie-council] previous UI service is gone; starting a new one");
+      logEvent("stale_handle", { port: service.port });
       service = null;
     }
     return startService(options);

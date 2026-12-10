@@ -248,6 +248,7 @@ func runUICLI(ctx context.Context, args []string) error {
 	}
 
 	uiSrv.SetListenAddress(*addr)
+	uiSrv.SetIdleTimeout(*idleTimeout)
 	tracker := newActivityTracker()
 	httpSrv := &http.Server{
 		Addr:              *addr,
@@ -263,7 +264,8 @@ func runUICLI(ctx context.Context, args []string) error {
 		_ = httpSrv.Shutdown(shutCtx)
 	}()
 
-	fmt.Fprintf(os.Stderr, "[magpie-council] UI listening on http://%s (gateway: %s)\n", *addr, client.BaseURL())
+	fmt.Fprintf(os.Stderr, "[magpie-council] event=listen addr=%s version=%s gateway=%s idle_timeout=%s\n",
+		*addr, version, client.BaseURL(), *idleTimeout)
 
 	// A daemon started by a plugin host must not outlive its usefulness: the host
 	// is gone, nothing reaps the child, and the next Magpie launch would find the
@@ -278,7 +280,7 @@ func runUICLI(ctx context.Context, args []string) error {
 					return
 				case <-ticker.C:
 					if tracker.idle(*idleTimeout) {
-						fmt.Fprintf(os.Stderr, "[magpie-council] idle for %s, shutting down\n", *idleTimeout)
+						fmt.Fprintf(os.Stderr, "[magpie-council] event=idle_exit idle_for=%s\n", *idleTimeout)
 						shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 						_ = httpSrv.Shutdown(shutCtx)
 						cancel()

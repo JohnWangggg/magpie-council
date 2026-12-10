@@ -6,6 +6,15 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Added
 
+- **Daemon lifecycle is greppable**: the plugin logs one `event=<name>` line per
+  transition (`spawn`, `adopt`, `port_foreign`, `lost_bind_race`, `exit`,
+  `stale_handle`, `start_failed`), and the daemon logs `event=listen` /
+  `event=idle_exit`. `/api/health` also reports `idle_timeout`, so a page that
+  reached a daemon can explain when it will disappear.
+- The plugin re-reads the requested port: changing the `port` option no longer
+  keeps serving the old daemon while health checks pass.
+- Soak test: five crash/open cycles on one port must cost exactly one respawn each
+  and leave exactly one listener.
 - **`cancelled` is its own terminal state.** A run the operator stops used to be
   recorded as `failed`, so audits, receipts, and the archive badge accused a
   deliberate stop of being a broken debate. Cancelled sessions are skipped by

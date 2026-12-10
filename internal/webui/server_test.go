@@ -440,3 +440,37 @@ func TestDashboardHasStaleSignatureResignHint(t *testing.T) {
 		t.Error("dashboard.html does not gate the re-sign hint on an invalid signature")
 	}
 }
+
+func TestHealthReportsIdentityAndIdleTimeout(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	srv.SetListenAddress("127.0.0.1:3493")
+	srv.SetIdleTimeout(20 * time.Minute)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	req.Host = "127.0.0.1:3493"
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("health: %d", rec.Code)
+	}
+	var got struct {
+		Service     string `json:"service"`
+		Protocol    string `json:"protocol"`
+		Instance    string `json:"instance"`
+		PID         int    `json:"pid"`
+		Address     string `json:"address"`
+		IdleTimeout string `json:"idle_timeout"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Service != "magpie-council" || got.Protocol != HealthProtocol {
+		t.Fatalf("identity = %+v", got)
+	}
+	if got.Instance == "" || got.PID == 0 || got.Address != "127.0.0.1:3493" {
+		t.Fatalf("identity fields = %+v", got)
+	}
+	if got.IdleTimeout != "20m0s" {
+		t.Fatalf("idle timeout = %q", got.IdleTimeout)
+	}
+}

@@ -10,6 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "council-plugin-test-"));
@@ -43,15 +44,30 @@ const pids = () =>
     ? fs.readFileSync(pidFile, "utf8").trim().split("\n").filter(Boolean).map(Number)
     : [];
 
-const health = async () => {
+const healthOn = async (p = port) => {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+    const res = await fetch(`http://127.0.0.1:${p}/api/health`);
     const body = await res.json();
     return body.service === "magpie-council";
   } catch {
     return false;
   }
 };
+const health = () => healthOn(port);
+const waitDown = async (p) => {
+  for (let i = 0; i < 50 && (await healthOn(p)); i++) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const lastPid = () => pids().at(-1);
 
 const killAll = () => {
   for (const pid of pids()) {
@@ -151,4 +167,32 @@ test("a daemon without a protocol field is adopted for compatibility", async () 
   await plugin.default.server({}, { port: otherPort, binary: bin });
   assert.equal(starts(), before, "spawned a second daemon instead of adopting a legacy one");
   await new Promise((resolve) => other.close(resolve));
+});
+
+// Soak: the failure mode we actually shipped was repeated open/close and crashes.
+test("soak: repeated crash/open cycles leave exactly one daemon", async () => {
+  const soakPort = await freePort();
+  const before = starts();
+
+  for (let i = 0; i < 5; i++) {
+    await plugin.default.server({}, { port: soakPort, binary: bin });
+    assert.equal(await healthOn(soakPort), true, `cycle ${i}: daemon not healthy`);
+    const pid = lastPid();
+    process.kill(pid, "SIGKILL"); // simulate the crash case, not a clean exit
+    await waitDown(soakPort);
+  }
+  await plugin.default.server({}, { port: soakPort, binary: bin });
+  assert.equal(await healthOn(soakPort), true);
+  assert.equal(starts() - before, 6, "each crash should cost exactly one respawn");
+
+  // Exactly one daemon is left for that port; leftovers would fight on the next open.
+  const survivors = pids().filter(alive);
+  const forPort = survivors.filter((pid) => {
+    try {
+      return execFileSync("lsof", ["-nP", "-iTCP:" + soakPort, "-sTCP:LISTEN", "-t"]).toString().trim() === String(pid);
+    } catch {
+      return false;
+    }
+  });
+  assert.equal(forPort.length, 1, `expected one listener, found ${forPort.length}`);
 });

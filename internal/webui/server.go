@@ -67,9 +67,16 @@ type Server struct {
 
 	// Identity for /api/health. A plugin host may adopt a daemon started by
 	// another host, so the answer has to say which instance it is talking to.
-	instance  string
-	startedAt time.Time
-	listenAt  string
+	instance    string
+	startedAt   time.Time
+	listenAt    string
+	idleTimeout time.Duration
+}
+
+// SetIdleTimeout records the configured idle exit so /api/health can explain why
+// a daemon disappeared instead of leaving the page to guess.
+func (s *Server) SetIdleTimeout(d time.Duration) {
+	s.idleTimeout = d
 }
 
 // SetListenAddress records the address the daemon actually bound. It is reported
@@ -435,16 +442,21 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "null")
 		w.Header().Set("Vary", "Origin")
 	}
+	idle := ""
+	if s.idleTimeout > 0 {
+		idle = s.idleTimeout.String()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":         true,
-		"service":    "magpie-council",
-		"protocol":   HealthProtocol,
-		"version":    s.version,
-		"instance":   s.instance,
-		"pid":        os.Getpid(),
-		"started_at": s.startedAt.UTC().Format(time.RFC3339),
-		"address":    s.listenAt,
-		"magpie_url": s.magpieURL,
+		"ok":           true,
+		"idle_timeout": idle,
+		"service":      "magpie-council",
+		"protocol":     HealthProtocol,
+		"version":      s.version,
+		"instance":     s.instance,
+		"pid":          os.Getpid(),
+		"started_at":   s.startedAt.UTC().Format(time.RFC3339),
+		"address":      s.listenAt,
+		"magpie_url":   s.magpieURL,
 	})
 }
 
