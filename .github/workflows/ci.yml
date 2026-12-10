@@ -35,7 +35,7 @@ jobs:
       - name: Run Go vet and race tests
         run: |
           go vet ./...
-          go test -race -count=1 ./...
+          go test -race -count=1 -timeout 12m ./...
 
       - name: Cross-compile smoke check
         run: |
@@ -98,7 +98,10 @@ jobs:
   macos:
     name: macOS (race tests)
     runs-on: macos-latest
-    timeout-minutes: 15
+    # macOS runners queue hard; 15 minutes was consumed before a runner was even
+    # assigned (the job ended with no steps run). Give the queue room, and keep the
+    # actual test time bounded by `go test -timeout` below.
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -111,4 +114,4 @@ jobs:
       - name: Run Go vet and race tests
         run: |
           go vet ./...
-          go test -race -count=1 ./...
+          go test -race -count=1 -timeout 12m ./...
