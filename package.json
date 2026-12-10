@@ -68,7 +68,8 @@
     "options": {
       "port": 3493,
       "binary": "",
-      "gatewayUrl": ""
+      "gatewayUrl": "",
+      "idleTimeout": "20m"
     }
   },
   "publishConfig": {

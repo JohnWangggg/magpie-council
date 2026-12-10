@@ -136,10 +136,12 @@ async function startService(options = {}) {
   const gw = typeof options.gatewayUrl === "string" ? options.gatewayUrl.trim() : "";
   if (gw) childEnv.MAGPIE_BASE_URL = gw;
 
-  const idle =
-    typeof options.idleTimeout === "string" && options.idleTimeout.trim()
-      ? options.idleTimeout.trim()
-      : DEFAULT_IDLE_TIMEOUT;
+  // Accept "20m", 1200 (seconds), or 0/"0" for "never exit".
+  const rawIdle = options.idleTimeout;
+  let idle = DEFAULT_IDLE_TIMEOUT;
+  if (rawIdle === 0 || rawIdle === "0") idle = "0";
+  else if (typeof rawIdle === "number" && rawIdle > 0) idle = `${rawIdle}s`;
+  else if (typeof rawIdle === "string" && rawIdle.trim()) idle = rawIdle.trim();
   // Passed via the environment, not a flag: a binary older than this plugin simply
   // ignores it, whereas an unknown flag would make the daemon refuse to start.
   childEnv.MAGPIE_COUNCIL_IDLE_TIMEOUT = idle;
