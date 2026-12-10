@@ -9,6 +9,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DEFAULT_PORT = 3493;
+// The daemon outlives this host, so it needs its own exit condition. A visible
+// page holds an SSE stream, which counts as activity, so this only fires after the
+// page is closed (or Magpie itself quits).
+const DEFAULT_IDLE_TIMEOUT = "20m";
+const START_TIMEOUT_MS = 12000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let starting = null;
@@ -103,7 +108,7 @@ async function probePort(port) {
   }
 }
 
-async function waitForHealth(port, timeoutMs = 4500) {
+async function waitForHealth(port, timeoutMs = START_TIMEOUT_MS) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if ((await probePort(port)) === "council") return true;
@@ -131,10 +136,23 @@ async function startService(options = {}) {
   const gw = typeof options.gatewayUrl === "string" ? options.gatewayUrl.trim() : "";
   if (gw) childEnv.MAGPIE_BASE_URL = gw;
 
+  const idle =
+    typeof options.idleTimeout === "string" && options.idleTimeout.trim()
+      ? options.idleTimeout.trim()
+      : DEFAULT_IDLE_TIMEOUT;
+  // Passed via the environment, not a flag: a binary older than this plugin simply
+  // ignores it, whereas an unknown flag would make the daemon refuse to start.
+  childEnv.MAGPIE_COUNCIL_IDLE_TIMEOUT = idle;
+
+  // detached: the daemon must survive this host. Magpie tears the plugin host down
+  // when its page closes, and killing the child there took the UI away from every
+  // other window that had adopted it. The idle timeout is what eventually ends it.
   const child = spawn(bin, ["ui", "--addr", `127.0.0.1:${port}`], {
     stdio: ["ignore", "ignore", "pipe"],
     env: childEnv,
+    detached: true,
   });
+  child.unref();
   childProc = child;
 
   // Always drain stderr so the 64KB OS pipe buffer can never deadlock the long-running UI daemon.
@@ -164,8 +182,22 @@ async function startService(options = {}) {
     }
   });
 
-  const ready = await waitForHealth(port, 4500);
+  const ready = await waitForHealth(port, START_TIMEOUT_MS);
+  if (ready && child.exitCode !== null) {
+    // Our child lost the bind race and exited, but the winner answers health:
+    // adopt it. Keeping our own dead handle would make the exit handler restart
+    // a second daemon for no reason.
+    if (childProc === child) childProc = null;
+    return { url, port, owned: false };
+  }
   if (!ready) {
+    // Two hosts can race to bind the same port; the loser sees EADDRINUSE and
+    // exits. If the winner is healthy, adopt it instead of reporting a failure
+    // the page would render as "not connected".
+    if ((await probePort(port)) === "council") {
+      if (childProc === child) childProc = null;
+      return { url, port, owned: false };
+    }
     try {
       child.kill("SIGTERM");
     } catch {}
@@ -179,9 +211,17 @@ async function startService(options = {}) {
 
 function ensureStarted(options = {}) {
   lastOptions = options || lastOptions;
-  if (service) return Promise.resolve(service);
   if (starting) return starting;
-  starting = startService(options)
+  // Never trust the cached handle: another host may have killed the daemon, or it
+  // may have hit its idle timeout. Every page open re-checks and restarts.
+  starting = (async () => {
+    if (service) {
+      if ((await probePort(service.port)) === "council") return service;
+      console.error("[magpie-council] previous UI service is gone; starting a new one");
+      service = null;
+    }
+    return startService(options);
+  })()
     .then((info) => {
       service = info;
       console.log(
@@ -199,16 +239,18 @@ function ensureStarted(options = {}) {
   return starting;
 }
 
+// shutdown releases this host's handles without touching the daemon. The daemon
+// is detached and other windows may be using it; it ends on its idle timeout.
+function shutdown() {
+  shuttingDown = true;
+  clearTimeout(restartTimer);
+  try {
+    childProc?.stderr?.destroy?.();
+  } catch {}
+}
+
 for (const sig of ["SIGINT", "SIGTERM", "exit"]) {
-  process.on(sig, () => {
-    shuttingDown = true;
-    clearTimeout(restartTimer);
-    if (childProc && !childProc.killed) {
-      try {
-        childProc.kill("SIGTERM");
-      } catch {}
-    }
-  });
+  process.on(sig, shutdown);
 }
 
 export default {
@@ -217,4 +259,5 @@ export default {
     await ensureStarted(options);
     return {};
   },
+  shutdown,
 };

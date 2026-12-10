@@ -2,6 +2,29 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.23] — 2026-12-10
+
+### Fixed
+
+- **The Magpie page sometimes said "暂未连上 127.0.0.1:3493"** even though a council
+  daemon was serving. Two plugin hosts could race for the port; the loser treated
+  `EADDRINUSE` as "failed to start" and the page rendered the connection error. It
+  now adopts the winner.
+- **Closing a Magpie window killed the daemon other windows were using.** The child
+  was spawned attached and killed on host shutdown. It is now detached and
+  independent, and every page open re-checks the cached handle, so a dead daemon is
+  restarted instead of silently reused.
+- The Chinese README documented the page plugin's port as `3497`; the manifest uses
+  `3493`.
+
+### Added
+
+- `ui --idle-timeout` (default `0`): exit after this long with no request and no open
+  stream. The plugin passes `20m` through `MAGPIE_COUNCIL_IDLE_TIMEOUT` so a daemon
+  it leaves behind cleans itself up, while an open page (SSE) keeps it alive. The
+  variable form means an older binary ignores it instead of refusing to start.
+- Plugin host lifecycle tests (`node --test magpie-plugin/index.test.mjs`) in CI.
+
 ## [0.2.22] — 2026-12-06
 
 ### Added

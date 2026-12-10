@@ -13,7 +13,7 @@
     <a href="PUBLISHING.md">发布指南</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.2.22-3b5fe0?style=flat-square" alt="Version 0.2.22">
+    <img src="https://img.shields.io/badge/version-0.2.23-3b5fe0?style=flat-square" alt="Version 0.2.23">
     <img src="https://img.shields.io/badge/Go-1.26%2B%20·%20零%20CGO-00ADD8?style=flat-square" alt="Go Zero CGO">
     <img src="https://img.shields.io/badge/Magpie-%3E%3D0.1.1340-6366f1?style=flat-square" alt="Magpie >=0.1.1340">
     <img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License">
@@ -305,17 +305,20 @@ magpie-council bundle verify receipt.zip \
 
 原生插件位于 [`magpie-plugin/`](magpie-plugin)，完整遵循 Magpie 官方 `kind: "page"` 规范：
 
-- **沙箱引导页（`page/index.html` + `page/boot.js`）**：运行在 `connect-src 'none'` 严格沙箱中，无任何内联脚本；通过 `_magpie/bridge.js` 读取主题、语言、插件选项与右键菜单动作，再跳转到 `window.magpie.service`（远程 `magpie web` 反代）或本机 `http://127.0.0.1:3497/`；旧版远程打开时自动展示 SSH 端口转发指引。
+- **沙箱引导页（`page/index.html` + `page/boot.js`）**：运行在 `connect-src 'none'` 严格沙箱中，无任何内联脚本；通过 `_magpie/bridge.js` 读取主题、语言、插件选项与右键菜单动作，再跳转到 `window.magpie.service`（远程 `magpie web` 反代）或本机 `http://127.0.0.1:3493/`；旧版远程打开时自动展示 SSH 端口转发指引。
 - **宿主守护（`index.mjs`）**：OpenCode v1 `export default { id, server }` 规范，自动复用或拉起 `magpie-council ui`，实时排空 `stderr` 防止管道阻塞，并带指数退避自动拉活与端口冲突明确提示。
 - **插件选项**（Magpie **插件 › 已安装 › Magpie Council › 选项** 或 `magpie plugin options`）：
 
 ```json
 {
-  "port": 3497,
+  "port": 3493,
   "binary": "",
-  "gatewayUrl": ""
+  "gatewayUrl": "",
+  "idleTimeout": "20m"
 }
 ```
+
+`idleTimeout` 控制守护进程在「没有请求、也没有打开的页面」之后多久自行退出（默认 `20m`，设为 `0` 表示永不退出）。它通过环境变量传给守护进程，所以旧版二进制会直接忽略它，不会因为不认识的参数启动失败。
 
 ## 常用环境变量
 
@@ -348,7 +351,8 @@ magpie-council bundle verify receipt.zip \
 ## 适用范围与说明
 
 - **为何工具走 stdio MCP 而非插件 `tool` 钩子**：Magpie 插件 `tool` 钩子存在 **55 秒硬超时**且无进度心跳；采用 stdio MCP 可稳定支撑多分钟的 `deep` 深度多轮辩论与 12s 心跳保活，同时避免在 Magpie 资源库里产生重复工具服务。
-- **默认端口选择**：默认使用 `3497`，避开官方社区页面已占用的端口（如 `page-window-warmup` 的 `3492`、`page-usage-tree` 的 `3494`、`page-harnessweight` 的 `3496`）；如有冲突可在插件选项中随时修改 `port`。
+- **默认端口选择**：页面插件默认使用 `3493`（`3497` 是 `@magpie-community/page-amp-usage`，`page-window-warmup` 用 `3492`、`page-usage-tree` 用 `3494`、`page-harnessweight` 用 `3496`）；`magpie-council ui` 独立运行时的默认端口是 `3497`。如有冲突可在插件选项中随时修改 `port`。
+- **提示「暂未连上 127.0.0.1:3493」**：页面插件拉起的守护进程独立于 Magpie 的插件宿主存活，关闭窗口不应该把它带走。若仍出现该提示，先 `curl http://127.0.0.1:3493/api/health`（应返回 `"service":"magpie-council"`）；没有响应就手动跑一次 `magpie-council ui --addr 127.0.0.1:3493` 确认二进制可用，再到 Magpie 里把插件关掉重开。端口被别的插件占用也会显示同样页面，可对照上面的默认端口表。
 - **额度消耗**：每次开会都会通过你的 Magpie 网关向所选模型发送真实的对话补全请求并消耗对应额度。
 
 ## 本地开发与验证

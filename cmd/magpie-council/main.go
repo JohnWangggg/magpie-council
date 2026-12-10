@@ -29,7 +29,7 @@ import (
 	"magpie-council/internal/webui"
 )
 
-var version = "0.2.22"
+var version = "0.2.23"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -211,6 +211,15 @@ func runUICLI(ctx context.Context, args []string) error {
 	fastTimeout := fs.Int("fast-timeout", 0, "Per-model call timeout in fast mode (seconds, 0 = config)")
 	deepTimeout := fs.Int("deep-timeout", 0, "Per-model call timeout in deep mode (seconds, 0 = config)")
 	policyPath := fs.String("policy", "", "Judge sessions with this audit policy file (same gates as CI)")
+	// Default from the environment so an existing binary is not broken by a plugin
+	// that passes a flag it does not know; unknown env vars are simply ignored.
+	idleDefault := time.Duration(0)
+	if raw := strings.TrimSpace(os.Getenv("MAGPIE_COUNCIL_IDLE_TIMEOUT")); raw != "" {
+		if parsed, err := time.ParseDuration(raw); err == nil && parsed > 0 {
+			idleDefault = parsed
+		}
+	}
+	idleTimeout := fs.Duration("idle-timeout", idleDefault, "Exit after this long with no requests (0 = never)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -238,9 +247,10 @@ func runUICLI(ctx context.Context, args []string) error {
 		fmt.Fprintf(os.Stderr, "audit policy: %s (%s)\n", path, strings.Join(policyGateLabels(file), ", "))
 	}
 
+	tracker := newActivityTracker()
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           uiSrv.Handler(),
+		Handler:           tracker.wrap(uiSrv.Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
@@ -253,6 +263,31 @@ func runUICLI(ctx context.Context, args []string) error {
 	}()
 
 	fmt.Fprintf(os.Stderr, "[magpie-council] UI listening on http://%s (gateway: %s)\n", *addr, client.BaseURL())
+
+	// A daemon started by a plugin host must not outlive its usefulness: the host
+	// is gone, nothing reaps the child, and the next Magpie launch would find the
+	// port either stale or taken. Idle means no request and no open stream.
+	if *idleTimeout > 0 {
+		go func() {
+			ticker := time.NewTicker(30 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if tracker.idle(*idleTimeout) {
+						fmt.Fprintf(os.Stderr, "[magpie-council] idle for %s, shutting down\n", *idleTimeout)
+						shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+						_ = httpSrv.Shutdown(shutCtx)
+						cancel()
+						return
+					}
+				}
+			}
+		}()
+	}
+
 	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
