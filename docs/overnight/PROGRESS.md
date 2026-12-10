@@ -945,3 +945,37 @@ dashboard JS `node --check` clean.
   package had no `publishConfig`; pinning `publishConfig.registry` to npmjs fixes it.
 - Local `/opt/homebrew/bin/magpie-council` rebuilt: `0.2.22`.
 - Fixed `--help` exiting 1 (scripts saw usage as a failure).
+
+## 2026-12-10 16:15 — v0.2.23: the page plugin's daemon lifecycle
+
+Symptom: the Magpie sidebar page intermittently said `暂未连上 127.0.0.1:3493`
+while the service was in fact running.
+
+Evidence from `~/Library/Logs/magpie/app.log`:
+
+```
+plugin: [magpie-council ui] UI listening on http://127.0.0.1:3493
+plugin: [magpie-council ui] error: listen tcp 127.0.0.1:3493: bind: address already in use
+plugin: [magpie-council] could not start UI service: ... failed to start
+```
+
+Two plugin hosts probed "down" simultaneously and both spawned a daemon. The loser
+got `EADDRINUSE`, only waited on its *own* child's health, then reported a failure
+even though the winner was serving.
+
+- `startService` now re-probes after a failed wait and adopts the winner; the same
+  applies when the child exits but health answers.
+- The daemon is spawned `detached` + `unref()` and is no longer killed on host
+  teardown — closing one Magpie window used to take the UI away from every other
+  window that had adopted it.
+- `ensureStarted` re-checks the cached handle on every page open, so a daemon that
+  died is restarted instead of silently reused.
+- `ui --idle-timeout` (plus `MAGPIE_COUNCIL_IDLE_TIMEOUT`) lets a daemon exit after
+  20m with no request and no open stream; an SSE stream counts as activity. Env, not
+  a flag, so an older binary ignores it instead of refusing to start.
+- `node --test magpie-plugin/index.test.mjs` covers start / reopen / restart and
+  runs in CI. Fixed the Chinese README documenting the plugin port as 3497.
+- Release `v0.2.23`: goreleaser 7 assets, Release verify green, npm CLI + plugin
+  `0.2.23`, MCP registry latest `0.2.23`, local binary + installed plugin `0.2.23`.
+- The MCP workflow now waits for the npm version and retries: the registry rejects
+  a version npm has not indexed yet, which is what failed the first run.
