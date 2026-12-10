@@ -595,7 +595,7 @@ func (s *Server) handleSession(_ context.Context, _ *mcp.CallToolRequest, in Ses
 			staleNote := fmt.Sprintf(" (stale: last updated %s ago)", time.Since(sess.UpdatedAt).Round(time.Second))
 			progressMsg += staleNote
 		}
-	} else if sess.Status == debate.SessionFailed && len(sess.Rounds) > 0 {
+	} else if (sess.Status == debate.SessionFailed || sess.Status == debate.SessionCancelled) && len(sess.Rounds) > 0 {
 		if en {
 			recoveryNote = fmt.Sprintf("\n> **Recovery**: %d round(s) were preserved before interruption. Resume directly with `council_debate(session_id: %q, max_rounds: 1)`.\n", len(sess.Rounds), id)
 		} else {

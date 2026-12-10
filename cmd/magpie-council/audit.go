@@ -379,12 +379,19 @@ func runAuditCLI(args []string) error {
 		// A debate someone is running right now has no verdict yet. Counting it as
 		// a failure makes an archive gate red for no reason, and silently counting
 		// it as a pass would hide real incompleteness — so skip it and say how many.
-		skippedRunning := 0
+		skippedRunning, skippedCancelled := 0, 0
 		if !*includeRunning {
 			kept := make([]*debate.Session, 0, len(sessions))
 			for _, sess := range sessions {
-				if sess != nil && sess.Status == debate.SessionRunning {
+				switch {
+				case sess == nil:
+				case sess.Status == debate.SessionRunning:
 					skippedRunning++
+					continue
+				case sess.Status == debate.SessionCancelled:
+					// A cancelled debate was stopped on purpose; it has no verdict and
+					// is not a failed gate.
+					skippedCancelled++
 					continue
 				}
 				kept = append(kept, sess)
@@ -444,6 +451,9 @@ func runAuditCLI(args []string) error {
 		if skippedRunning > 0 {
 			fmt.Fprintf(os.Stderr, "skipped %d running session(s)\n", skippedRunning)
 		}
+		if skippedCancelled > 0 {
+			fmt.Fprintf(os.Stderr, "skipped %d cancelled session(s)\n", skippedCancelled)
+		}
 		if *asJSON {
 			// The batch document always carries both keys so a consumer can read
 			// one fixed shape; `delta` simply holds empty lists when no baseline
@@ -460,6 +470,9 @@ func runAuditCLI(args []string) error {
 			fmt.Print(debate.FormatBatchMarkdown(batch, *langFlag))
 			if skippedRunning > 0 {
 				fmt.Printf("\nskipped %d running session(s); pass --include-running to audit them\n", skippedRunning)
+			}
+			if skippedCancelled > 0 {
+				fmt.Printf("skipped %d cancelled session(s) (they have no verdict)\n", skippedCancelled)
 			}
 			if haveDelta {
 				// One blank line between the batch report and the delta section

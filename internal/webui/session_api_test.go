@@ -131,7 +131,9 @@ func TestCancelRunningSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sess.Status != debate.SessionFailed || !strings.Contains(strings.ToLower(sess.Error), "cancelled") {
+	// A stopped run is its own terminal state, not a failure: audits and receipts
+	// must not present it as a broken debate.
+	if sess.Status != debate.SessionCancelled || !strings.Contains(strings.ToLower(sess.Error), "cancelled") {
 		t.Fatalf("cancelled session status=%s error=%q", sess.Status, sess.Error)
 	}
 
@@ -512,7 +514,11 @@ func TestArchiveAuditEndpoint(t *testing.T) {
 		ID: "arch-running", Status: debate.SessionRunning, Topic: "running", Provider: "auto",
 		Mode: "fast", MaxRounds: 1, CreatedAt: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC),
 	}
-	for _, s := range []*debate.Session{good, bad, running} {
+	cancelled := &debate.Session{
+		ID: "arch-cancelled", Status: debate.SessionCancelled, Topic: "stopped", Provider: "auto",
+		Mode: "fast", MaxRounds: 1, CreatedAt: time.Date(2026, 12, 6, 13, 0, 0, 0, time.UTC),
+	}
+	for _, s := range []*debate.Session{good, bad, running, cancelled} {
 		// Save would normalize a running session; write the record directly.
 		if s.Status == debate.SessionRunning {
 			if _, err := srv.store.Save(s); err != nil {
@@ -539,6 +545,12 @@ func TestArchiveAuditEndpoint(t *testing.T) {
 	}
 	if got.SkippedRunning != 1 {
 		t.Fatalf("skipped running = %d", got.SkippedRunning)
+	}
+	if got.SkippedCancelled != 1 {
+		t.Fatalf("skipped cancelled = %d", got.SkippedCancelled)
+	}
+	if got.Scanned != 2 {
+		t.Fatalf("a cancelled session must not be audited: scanned = %d", got.Scanned)
 	}
 	for _, e := range got.Entries {
 		if e.SessionID == "arch-bad" && (e.OK || e.Errors == 0 || !e.Auditable) {

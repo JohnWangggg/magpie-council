@@ -757,7 +757,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       ctxBudgetTag: (r) => `预算 ${Math.round(r / 1000)}k 字符`,
       runAllModels: "邀请所选供应商的全部可用模型（最多 12 席）",
       colon: "：",
-      status: { completed: "已完成", running: "进行中", failed: "已失败" },
+      status: { completed: "已完成", running: "进行中", failed: "已失败", cancelled: "已取消" },
       mode: { fast: "快速模式", deep: "深度模式" },
       preset: { architecture: "架构评审", code_review: "代码评审", security: "安全审计", product: "产品决策" },
       cost: { balanced: "均衡策略", subscription_first: "优先订阅池", cheapest: "最低成本", quality: "质量优先" },
@@ -893,6 +893,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       archiveEntry: "归档健康",
       archiveTitle: "归档健康",
       archiveSkipped: (n) => `已跳过 ${n} 个进行中的会话`,
+      archiveSkippedCancelled: (n) => `已跳过 ${n} 个已取消的会话`,
       archiveAllPass: (n) => `${n} 个已完成会话全部通过`,
       archiveFailures: (n) => `${n} 个会话未通过`,
       archivePassed: (n) => `${n} 个通过`,
@@ -1036,7 +1037,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       ctxBudgetTag: (r) => `Budget ${Math.round(r / 1000)}k chars`,
       runAllModels: "Invite ALL healthy models from the selected provider (up to 12 seats)",
       colon: ": ",
-      status: { completed: "Completed", running: "Running", failed: "Failed" },
+      status: { completed: "Completed", running: "Running", failed: "Failed", cancelled: "Cancelled" },
       mode: { fast: "Fast Mode", deep: "Deep Mode" },
       preset: { architecture: "Architecture", code_review: "Code Review", security: "Security Audit", product: "Product Decision" },
       cost: { balanced: "Balanced", subscription_first: "Subscription First", cheapest: "Lowest Cost", quality: "Max Quality" },
@@ -1172,6 +1173,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       archiveEntry: "Archive health",
       archiveTitle: "Archive health",
       archiveSkipped: (n) => `${n} running session(s) skipped`,
+      archiveSkippedCancelled: (n) => `${n} cancelled session(s) skipped`,
       archiveAllPass: (n) => `All ${n} completed sessions passed`,
       archiveFailures: (n) => `${n} session(s) failed`,
       archivePassed: (n) => `${n} passed`,
@@ -2109,6 +2111,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const u = String(st || "").toUpperCase();
     if (u === "COMPLETED" || u === "CONVERGE") return "ok";
     if (u === "FAILED" || u === "DEADLOCK" || u === "ABSENT") return "danger";
+    if (u === "CANCELLED") return "warn";
     return "warn";
   }
 
@@ -2259,6 +2262,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     }
     if (data.skipped_running > 0) {
       html += `<div class="muted" style="margin-top:10px">${esc(t.archiveSkipped(data.skipped_running))}</div>`;
+    }
+    if (data.skipped_cancelled > 0) {
+      html += `<div class="muted" style="margin-top:6px">${esc(t.archiveSkippedCancelled(data.skipped_cancelled))}</div>`;
     }
     if (passes.length) {
       html += `<details style="margin-top:12px"><summary class="muted">${esc(t.archivePassed(passes.length))}</summary>` +

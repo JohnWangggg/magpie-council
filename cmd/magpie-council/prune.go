@@ -53,10 +53,10 @@ func runPruneCLI(args []string) error {
 				return errors.New("refusing to prune running sessions; they are live work. Pass --include-running if you really mean it")
 			}
 			wanted[debate.SessionRunning] = true
-		case debate.SessionCompleted, debate.SessionFailed:
+		case debate.SessionCompleted, debate.SessionFailed, debate.SessionCancelled:
 			wanted[s] = true
 		default:
-			return fmt.Errorf("unknown status %q (want completed, failed, or running)", part)
+			return fmt.Errorf("unknown status %q (want completed, failed, cancelled, or running)", part)
 		}
 	}
 	if len(wanted) == 0 {

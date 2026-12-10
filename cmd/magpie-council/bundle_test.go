@@ -360,3 +360,25 @@ func TestBundleHonoursPolicyURLHosts(t *testing.T) {
 		t.Fatalf("host allow list was ignored: %+v", manifest.Audit)
 	}
 }
+
+func TestBundleRefusesCancelledSession(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := &debate.Session{
+		ID: "cancelled-1", Status: debate.SessionCancelled, Topic: "stopped", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+	}
+	if _, err := st.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "cancelled.zip")
+	if err := runBundleCLI([]string{"--data-dir", dir, "--out", out, "cancelled-1"}); err == nil {
+		t.Fatal("a cancelled debate has no verdict to seal; bundling should be refused")
+	}
+	if err := runBundleCLI([]string{"--data-dir", dir, "--out", out, "--allow-incomplete", "cancelled-1"}); err != nil {
+		t.Fatalf("--allow-incomplete should permit it: %v", err)
+	}
+}

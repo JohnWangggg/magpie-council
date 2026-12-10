@@ -483,3 +483,25 @@ func TestBatchSkipsRunningByDefault(t *testing.T) {
 		t.Fatal("--include-running should audit the live session")
 	}
 }
+
+func TestAuditAllSkipsCancelledSessions(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.NewFSStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelled := &debate.Session{
+		ID: "cancelled-a", Status: debate.SessionCancelled, Topic: "stopped",
+		Provider: "auto", Mode: "fast", MaxRounds: 1,
+	}
+	for _, sess := range []*debate.Session{baselineCLISession("done-a", true), cancelled} {
+		if _, err := st.Save(sess); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A cancelled run has no verdict; counting it would fail the gate and make a
+	// deliberate stop look like a broken archive.
+	if err := runAuditCLI([]string{"--data-dir", dir, "--all", "--require-evidence"}); err != nil {
+		t.Fatalf("a cancelled session must not fail the archive gate: %v", err)
+	}
+}

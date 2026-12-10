@@ -28,6 +28,10 @@ const (
 	SessionRunning   = "running"
 	SessionCompleted = "completed"
 	SessionFailed    = "failed"
+	// SessionCancelled is a terminal state distinct from failure: the operator
+	// stopped the run, so audits and receipts must not present it as a broken
+	// debate.
+	SessionCancelled = "cancelled"
 )
 
 // Round phase identifiers.
@@ -803,6 +807,11 @@ func localizeStatus(status string, en bool) string {
 			return "Failed"
 		}
 		return "失败"
+	case SessionCancelled:
+		if en {
+			return "Cancelled"
+		}
+		return "已取消"
 	default:
 		return status
 	}

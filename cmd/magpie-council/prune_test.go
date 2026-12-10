@@ -27,6 +27,7 @@ func pruneFixture(t *testing.T) string {
 		mk("p-completed", debate.SessionCompleted, time.Hour),
 		mk("p-failed", debate.SessionFailed, 48*time.Hour),
 		mk("p-running", debate.SessionRunning, time.Minute),
+		mk("p-cancelled", debate.SessionCancelled, 48*time.Hour),
 	} {
 		if _, err := st.Save(s); err != nil {
 			t.Fatal(err)
@@ -210,5 +211,23 @@ func TestPruneSkipsSessionThatStartsRunning(t *testing.T) {
 	}
 	if _, err := st.Load("p-completed"); err != nil {
 		t.Fatal("locked session was deleted")
+	}
+}
+
+func TestPruneCancelledStatus(t *testing.T) {
+	dir := pruneFixture(t)
+	// Cancelled runs are clutter too; without an explicit status they are untouched.
+	if err := runPruneCLI([]string{"--data-dir", dir, "--status", "completed", "--force"}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := store.NewFSStore(dir)
+	if _, err := st.Load("p-cancelled"); err != nil {
+		t.Fatal("a cancelled session must not be pruned by --status completed")
+	}
+	if err := runPruneCLI([]string{"--data-dir", dir, "--status", "cancelled", "--force"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Load("p-cancelled"); err == nil {
+		t.Fatal("--status cancelled should move it to the trash")
 	}
 }

@@ -6,6 +6,14 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Added
 
+- **`cancelled` is its own terminal state.** A run the operator stops used to be
+  recorded as `failed`, so audits, receipts, and the archive badge accused a
+  deliberate stop of being a broken debate. Cancelled sessions are skipped by
+  `audit --all` and the archive overlay, shown as "已取消" on the receipt with no
+  failure list, accepted by `prune --status cancelled`, and refused by `bundle`
+  unless `--allow-incomplete`.
+- `Server.Close` bounds its wait at 10s so a gateway call that ignores its context
+  cannot block daemon shutdown.
 - **One version input**: `node scripts/version.mjs --check|--set` covers the CLI
   constant, `server.json`, both package manifests, the Claude plugin, README badges,
   and the CHANGELOG header. CI fails on drift, and the release workflow refuses a

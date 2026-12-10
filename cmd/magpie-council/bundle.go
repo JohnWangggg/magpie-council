@@ -158,11 +158,13 @@ func runBundleCLI(args []string) error {
 	}
 	// A receipt attests a decision. Sealing a debate that is still running produces
 	// a document that stops being true the moment the next round lands.
-	if sess.Status == debate.SessionRunning {
+	// A running debate would produce a receipt that stops being true; a cancelled
+	// one has no verdict at all. Both need an explicit opt-in.
+	if sess.Status == debate.SessionRunning || sess.Status == debate.SessionCancelled {
 		if !*allowIncomplete {
-			return errors.New("session is still running; wait for it to finish, or pass --allow-incomplete to seal the current state")
+			return fmt.Errorf("session is %s; wait for it to finish, resume it, or pass --allow-incomplete to seal the current state", sess.Status)
 		}
-		fmt.Fprintf(os.Stderr, "warning: sealing a running session; its verdict may change after this receipt is written\n")
+		fmt.Fprintf(os.Stderr, "warning: sealing a %s session; the receipt records an unfinished debate\n", sess.Status)
 	}
 
 	sessionJSON, err := json.MarshalIndent(sess, "", "  ")

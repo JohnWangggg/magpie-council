@@ -208,7 +208,17 @@ func (s *Server) APIToken() string {
 // Close cancels running background debates and waits for completion.
 func (s *Server) Close() {
 	s.bgCancel()
-	s.wg.Wait()
+	// Bound the wait: a gateway call that ignores its context must not keep the
+	// daemon from exiting on SIGTERM. The process is going away either way.
+	done := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+	}
 }
 
 // Handler returns the HTTP handler with loopback Host protection (anti-DNS-rebinding)
@@ -828,16 +838,17 @@ func (s *Server) handleClaimNote(w http.ResponseWriter, r *http.Request, id, cla
 // per-session AuditReport is deliberately dropped: 200 sessions would otherwise
 // ship several hundred KB of issues the overlay never renders.
 type archiveAuditResponse struct {
-	GeneratedAt    time.Time           `json:"generated_at"`
-	Limit          int                 `json:"limit"`
-	Scanned        int                 `json:"scanned"`
-	SkippedRunning int                 `json:"skipped_running"`
-	Sessions       int                 `json:"sessions"`
-	Passed         int                 `json:"passed"`
-	Failed         int                 `json:"failed"`
-	Errors         int                 `json:"errors"`
-	Warnings       int                 `json:"warnings"`
-	Entries        []archiveAuditEntry `json:"entries"`
+	GeneratedAt      time.Time           `json:"generated_at"`
+	Limit            int                 `json:"limit"`
+	Scanned          int                 `json:"scanned"`
+	SkippedRunning   int                 `json:"skipped_running"`
+	SkippedCancelled int                 `json:"skipped_cancelled"`
+	Sessions         int                 `json:"sessions"`
+	Passed           int                 `json:"passed"`
+	Failed           int                 `json:"failed"`
+	Errors           int                 `json:"errors"`
+	Warnings         int                 `json:"warnings"`
+	Entries          []archiveAuditEntry `json:"entries"`
 }
 
 type archiveAuditEntry struct {
@@ -904,6 +915,9 @@ func (s *Server) handleArchiveAudit(w http.ResponseWriter, r *http.Request) {
 			// A running debate always fails "not completed" + "no verdict". Counting
 			// it would leave the badge permanently red with nothing actually wrong.
 			resp.SkippedRunning++
+		case debate.SessionCancelled:
+			// Same reasoning: cancelled on purpose, no verdict to judge.
+			resp.SkippedCancelled++
 		}
 	}
 	resp.Scanned = len(auditable)

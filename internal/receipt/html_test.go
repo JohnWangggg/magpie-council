@@ -165,3 +165,20 @@ func TestCompletedSessionStillShowsFailure(t *testing.T) {
 		t.Fatal("a completed failing session must still say it failed")
 	}
 }
+
+func TestReceiptShowsCancelledBannerNotFailures(t *testing.T) {
+	v := fixture()
+	v.Status = debate.SessionCancelled
+	v.Audit.Status = debate.SessionCancelled
+	html := Render(v)
+
+	if !strings.Contains(html, "辩论已取消") {
+		t.Fatal("a cancelled debate should say so instead of looking like a failure")
+	}
+	// The audit issues of a cancelled run are "not completed / no verdict" noise.
+	for _, code := range []string{"session_not_completed", "evidence_unverified"} {
+		if strings.Contains(html, code) {
+			t.Fatalf("cancelled receipt rendered %q", code)
+		}
+	}
+}

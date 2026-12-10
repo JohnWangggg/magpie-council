@@ -110,14 +110,25 @@ func Render(v View) string {
 
 	// A running session has no verdict to audit. Rendering it as a failure would
 	// accuse an in-progress debate of failing a gate it has not reached.
-	if v.Status == debate.SessionRunning {
+	if v.Status == debate.SessionRunning || v.Status == debate.SessionCancelled {
 		b.WriteString("<section class=\"verdict pending\">\n<strong>")
-		b.WriteString(html.EscapeString(tr("辩论进行中", "Debate in progress")))
+		if v.Status == debate.SessionCancelled {
+			b.WriteString(html.EscapeString(tr("辩论已取消", "Debate cancelled")))
+		} else {
+			b.WriteString(html.EscapeString(tr("辩论进行中", "Debate in progress")))
+		}
 		b.WriteString("</strong>\n<p>")
-		b.WriteString(html.EscapeString(tr(
-			"这场辩论还没结束，暂时没有可审计的裁决。",
-			"This debate has not finished yet, so there is no verdict to audit.",
-		)))
+		if v.Status == debate.SessionCancelled {
+			b.WriteString(html.EscapeString(tr(
+				"这场辩论被操作人取消，没有可审计的裁决。",
+				"This debate was cancelled by the operator, so there is no verdict to audit.",
+			)))
+		} else {
+			b.WriteString(html.EscapeString(tr(
+				"这场辩论还没结束，暂时没有可审计的裁决。",
+				"This debate has not finished yet, so there is no verdict to audit.",
+			)))
+		}
 		b.WriteString("</p>\n</section>\n")
 	} else {
 		ok := v.Audit.OK
@@ -149,7 +160,7 @@ func Render(v View) string {
 	}
 	b.WriteString("</dl>\n</section>\n")
 
-	if len(v.Audit.Issues) > 0 && v.Status != debate.SessionRunning {
+	if len(v.Audit.Issues) > 0 && v.Status != debate.SessionRunning && v.Status != debate.SessionCancelled {
 		b.WriteString("<section>\n<h2>")
 		b.WriteString(html.EscapeString(tr("发现的问题", "Findings")))
 		b.WriteString("</h2>\n<ul class=\"issues\">\n")
@@ -175,7 +186,7 @@ func Render(v View) string {
 		b.WriteString("</ul>\n</section>\n")
 	}
 
-	if remedies := debate.RemedyList(v.Audit, v.Language); len(remedies) > 0 && v.Status != debate.SessionRunning {
+	if remedies := debate.RemedyList(v.Audit, v.Language); len(remedies) > 0 && v.Status != debate.SessionRunning && v.Status != debate.SessionCancelled {
 		b.WriteString("<section>\n<h2>")
 		b.WriteString(html.EscapeString(tr("怎么修", "How to fix")))
 		b.WriteString("</h2>\n<ul class=\"issues\">\n")

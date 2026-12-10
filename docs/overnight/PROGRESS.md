@@ -1048,3 +1048,26 @@ even though the winner was serving.
   `scripts` because its paths are relative to `magpie-plugin/`.
 - Gate: **284 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   7 plugin tests pass.
+
+## 2026-12-10 18:20 — P1.3 cancelled terminal state
+
+Stopping a debate recorded it as `failed`, so `audit --all` failed the archive
+gate, the receipt listed "not completed / no verdict" as findings, and the badge
+called a deliberate stop a broken debate.
+
+- Added `debate.SessionCancelled`. `failAndPersist` distinguishes
+  `context.Canceled` (cancelled) from `context.DeadlineExceeded` (still failed —
+  a timeout is the system giving up, not the operator stopping).
+- `audit --all` and the archive overlay skip cancelled sessions and count them
+  separately (`skipped_cancelled` in the API, shown in the overlay).
+- Receipt: a cancelled run gets its own banner and no issue/remedy sections.
+- `prune --status cancelled`; `bundle` refuses cancelled unless `--allow-incomplete`
+  (with a warning).
+- `Server.Close` now bounds the wait at 10s so a context-ignoring call cannot block
+  shutdown.
+- Tests: engine cancellation ends `cancelled` and wraps `context.Canceled`,
+  localization, audit non-auditability, archive skip counts, prune by status,
+  receipt banner, bundle refusal. The existing cancel test was updated from
+  `failed` to `cancelled`.
+- Gate: **291 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  7 plugin tests, version check consistent.

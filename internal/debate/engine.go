@@ -611,13 +611,24 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 	}
 
 	failAndPersist := func(runErr error) (*Session, error) {
+		// A cancelled run is not a broken debate: the operator stopped it. Deadline
+		// exceeded stays a failure, because a timeout is the system giving up.
+		cancelled := errors.Is(runErr, context.Canceled)
 		progressMu.Lock()
-		session.Status = SessionFailed
+		if cancelled {
+			session.Status = SessionCancelled
+		} else {
+			session.Status = SessionFailed
+		}
 		if IsBudgetExceeded(runErr) {
 			session.BudgetExceeded = true
 		}
 		session.Error = truncateRunes(redactSecrets(runErr.Error()), maxStoredErrorRunes)
-		session.ProgressMessage = "Failed: " + session.Error
+		if cancelled {
+			session.ProgressMessage = "Cancelled: " + session.Error
+		} else {
+			session.ProgressMessage = "Failed: " + session.Error
+		}
 		session.TotalDurationMs += e.nowFn().Sub(runStarted).Milliseconds()
 		session.recomputeTotals()
 		session.UpdatedAt = e.nowFn().UTC()
