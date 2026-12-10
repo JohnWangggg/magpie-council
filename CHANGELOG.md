@@ -2,10 +2,14 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
-## [0.2.24-dev] — unreleased
+## [0.2.24] — 2026-12-10
 
 ### Added
 
+- **State/operation matrix tests**: delete (locked vs crashed-running, completed,
+  failed, cancelled), audit (completed vs cancelled vs running), so the rule "a live
+  run cannot be deleted" and "an unfinished run is not auditable" cannot regress
+  silently.
 - **Daemon lifecycle is greppable**: the plugin logs one `event=<name>` line per
   transition (`spawn`, `adopt`, `port_foreign`, `lost_bind_race`, `exit`,
   `stale_handle`, `start_failed`), and the daemon logs `event=listen` /
@@ -54,6 +58,9 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 ## [0.2.23] — 2026-12-10
 
 ### Fixed
+
+- A pending crash-restart timer could spawn a second daemon when the page reopened
+  first; an explicit open now cancels it.
 
 - **The Magpie page sometimes said "暂未连上 127.0.0.1:3493"** even though a council
   daemon was serving. Two plugin hosts could race for the port; the loser treated

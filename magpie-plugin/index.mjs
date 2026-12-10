@@ -268,6 +268,11 @@ async function startService(options = {}) {
 function ensureStarted(options = {}) {
   lastOptions = options || lastOptions;
   if (starting) return starting;
+  // A crash schedules a restart. If the page reopens first, that pending timer
+  // would spawn a second daemon that then loses the bind race — two processes for
+  // one page, and the loser's exit handler schedules yet another restart.
+  clearTimeout(restartTimer);
+  restartTimer = null;
   // Never trust the cached handle: another host may have killed the daemon, or it
   // may have hit its idle timeout. Every page open re-checks and restarts.
   starting = (async () => {

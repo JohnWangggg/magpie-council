@@ -54,6 +54,12 @@ const healthOn = async (p = port) => {
   }
 };
 const health = () => healthOn(port);
+const waitUp = async (p) => {
+  for (let i = 0; i < 60 && !(await healthOn(p)); i++) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return healthOn(p);
+};
 const waitDown = async (p) => {
   for (let i = 0; i < 50 && (await healthOn(p)); i++) {
     await new Promise((r) => setTimeout(r, 100));
@@ -69,10 +75,10 @@ const alive = (pid) => {
 };
 const lastPid = () => pids().at(-1);
 
-const killAll = () => {
+const killAll = (signal = "SIGTERM") => {
   for (const pid of pids()) {
     try {
-      process.kill(pid, "SIGTERM");
+      process.kill(pid, signal);
     } catch {}
   }
 };
@@ -95,25 +101,31 @@ test("first open starts a daemon", async () => {
 });
 
 test("reopening adopts the running daemon", async () => {
-  await plugin.default.server({}, { port, binary: bin });
-  assert.equal(await health(), true);
-  assert.equal(starts(), 1, "a second daemon was spawned for an already healthy port");
+  const p = await freePort();
+  await plugin.default.server({}, { port: p, binary: bin });
+  const started = starts();
+  await plugin.default.server({}, { port: p, binary: bin });
+  assert.equal(await healthOn(p), true);
+  assert.equal(starts(), started, "a second daemon was spawned for an already healthy port");
 });
 
 test("a daemon killed behind our back is restarted", async () => {
-  killAll();
-  for (let i = 0; i < 40 && (await health()); i++) {
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  assert.equal(await health(), false);
+  const p = await freePort();
+  await plugin.default.server({}, { port: p, binary: bin });
+  const started = starts();
+  assert.equal(await healthOn(p), true);
 
-  await plugin.default.server({}, { port, binary: bin });
-  assert.equal(await health(), true);
-  assert.equal(starts(), 2);
+  // SIGKILL, not SIGTERM: a dying daemon that still answers health would be
+  // adopted and then vanish under the page.
+  process.kill(lastPid(), "SIGKILL");
+  await waitDown(p);
+  assert.equal(await healthOn(p), false, "the daemon should be gone before we restart it");
+
+  await plugin.default.server({}, { port: p, binary: bin });
+  assert.equal(await waitUp(p), true, "the restarted daemon never became healthy");
+  assert.equal(starts() - started, 1, "one crash should cost exactly one respawn");
 });
 
-// A server on the port that is not ours must never be adopted: serving it would
-// render a page another plugin owns.
 test("a foreign service on the port is not adopted", async () => {
   const otherPort = await freePort();
   const other = http.createServer((req, res) => {
