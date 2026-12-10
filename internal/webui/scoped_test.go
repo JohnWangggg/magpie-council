@@ -128,3 +128,40 @@ func TestSessionDetailExposesScopedLinks(t *testing.T) {
 // jsonUnmarshal keeps the test file's imports small while still giving a clear
 // failure if the payload shape changes.
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
+
+func TestScopedTokenCannotReachWriteAPI(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	sess := &debate.Session{
+		ID: "write-1", Status: debate.SessionCompleted, Topic: "write", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok"},
+	}
+	if _, err := srv.store.Save(sess); err != nil {
+		t.Fatal(err)
+	}
+	// Even a token minted for this very session must not start a debate: scoped
+	// links are for reading one page, not for driving the API.
+	tok := issueScopedToken([]byte(srv.APIToken()), "receipt", "write-1", time.Now().Add(time.Minute))
+
+	req := httptest.NewRequest(http.MethodPost, "/api/debates", strings.NewReader(`{"topic":"x"}`))
+	req.Host = "127.0.0.1:3497"
+	req.Header.Set("Content-Type", "application/json")
+	q := req.URL.Query()
+	q.Set("st", tok)
+	req.URL.RawQuery = q.Encode()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("write API accepted a scoped token: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Nor as a header token on a JSON route.
+	req = httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
+	req.Host = "127.0.0.1:3497"
+	req.Header.Set("X-Council-Token", tok)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("header auth accepted a scoped token: %d", rec.Code)
+	}
+}

@@ -86,9 +86,17 @@ function resolveBinary(explicit) {
   return binName;
 }
 
-// Returns "council" if our service is healthy, "occupied" if another HTTP server answered,
-// or "down" if nothing is listening on port.
-async function probePort(port) {
+// The daemon contract. A page plugin on a shared port must not adopt a stranger's
+// HTTP server, and must not reject a daemon just because it predates a field.
+const HEALTH_SERVICE = "magpie-council";
+const HEALTH_PROTOCOLS = new Set(["council.ui/v1"]);
+
+// probeService distinguishes four cases:
+//   council  - our service, speaking a protocol we know
+//   legacy   - our service from a binary old enough to omit `protocol`
+//   foreign  - something else is on the port (another plugin, another app)
+//   down     - nothing is listening
+async function probeService(port) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 800);
@@ -96,16 +104,39 @@ async function probePort(port) {
       signal: controller.signal,
     });
     clearTimeout(timer);
-    if (res.ok) {
-      try {
-        const data = await res.json();
-        if (data && data.ok && data.service === "magpie-council") return "council";
-      } catch {}
+    if (!res.ok) return { state: "foreign", detail: `HTTP ${res.status}` };
+    let data;
+    try {
+      data = await res.json();
+    } catch {
+      return { state: "foreign", detail: "health is not JSON" };
     }
-    return "occupied";
+    if (!data || data.service !== HEALTH_SERVICE) {
+      return { state: "foreign", detail: data?.service ? `service ${data.service}` : "unknown service" };
+    }
+    if (typeof data.protocol === "string" && data.protocol && !HEALTH_PROTOCOLS.has(data.protocol)) {
+      // Same name, incompatible contract: serving it would render a page the daemon
+      // does not actually support.
+      return { state: "foreign", detail: `protocol ${data.protocol}` };
+    }
+    return { state: data.protocol ? "council" : "legacy", info: data };
   } catch {
-    return "down";
+    return { state: "down" };
   }
+}
+
+async function probePort(port) {
+  const { state } = await probeService(port);
+  return state === "down" ? "down" : state === "foreign" ? "occupied" : "council";
+}
+
+function describeService(info) {
+  if (!info) return "";
+  const bits = [];
+  if (info.version) bits.push(`v${info.version}`);
+  if (info.instance) bits.push(`instance ${info.instance}`);
+  if (info.pid) bits.push(`pid ${info.pid}`);
+  return bits.length ? ` (${bits.join(", ")})` : "";
 }
 
 async function waitForHealth(port, timeoutMs = START_TIMEOUT_MS) {
@@ -121,13 +152,17 @@ async function startService(options = {}) {
   const port = parsePort(options.port);
   const url = `http://127.0.0.1:${port}`;
 
-  const state = await probePort(port);
-  if (state === "council") {
-    return { url, port, owned: false };
+  const probe = await probeService(port);
+  if (probe.state === "council" || probe.state === "legacy") {
+    if (probe.state === "legacy") {
+      console.log(`[magpie-council] adopting a daemon without a protocol field${describeService(probe.info)}`);
+    }
+    return { url, port, owned: false, service: probe.info };
   }
-  if (state === "occupied") {
+  if (probe.state === "foreign") {
     throw new Error(
-      `port ${port} is already used by another local service; set a different "port" via Magpie Plugin Options`
+      `port ${port} is already used by another local service (${probe.detail}); ` +
+        `set a different "port" via Magpie Plugin Options`
     );
   }
 
@@ -190,7 +225,7 @@ async function startService(options = {}) {
     // adopt it. Keeping our own dead handle would make the exit handler restart
     // a second daemon for no reason.
     if (childProc === child) childProc = null;
-    return { url, port, owned: false };
+    return { url, port, owned: false, service: (await probeService(port)).info };
   }
   if (!ready) {
     // Two hosts can race to bind the same port; the loser sees EADDRINUSE and
@@ -198,7 +233,7 @@ async function startService(options = {}) {
     // the page would render as "not connected".
     if ((await probePort(port)) === "council") {
       if (childProc === child) childProc = null;
-      return { url, port, owned: false };
+      return { url, port, owned: false, service: (await probeService(port)).info };
     }
     try {
       child.kill("SIGTERM");
@@ -227,7 +262,8 @@ function ensureStarted(options = {}) {
     .then((info) => {
       service = info;
       console.log(
-        `[magpie-council] listening on ${info.url}${info.owned === false ? " (adopted)" : ""}`
+        `[magpie-council] listening on ${info.url}` +
+          (info.owned === false ? ` (adopted${describeService(info.service)})` : "")
       );
       return info;
     })

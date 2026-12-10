@@ -29,7 +29,7 @@ import (
 	"magpie-council/internal/webui"
 )
 
-var version = "0.2.23"
+var version = "0.2.24-dev"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -247,6 +247,7 @@ func runUICLI(ctx context.Context, args []string) error {
 		fmt.Fprintf(os.Stderr, "audit policy: %s (%s)\n", path, strings.Join(policyGateLabels(file), ", "))
 	}
 
+	uiSrv.SetListenAddress(*addr)
 	tracker := newActivityTracker()
 	httpSrv := &http.Server{
 		Addr:              *addr,

@@ -993,3 +993,23 @@ even though the winner was serving.
 - The plugin package has no `test` script; CI currently invokes `node --test
   magpie-plugin/index.test.mjs` directly. Normalize that entry point before the next
   package release.
+
+## 2026-12-10 17:30 — P0.1 and P0.3
+
+- **P0.1 daemon contract.** `/api/health` now returns `protocol` (`council.ui/v1`),
+  `instance`, `pid`, `started_at`, and `address`. The plugin adopts only a matching
+  service with a known protocol; a missing protocol is accepted for older binaries,
+  while a foreign service or unknown protocol is reported with the reason instead
+  of being adopted. Verified end to end: a python server answering
+  `service=someone-else` on the port produced
+  `already used by another local service (service someone-else)` and was not
+  replaced; the real daemon answers with `protocol: council.ui/v1`.
+- **P0.3 cross-process orphan proof.** `internal/store/orphans_process_test.go`
+  re-executes the test binary to hold a real flock: while it lives, repeated
+  `ListOrphans` scans never see the directory and `RemoveOrphan` refuses; after the
+  process is killed the same directory becomes collectable. A clean-exit stale lock
+  is covered separately.
+- P0.2 partially closed: a scoped share token is rejected by `POST /api/debates`
+  and by header auth.
+- Gate: **275 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  7 plugin host tests pass.

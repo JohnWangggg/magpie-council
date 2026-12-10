@@ -2,6 +2,24 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.24-dev] — unreleased
+
+### Added
+
+- **`/api/health` now carries a contract**: `protocol` (`council.ui/v1`), `instance`,
+  `pid`, `started_at`, and `address`. A plugin host on a shared port can tell our
+  daemon from a stranger's HTTP server, and a page that reached the wrong port is
+  diagnosable from the response alone.
+- The page plugin adopts a daemon only when `service` matches and the protocol is
+  known (a missing `protocol` is accepted for older binaries); a foreign service or
+  an unknown protocol is reported instead of adopted.
+- Plugin tests cover foreign service, incompatible protocol, matching protocol, and
+  legacy daemon adoption.
+- Cross-process tests for orphan cleanup: a second process holds the run lock while
+  the parent scans and prunes, then is killed to prove the directory becomes
+  collectable. Stale locks left by a clean exit are covered too.
+- A scoped share token is rejected by the write API and by header auth.
+
 ## [0.2.23] — 2026-12-10
 
 ### Fixed

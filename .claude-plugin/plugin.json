@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "magpie-council",
   "displayName": "Magpie Council",
-  "version": "0.2.23",
+  "version": "0.2.24-dev",
   "description": "Multi-model anonymous adversarial debate MCP server and workflow skill backed by Magpie's live model catalog and quota health.",
   "author": {
     "name": "JohnWangggg"

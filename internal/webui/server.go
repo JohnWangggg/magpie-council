@@ -33,6 +33,11 @@ import (
 //go:embed dashboard.html
 var dashboardHTML string
 
+// HealthProtocol is the daemon contract the Magpie page plugin checks. A service
+// that answers /api/health but does not speak this protocol is somebody else's
+// process on the port, and adopting it would serve the wrong page.
+const HealthProtocol = "council.ui/v1"
+
 // Server serves the quiet spectator & archive Council UI and local JSON API.
 // Designed for both Magpie's sandboxed desktop iframe (Origin: null + token auth)
 // and direct local browser access (`magpie-council ui`).
@@ -59,6 +64,19 @@ type Server struct {
 	auditPolicy     *debate.AuditPolicy
 	auditPolicyPath string
 	auditGates      []string
+
+	// Identity for /api/health. A plugin host may adopt a daemon started by
+	// another host, so the answer has to say which instance it is talking to.
+	instance  string
+	startedAt time.Time
+	listenAt  string
+}
+
+// SetListenAddress records the address the daemon actually bound. It is reported
+// by /api/health so a page that reached the wrong port can be diagnosed from the
+// response alone.
+func (s *Server) SetListenAddress(addr string) {
+	s.listenAt = addr
 }
 
 // SetAuditPolicy makes the dashboard judge sessions with the same policy file the
@@ -167,7 +185,19 @@ func NewWithConfig(version, magpieURL, configPath string, gw magpie.Gateway, st 
 		bgCtx:      bgCtx,
 		bgCancel:   bgCancel,
 		runCancels: make(map[string]context.CancelFunc),
+		instance:   newInstanceID(),
+		startedAt:  time.Now(),
 	}
+}
+
+// newInstanceID gives the daemon a stable identity for its lifetime, so a
+// spectator page and the plugin log can tell two daemons on one machine apart.
+func newInstanceID() string {
+	b := make([]byte, 4)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b)
 }
 
 // APIToken returns the opaque-origin token expected in X-Council-Token when Origin is "null".
@@ -398,7 +428,12 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":         true,
 		"service":    "magpie-council",
+		"protocol":   HealthProtocol,
 		"version":    s.version,
+		"instance":   s.instance,
+		"pid":        os.Getpid(),
+		"started_at": s.startedAt.UTC().Format(time.RFC3339),
+		"address":    s.listenAt,
 		"magpie_url": s.magpieURL,
 	})
 }

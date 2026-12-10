@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -17,13 +18,14 @@ const startsFile = path.join(work, "starts");
 const pidFile = path.join(work, "pids");
 // A free ephemeral port: a leftover daemon from an aborted run must not be able to
 // make the next run fail on "already healthy".
-const port = await (async () => {
+const freePort = async () => {
   const srv = net.createServer();
   await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
   const chosen = srv.address().port;
   await new Promise((resolve) => srv.close(resolve));
   return chosen;
-})();
+};
+const port = await freePort();
 
 fs.copyFileSync(path.join(here, "fixtures", "fake-council.cjs"), bin);
 fs.chmodSync(bin, 0o755);
@@ -92,4 +94,61 @@ test("a daemon killed behind our back is restarted", async () => {
   await plugin.default.server({}, { port, binary: bin });
   assert.equal(await health(), true);
   assert.equal(starts(), 2);
+});
+
+// A server on the port that is not ours must never be adopted: serving it would
+// render a page another plugin owns.
+test("a foreign service on the port is not adopted", async () => {
+  const otherPort = await freePort();
+  const other = http.createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ ok: true, service: "some-other-plugin" }));
+  });
+  await new Promise((resolve) => other.listen(otherPort, "127.0.0.1", resolve));
+  const before = starts();
+  await plugin.default.server({}, { port: otherPort, binary: bin });
+  assert.equal(starts(), before, "spawned a daemon on a port owned by another service");
+  // The stranger is still the one answering.
+  const res = await fetch(`http://127.0.0.1:${otherPort}/api/health`);
+  assert.equal((await res.json()).service, "some-other-plugin");
+  await new Promise((resolve) => other.close(resolve));
+});
+
+test("an incompatible protocol is not adopted", async () => {
+  const otherPort = await freePort();
+  const other = http.createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ ok: true, service: "magpie-council", protocol: "council.ui/v99" }));
+  });
+  await new Promise((resolve) => other.listen(otherPort, "127.0.0.1", resolve));
+  const before = starts();
+  await plugin.default.server({}, { port: otherPort, binary: bin });
+  assert.equal(starts(), before, "adopted a daemon speaking an unknown protocol");
+  await new Promise((resolve) => other.close(resolve));
+});
+
+test("a newer binary protocol is adopted", async () => {
+  const otherPort = await freePort();
+  const other = http.createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ ok: true, service: "magpie-council", protocol: "council.ui/v1", version: "9.9.9", instance: "abcd1234" }));
+  });
+  await new Promise((resolve) => other.listen(otherPort, "127.0.0.1", resolve));
+  const before = starts();
+  await plugin.default.server({}, { port: otherPort, binary: bin });
+  assert.equal(starts(), before, "spawned a second daemon instead of adopting v1");
+  await new Promise((resolve) => other.close(resolve));
+});
+
+test("a daemon without a protocol field is adopted for compatibility", async () => {
+  const otherPort = await freePort();
+  const other = http.createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ ok: true, service: "magpie-council" }));
+  });
+  await new Promise((resolve) => other.listen(otherPort, "127.0.0.1", resolve));
+  const before = starts();
+  await plugin.default.server({}, { port: otherPort, binary: bin });
+  assert.equal(starts(), before, "spawned a second daemon instead of adopting a legacy one");
+  await new Promise((resolve) => other.close(resolve));
 });
