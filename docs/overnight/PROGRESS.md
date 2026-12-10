@@ -979,3 +979,17 @@ even though the winner was serving.
   `0.2.23`, MCP registry latest `0.2.23`, local binary + installed plugin `0.2.23`.
 - The MCP workflow now waits for the npm version and retries: the registry rejects
   a version npm has not indexed yet, which is what failed the first run.
+
+## 2026-12-10 — post-v0.2.23 audit and roadmap
+
+- Added `docs/roadmap/2026-12.md` with P0/P1/P2 follow-up work for daemon ownership,
+  scoped-token boundaries, orphan/prune concurrency, bundle/policy integrity, and
+  the multi-channel release chain.
+- Review found no immediate regression requiring code changes: the existing v0.2.23
+  lifecycle tests and the Go lock/scoped/bundle/policy suites pass locally.
+- High-value remaining risk is validation coverage rather than a confirmed defect:
+  there is no real multi-process orphan/prune race test, no versioned health ownership
+  contract, and no complete bundle policy-digest/repeated-entry matrix.
+- The plugin package has no `test` script; CI currently invokes `node --test
+  magpie-plugin/index.test.mjs` directly. Normalize that entry point before the next
+  package release.
