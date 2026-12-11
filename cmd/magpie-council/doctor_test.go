@@ -80,6 +80,60 @@ func TestDoctorCountsSessionsOrphansAndTrash(t *testing.T) {
 	_ = st
 }
 
+func TestDoctorSeparatesInterruptedRunsFromHeldLocksAndOrphanDirs(t *testing.T) {
+	dir, st := doctorFixture(t)
+	now := time.Now()
+	for id, updated := range map[string]time.Time{
+		"d-running": now, "interrupted": now.Add(-time.Minute),
+		"locked": now.Add(-time.Minute), "unknown-age": {},
+	} {
+		if _, err := st.SaveCheckpoint(&debate.Session{ID: id, Status: debate.SessionRunning, UpdatedAt: updated}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock, err := st.TryLockSession("locked")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	path := filepath.Join(dir, "interrupted", "session.json")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := collectDoctor(dir, "127.0.0.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Sessions     map[string]int `json:"sessions"`
+		Interrupted  int            `json:"interrupted"`
+		RunnerActive int            `json:"runner_active"`
+		Orphans      int            `json:"orphans"`
+		Warnings     []string       `json:"warnings"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Sessions[debate.SessionRunning] != 4 || got.Interrupted != 1 || got.RunnerActive != 1 || got.Orphans != 1 {
+		t.Fatalf("unexpected counts: %s", data)
+	}
+	if !containsWarning(got.Warnings, "session --list") || !containsWarning(got.Warnings, "prune --orphans` (preview only") {
+		t.Fatalf("missing read-only next steps: %v", got.Warnings)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("doctor modified the interrupted snapshot: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "interrupted", ".run.lock")); !os.IsNotExist(err) {
+		t.Fatalf("doctor should not create a lock file: %v", err)
+	}
+}
+
 func TestDoctorIdentifiesForeignService(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -111,7 +165,7 @@ func TestDoctorJSONShape(t *testing.T) {
 	if err := json.Unmarshal(data, &round); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"version", "data_dir", "sessions", "orphans", "trash", "token", "config"} {
+	for _, key := range []string{"version", "data_dir", "sessions", "runner_active", "interrupted", "orphans", "trash", "token", "config"} {
 		if _, ok := round[key]; !ok {
 			t.Fatalf("report missing %q: %s", key, data)
 		}

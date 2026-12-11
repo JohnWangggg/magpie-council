@@ -19,17 +19,19 @@ import (
 // doctorReport is what someone pastes into an issue when the page says it cannot
 // reach the daemon. It is read-only: nothing here starts, stops, or rewrites.
 type doctorReport struct {
-	Version  string         `json:"version"`
-	DataDir  string         `json:"data_dir"`
-	Addr     string         `json:"addr"`
-	Sessions map[string]int `json:"sessions"`
-	Orphans  int            `json:"orphans"`
-	Trash    int            `json:"trash"`
-	Daemon   *daemonStatus  `json:"daemon,omitempty"`
-	Token    fileStatus     `json:"token"`
-	Config   fileStatus     `json:"config"`
-	Gateway  string         `json:"gateway,omitempty"`
-	Warnings []string       `json:"warnings,omitempty"`
+	Version      string         `json:"version"`
+	DataDir      string         `json:"data_dir"`
+	Addr         string         `json:"addr"`
+	Sessions     map[string]int `json:"sessions"`
+	RunnerActive int            `json:"runner_active"`
+	Interrupted  int            `json:"interrupted"`
+	Orphans      int            `json:"orphans"`
+	Trash        int            `json:"trash"`
+	Daemon       *daemonStatus  `json:"daemon,omitempty"`
+	Token        fileStatus     `json:"token"`
+	Config       fileStatus     `json:"config"`
+	Gateway      string         `json:"gateway,omitempty"`
+	Warnings     []string       `json:"warnings,omitempty"`
 }
 
 type daemonStatus struct {
@@ -103,8 +105,16 @@ func collectDoctor(dataDir, addr string) (doctorReport, error) {
 		if err != nil {
 			return report, fmt.Errorf("list sessions: %w", err)
 		}
+		now := time.Now()
 		for _, sess := range sessions {
 			report.Sessions[sess.Status]++
+			active, interrupted := st.SessionLiveness(sess, now)
+			if active {
+				report.RunnerActive++
+			}
+			if interrupted {
+				report.Interrupted++
+			}
 		}
 		if orphans, err := st.ListOrphans(time.Hour); err == nil {
 			report.Orphans = len(orphans)
@@ -123,9 +133,13 @@ func collectDoctor(dataDir, addr string) (doctorReport, error) {
 	if report.Daemon.Error != "" {
 		report.Warnings = append(report.Warnings, "daemon probe: "+report.Daemon.Error)
 	}
+	if report.Interrupted > 0 {
+		report.Warnings = append(report.Warnings, fmt.Sprintf(
+			"%d saved running session(s) appear interrupted; inspect them in the dashboard (All) or with `magpie-council session --list`, then `magpie-council session --json <id>` (use the same --data-dir). No session was changed.", report.Interrupted))
+	}
 	if report.Orphans > 0 {
 		report.Warnings = append(report.Warnings, fmt.Sprintf(
-			"%d orphaned session director(ies) older than 1h; run `magpie-council prune --orphans`", report.Orphans))
+			"%d orphaned %s without session.json; run `magpie-council prune --orphans` (preview only; use the same --data-dir)", report.Orphans, pluralDir(report.Orphans)))
 	}
 
 	report.Token = statFile(webui.UITokenPath())
@@ -193,7 +207,9 @@ func printDoctor(r doctorReport) {
 	if len(r.Sessions) == 0 {
 		fmt.Println("  (no sessions)")
 	}
-	fmt.Printf("  orphans   %d (no session.json, older than 1h)\n", r.Orphans)
+	fmt.Printf("  runner_active %d (saved running, run lock held)\n", r.RunnerActive)
+	fmt.Printf("  interrupted   %d (saved running, no detected lock, last updated over 15s ago)\n", r.Interrupted)
+	fmt.Printf("  orphans       %d (no session.json, at least 1h old, no detected lock)\n", r.Orphans)
 	fmt.Printf("  trash     %d\n", r.Trash)
 
 	switch {
