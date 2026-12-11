@@ -2,6 +2,43 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.28] — 2026-12-11
+
+### Fixed
+
+- **A failed session-list request looked like an empty archive.** The dashboard now
+  says the load failed and offers a retry, keeps the last good rows when a
+  background refresh fails (with a stale notice), and only shows the empty state
+  after a confirmed empty response.
+- **A selected session could silently change under the reader.** When the open
+  session dropped out of the recent list, the detail view kept a verdict the rail
+  no longer showed; when the list was empty it jumped away. A session is now
+  rechecked and only replaced when its detail returns `404 session_not_found`.
+  An unreadable session file is `500`, not "not found".
+- **"Copied" was shown even when copying failed.** Feedback now reflects the real
+  clipboard result, and the text stays available for manual copying.
+- **`bundle verify --json` exited successfully while printing `ok: false`**, so a
+  script reading the status accepted a bundle that had failed its checks. It now
+  returns the verification error; the JSON and success path are unchanged.
+- **The plugin failed a crash-then-reopen once.** If the daemon exited while the
+  plugin was probing it, the cached handle was cleared mid-probe and the reopen
+  failed until the 1.5s restart timer fired. The probe result is now checked against
+  the current handle and the queued restart is taken over by the reopen itself.
+- **A saved `running` session with no runner was indistinguishable from a live
+  one.** The dashboard labels live (lock held), interrupted (unlocked and older
+  than 15s), and unconfirmed (fresh or undated); `doctor` counts `runner_active`
+  and `interrupted` separately from orphan directories, still read-only.
+
+### Changed
+
+- **Audit is the primary action.** Share image, copy verdict, ADR export, and the
+  standalone report move into one keyboard-operable **More** menu, so the
+  verification path is not one of seven equal buttons.
+- The quick start starts from `npx -y magpie-council mcp-config --npx` when no CLI
+  is installed, and the intro states what the product does: one-seat consultation
+  is allowed, a seat is a role rather than necessarily a distinct model, round
+  caps are defaults (1–8), and cancellation is its own state.
+
 ## [0.2.27] — 2026-12-11
 
 ### Fixed
