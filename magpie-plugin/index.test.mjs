@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
-import os from "node:os";
+import { EventEmitter, once } from "node:events";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const work = fs.mkdtempSync(path.join(os.tmpdir(), "council-plugin-test-"));
+const work = fs.mkdtempSync(path.join(here, ".council-plugin-test-"));
 const bin = path.join(work, "fake-council.cjs");
 const startsFile = path.join(work, "starts");
 const pidFile = path.join(work, "pids");
@@ -54,12 +54,6 @@ const healthOn = async (p = port) => {
   }
 };
 const health = () => healthOn(port);
-const waitUp = async (p) => {
-  for (let i = 0; i < 60 && !(await healthOn(p)); i++) {
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return healthOn(p);
-};
 const waitDown = async (p) => {
   for (let i = 0; i < 50 && (await healthOn(p)); i++) {
     await new Promise((r) => setTimeout(r, 100));
@@ -109,22 +103,63 @@ test("reopening adopts the running daemon", async () => {
   assert.equal(starts(), started, "a second daemon was spawned for an already healthy port");
 });
 
-test("a daemon killed behind our back is restarted", async () => {
-  const p = await freePort();
-  await plugin.default.server({}, { port: p, binary: bin });
-  const started = starts();
-  assert.equal(await healthOn(p), true);
+for (const staleReply of ["down", "healthy"]) {
+  test(`reopen recovers when the child exits during a ${staleReply} probe`, async (t) => {
+    const p = await freePort();
+    const options = { port: p, binary: bin };
+    const url = `http://127.0.0.1:${p}/api/health`;
+    await plugin.default.server({}, options);
+    const started = starts();
+    const pid = lastPid();
+    const realFetch = globalThis.fetch;
+    const oldHealth = await (await realFetch(url)).text();
 
-  // SIGKILL, not SIGTERM: a dying daemon that still answers health would be
-  // adopted and then vanish under the page.
-  process.kill(lastPid(), "SIGKILL");
-  await waitDown(p);
-  assert.equal(await healthOn(p), false, "the daemon should be gone before we restart it");
+    // Synchronize with the host observing the real child exit, not just with
+    // the socket closing. Observe timer cancellation without sleeping for it.
+    const events = new EventEmitter();
+    const log = console.log;
+    t.mock.method(console, "log", (message, ...args) => {
+      log(message, ...args);
+      if (message.startsWith("[magpie-council] event=exit ")) events.emit("exit");
+    });
+    const restartTimers = [];
+    const schedule = globalThis.setTimeout;
+    t.mock.method(globalThis, "setTimeout", (callback, delay, ...args) => {
+      const timer = schedule(callback, delay, ...args);
+      if (delay === 1500) restartTimers.push(timer);
+      return timer;
+    });
+    const cancel = t.mock.method(globalThis, "clearTimeout");
 
-  await plugin.default.server({}, { port: p, binary: bin });
-  assert.equal(await waitUp(p), true, "the restarted daemon never became healthy");
-  assert.equal(starts() - started, 1, "one crash should cost exactly one respawn");
-});
+    let releaseProbe;
+    const heldProbe = new Promise((resolve) => { releaseProbe = resolve; });
+    t.mock.method(globalThis, "fetch", async (input, init) => {
+      if (input !== url) return realFetch(input, init);
+      events.emit("probing");
+      await heldProbe;
+      if (staleReply === "down") throw new Error("synthetic connection failure");
+      return new Response(oldHealth);
+    }, { times: 1 });
+
+    const probing = once(events, "probing", { signal: AbortSignal.timeout(3000) });
+    const reopened = plugin.default.server({}, options);
+    try {
+      await probing;
+      const exited = once(events, "exit", { signal: AbortSignal.timeout(3000) });
+      process.kill(pid, "SIGKILL");
+      await exited;
+      assert.equal(restartTimers.length, 1, "the exit armed a restart while reopen was probing");
+    } finally {
+      releaseProbe();
+      await reopened;
+    }
+
+    assert.equal(await healthOn(p), true, "the replacement must be ready when server() returns");
+    assert.equal(starts() - started, 1, "one crash should cost exactly one respawn");
+    assert.ok(cancel.mock.calls.some(({ arguments: [timer] }) => timer === restartTimers[0]),
+      "reopen must cancel the restart queued by the exit");
+  });
+}
 
 test("a foreign service on the port is not adopted", async () => {
   const otherPort = await freePort();

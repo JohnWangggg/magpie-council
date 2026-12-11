@@ -284,10 +284,19 @@ function ensureStarted(options = {}) {
       logEvent("port_changed", { from: service.port, to: wantPort });
       service = null;
     }
-    if (service) {
-      if ((await probePort(service.port)) === "council") return service;
-      logEvent("stale_handle", { port: service.port });
-      service = null;
+    const cached = service;
+    if (cached) {
+      const state = await probePort(cached.port);
+      if (service === cached) {
+        if (state === "council") return cached;
+        logEvent("stale_handle", { port: cached.port });
+        service = null;
+      } else {
+        // The child exited during the probe. Ignore even a healthy reply from
+        // the old handle; this reopen takes over the restart queued by exit.
+        clearTimeout(restartTimer);
+        restartTimer = null;
+      }
     }
     return startService(options);
   })()
