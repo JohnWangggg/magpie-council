@@ -16,7 +16,7 @@ import (
 // baselineCLISession builds a completed session with one claim whose quote is
 // either verified or not, so a test can flip one session into a fresh failure.
 func baselineCLISession(id string, verified bool) *debate.Session {
-	return &debate.Session{
+	sess := &debate.Session{
 		ID: id, Status: debate.SessionCompleted, Topic: "baseline " + id,
 		Provider: "auto", Mode: "fast", MaxRounds: 1,
 		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
@@ -24,6 +24,14 @@ func baselineCLISession(id string, verified bool) *debate.Session {
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "quote for " + id, Verified: verified, Round: 1}}},
 		}},
 	}
+	// The auditor re-checks the quote against the transcript, so a "verified"
+	// fixture needs the transcript it claims to have verified.
+	if verified {
+		sess.Rounds = []debate.RoundRecord{{Number: 1, Statements: []debate.Statement{
+			{SeatLabel: "Participant A", Round: 1, CorePosition: "quote for " + id},
+		}}}
+	}
+	return sess
 }
 
 func TestAuditBaselineCLIGateOnNewFailures(t *testing.T) {
@@ -457,6 +465,9 @@ func TestBatchSkipsRunningByDefault(t *testing.T) {
 			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove,
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
 		}},
+		Rounds: []debate.RoundRecord{{Number: 1, Statements: []debate.Statement{
+			{SeatLabel: "Participant A", Round: 1, CorePosition: "fine"},
+		}}},
 	}
 	live := &debate.Session{ID: "run-live", Status: debate.SessionRunning, Topic: "live", Provider: "auto", Mode: "fast", MaxRounds: 1}
 	// Sign the completed one so --require-signature isolates the running-session

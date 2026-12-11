@@ -20,6 +20,16 @@ func auditSessionFixture() *Session {
 		MaxRounds: 1,
 		CreatedAt: time.Date(2026, 12, 6, 1, 0, 0, 0, time.UTC),
 		Criteria:  []Criterion{{Name: "security", Weight: 60}, {Name: "cost", Weight: 40}},
+		// The quotes must exist in the transcript: the auditor re-derives
+		// verification instead of trusting the stored Verified flag.
+		Rounds: []RoundRecord{
+			{Number: 1, Statements: []Statement{
+				{SeatLabel: "Participant A", Round: 1, CorePosition: "we should sign it"},
+			}},
+			{Number: 2, Statements: []Statement{
+				{SeatLabel: "Participant B", Round: 2, CorePosition: "then cap it"},
+			}},
+		},
 		Verdict: &Verdict{
 			Summary: "use signed sessions",
 			Scores: []CriterionScore{
@@ -468,4 +478,42 @@ func TestRequireURLSourcesFailsWithoutFetch(t *testing.T) {
 	if !found {
 		t.Fatalf("expected an error for the unfetched URL: %+v", report.Issues)
 	}
+}
+
+func TestAuditReDerivesEvidenceFromTranscript(t *testing.T) {
+	// A session edited to claim verification it never had must not pass: the
+	// auditor re-checks the quote against the transcript instead of trusting the
+	// stored Verified flag.
+	sess := auditSessionFixture()
+	sess.Verdict.Claims[0].Evidence[0].Quote = "an invented quote"
+	sess.Verdict.Claims[0].Evidence[0].Verified = true
+
+	report := AuditSession(sess, AuditPolicy{})
+	if report.EvidenceVerified != 1 {
+		t.Fatalf("only the genuinely supported claim should count: %+v", report)
+	}
+	found := false
+	for _, issue := range report.Issues {
+		if issue.Code == "evidence_unverified" && issue.ClaimID == "C1" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("a fabricated quote passed the audit: %+v", report.Issues)
+	}
+}
+
+func TestAuditKeepsTranscriptAsSourceOfTruth(t *testing.T) {
+	// The reverse edit: leave the claim alone and rewrite the transcript so the
+	// quote is gone. Verification must follow the transcript.
+	sess := auditSessionFixture()
+	sess.Rounds[0].Statements[0].CorePosition = "we should postpone signing"
+
+	report := AuditSession(sess, AuditPolicy{})
+	for _, issue := range report.Issues {
+		if issue.Code == "evidence_unverified" && issue.ClaimID == "C1" {
+			return
+		}
+	}
+	t.Fatalf("removing the quote from the transcript should unverify it: %+v", report.Issues)
 }

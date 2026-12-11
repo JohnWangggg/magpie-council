@@ -127,6 +127,10 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 	if sess.Verdict != nil {
 		claims = sess.Verdict.Claims
 	}
+	// Re-derive evidence verification from the transcript instead of trusting the
+	// stored flag: an edited session.json could otherwise flip Verified to true and
+	// pass every gate that reads it.
+	rounds := seatRoundTexts(sess)
 	report.Claims = len(claims)
 
 	if sess.Verdict == nil {
@@ -190,10 +194,14 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 						"file source did not resolve to a single context file: %s", e.Source)
 				}
 			}
-			if e.Verified {
-				report.EvidenceVerified++
-				verifiedForClaim++
-				continue
+			// The stored flag is a claim; the transcript is the evidence. Truncated
+			// quotes were never matchable, so they stay unverified.
+			if e.Verified && !e.Truncated {
+				if round := evidenceRound(rounds, e.SeatLabel, e.Quote); round > 0 {
+					report.EvidenceVerified++
+					verifiedForClaim++
+					continue
+				}
 			}
 			report.EvidenceUnverified++
 			report.add("evidence_unverified", AuditError, id,

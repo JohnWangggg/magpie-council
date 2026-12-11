@@ -53,7 +53,7 @@ func TestSessionPageAcceptsScopedTokenOnly(t *testing.T) {
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	tok := issueScopedToken([]byte(srv.APIToken()), "receipt", "scoped-1", time.Now().Add(time.Minute))
@@ -98,7 +98,7 @@ func TestSessionDetailExposesScopedLinks(t *testing.T) {
 			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
@@ -136,7 +136,7 @@ func TestScopedTokenCannotReachWriteAPI(t *testing.T) {
 		Mode: "fast", MaxRounds: 1,
 		Verdict: &debate.Verdict{Summary: "ok"},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	// Even a token minted for this very session must not start a debate: scoped

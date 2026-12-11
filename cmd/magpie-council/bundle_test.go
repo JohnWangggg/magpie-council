@@ -35,6 +35,10 @@ func bundleFixture(t *testing.T) (string, string) {
 				OperatorDecision: debate.ClaimApprove,
 				Evidence:         []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "bundle it", Verified: true, Round: 1}}},
 		}},
+		// The auditor re-checks the quote against the transcript.
+		Rounds: []debate.RoundRecord{{Number: 1, Statements: []debate.Statement{
+			{SeatLabel: "Participant A", Round: 1, CorePosition: "bundle it"},
+		}}},
 	}
 	if _, err := st.Save(sess); err != nil {
 		t.Fatal(err)
@@ -263,6 +267,9 @@ func TestBundleWithPolicyRequiringURLsFetchesThem(t *testing.T) {
 					Source: srv.URL, Verified: true, Round: 1,
 				}}},
 		}},
+		Rounds: []debate.RoundRecord{{Number: 1, Statements: []debate.Statement{
+			{SeatLabel: "Participant A", Round: 1, CorePosition: "the storage decision was signed off"},
+		}}},
 	}
 	if _, err := st.Save(sess); err != nil {
 		t.Fatal(err)
@@ -334,6 +341,9 @@ func TestBundleHonoursPolicyURLHosts(t *testing.T) {
 					Source: srv.URL, Verified: true, Round: 1,
 				}}},
 		}},
+		Rounds: []debate.RoundRecord{{Number: 1, Statements: []debate.Statement{
+			{SeatLabel: "Participant A", Round: 1, CorePosition: "the storage decision was signed off"},
+		}}},
 	}
 	if _, err := st.Save(sess); err != nil {
 		t.Fatal(err)

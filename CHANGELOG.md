@@ -2,6 +2,19 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.26] — 2026-12-11
+
+### Fixed
+
+- **Audit trusted the stored `verified` flag.** `AuditSession` counted evidence as
+  verified whenever `session.json` said so, without re-reading the transcript. A
+  session edited to flip `verified: true` on a fabricated quote passed every gate
+  that reads the flag. The auditor now re-derives the match from the seat's
+  statements and only counts a quote that is actually there; a rewritten transcript
+  un-verifies the claim too.
+- Test fixtures now carry the transcript their evidence claims to have been checked
+  against, so the suite describes consistent sessions.
+
 ## [0.2.25] — 2026-12-11
 
 ### Added

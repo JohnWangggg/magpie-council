@@ -45,7 +45,7 @@ func TestDeleteMatrix(t *testing.T) {
 		t.Run(tc.status+"-locked="+boolName(tc.locked), func(t *testing.T) {
 			srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
 			id := "del-" + tc.status
-			if _, err := srv.store.Save(matrixSession(id, tc.status)); err != nil {
+			if _, err := srv.store.Save(withTranscript(matrixSession(id, tc.status))); err != nil {
 				t.Fatal(err)
 			}
 			if tc.locked {
@@ -80,7 +80,7 @@ func TestAuditMatrix(t *testing.T) {
 		t.Run(tc.status, func(t *testing.T) {
 			srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
 			id := "audit-" + tc.status
-			if _, err := srv.store.Save(matrixSession(id, tc.status)); err != nil {
+			if _, err := srv.store.Save(withTranscript(matrixSession(id, tc.status))); err != nil {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()

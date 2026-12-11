@@ -158,7 +158,7 @@ func TestClaimDecisionAPI(t *testing.T) {
 			{ID: "C1", Claim: "adopt the ledger", Decision: debate.ClaimHold},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -250,7 +250,7 @@ func TestSessionClaimNoteOnly(t *testing.T) {
 				OperatorDecision: debate.ClaimApprove},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -294,7 +294,7 @@ func TestSessionDetailSignatureStatus(t *testing.T) {
 	if err := debate.SignSession(sess, key); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
@@ -333,7 +333,7 @@ func TestSessionDetailSignatureInvalidAfterClaimChange(t *testing.T) {
 	if err := debate.SignSession(sess, key); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := srv.store.Load("stale-signature-session")
@@ -341,7 +341,7 @@ func TestSessionDetailSignatureInvalidAfterClaimChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded.Verdict.Claims[0].Decision = debate.ClaimHold
-	if _, err := srv.store.Save(loaded); err != nil {
+	if _, err := srv.store.Save(withTranscript(loaded)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -378,7 +378,7 @@ func TestSessionDetailApprovalStatus(t *testing.T) {
 			{ID: "C1", Claim: "sign approvals", Decision: debate.ClaimHold},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := srv.store.SetClaimDecision(sess.ID, "C1", debate.ClaimApprove, nil,
@@ -415,7 +415,7 @@ func TestSessionAuditEndpoint(t *testing.T) {
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "show it", Verified: true, Round: 1}}},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
@@ -457,7 +457,7 @@ func TestSessionAuditUsesCachedURLChecks(t *testing.T) {
 				}}},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -522,12 +522,12 @@ func TestArchiveAuditEndpoint(t *testing.T) {
 	for _, s := range []*debate.Session{good, bad, running, cancelled} {
 		// Save would normalize a running session; write the record directly.
 		if s.Status == debate.SessionRunning {
-			if _, err := srv.store.Save(s); err != nil {
+			if _, err := srv.store.Save(withTranscript(s)); err != nil {
 				t.Fatal(err)
 			}
 			continue
 		}
-		if _, err := srv.store.Save(s); err != nil {
+		if _, err := srv.store.Save(withTranscript(s)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -589,7 +589,7 @@ func TestArchiveAuditMatchesSessionPanel(t *testing.T) {
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -659,7 +659,7 @@ func TestSessionAuditReturnsRemedies(t *testing.T) {
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "nope", Verified: false, Round: 1}}},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
@@ -709,7 +709,7 @@ func TestAuditPolicyEndpointAndApplication(t *testing.T) {
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	// Defaults: unsigned sessions are only a warning, so this passes.
@@ -787,7 +787,7 @@ func TestSessionReceiptEndpoint(t *testing.T) {
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
@@ -829,7 +829,7 @@ func TestConcurrentPolicyAndRequests(t *testing.T) {
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
 		}},
 	}
-	if _, err := srv.store.Save(sess); err != nil {
+	if _, err := srv.store.Save(withTranscript(sess)); err != nil {
 		t.Fatal(err)
 	}
 

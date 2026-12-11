@@ -324,6 +324,9 @@ func TestCouncilAuditTool(t *testing.T) {
 			{ID: "C1", Claim: "audit it", Decision: debate.ClaimApprove, OperatorDecision: debate.ClaimApprove,
 				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "audit it", Verified: true, Round: 1}}},
 		}},
+		Rounds: []debate.RoundRecord{{Number: 1, Statements: []debate.Statement{
+			{SeatLabel: "Participant A", Round: 1, CorePosition: "audit it"},
+		}}},
 	}
 	if _, err := st.Save(sess); err != nil {
 		t.Fatal(err)

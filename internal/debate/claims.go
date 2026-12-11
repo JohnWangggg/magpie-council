@@ -142,6 +142,30 @@ func ClaimDisplayID(c ClaimVerdict, index int) string {
 // statement is checked on its own: a quote cannot be assembled by concatenating
 // two different statements. Whitespace is normalized; wording and punctuation
 // must match. Truncated quotes are never treated as verbatim matches.
+// evidenceRound returns the earliest round in which the named seat's statement
+// contains the quote, or 0 when it appears nowhere. It is pure: the auditor uses
+// it to re-derive verification instead of trusting the stored flag.
+func evidenceRound(rounds map[string][]seatRoundText, seatLabel, quote string) int {
+	statements, ok := rounds[strings.ToLower(strings.TrimSpace(seatLabel))]
+	if !ok {
+		return 0
+	}
+	want := normalizeEvidenceText(quote)
+	if len([]rune(want)) < 4 {
+		return 0
+	}
+	best := 0
+	for _, rt := range statements {
+		if rt.round <= 0 || !strings.Contains(rt.text, want) {
+			continue
+		}
+		if best == 0 || rt.round < best {
+			best = rt.round
+		}
+	}
+	return best
+}
+
 func verifyClaimEvidence(s *Session, claims []ClaimVerdict) {
 	if s == nil || len(claims) == 0 {
 		return
@@ -154,23 +178,12 @@ func verifyClaimEvidence(s *Session, claims []ClaimVerdict) {
 			e.Round = 0
 			e.Verified = false
 			e.SourceVerified = false
-			key := strings.ToLower(strings.TrimSpace(e.SeatLabel))
-			statements, ok := rounds[key]
-			if !ok || e.Truncated {
+			if e.Truncated {
 				continue
 			}
-			quote := normalizeEvidenceText(e.Quote)
-			if len([]rune(quote)) < 4 {
-				continue
-			}
-			for _, rt := range statements {
-				if rt.round <= 0 || !strings.Contains(rt.text, quote) {
-					continue
-				}
+			if round := evidenceRound(rounds, e.SeatLabel, e.Quote); round > 0 {
 				e.Verified = true
-				if e.Round == 0 || rt.round < e.Round {
-					e.Round = rt.round
-				}
+				e.Round = round
 			}
 			e.SourceVerified = verifyClaimSource(s, e.Source, lineCounts)
 		}
