@@ -2,6 +2,25 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.27] — 2026-12-11
+
+### Fixed
+
+- **Switching sessions kept the previous scroll offset**, so opening a session left
+  the reader in the middle of an unrelated verdict. Restoring the offset is now
+  limited to live re-renders of the same session.
+- **The live receipt rendered a running debate as a failed audit.** It took its
+  status from the audit report (which says "running") instead of the session, so an
+  in-progress session showed `no_verdict` / `session_not_completed` errors and
+  "audit failed" instead of the in-progress banner.
+
+### Changed
+
+- Transport errors in the dashboard lead with what to do ("a model call timed out,
+  try a faster model or raise --fast-timeout") and keep the raw message below it.
+- README opens with four headline claims and collapses the other twelve, instead of
+  sixteen bullets at equal weight.
+
 ## [0.2.26] — 2026-12-11
 
 ### Fixed

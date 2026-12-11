@@ -13,7 +13,7 @@
     <a href="PUBLISHING.md">Publishing</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.2.26-3b5fe0?style=flat-square" alt="Version 0.2.26">
+    <img src="https://img.shields.io/badge/version-0.2.27-3b5fe0?style=flat-square" alt="Version 0.2.27">
     <img src="https://img.shields.io/badge/Go-1.26%2B%20·%20Zero%20CGO-00ADD8?style=flat-square" alt="Go Zero CGO">
     <img src="https://img.shields.io/badge/Magpie-%3E%3D0.1.1340-6366f1?style=flat-square" alt="Magpie >=0.1.1340">
     <img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License">
@@ -29,6 +29,18 @@ Every request goes strictly through your local Magpie gateway (`http://127.0.0.1
 <p align="center"><img src="site/assets/demo.gif" width="760" alt="Magpie Council demo: scored council, evidence ledger, human decision, ADR export"></p>
 
 ## Highlights
+
+**The short version** (if you read nothing else):
+
+- **Evidence you can check, not just read.** Every claim carries a verbatim quote; `audit` re-reads the named seat's transcript to confirm it is really there (flipping the stored `verified` flag does not pass), and records the earliest round that supports it.
+- **A receipt someone else can verify offline.** `bundle` then `bundle verify` re-checks every hash, the Ed25519 signature, and a `policy_sha256` over the gates the run was judged under, on a machine with no access to your data directory.
+- **A gate that stays honest.** `audit --all --baseline ... --fail-on-new` runs one policy over the whole archive in CI and goes red only on regressions, so a team does not have to switch the gate off.
+- **Decisions, not prose.** The judge's summary sits beside a per-claim ledger a human can adopt / revise / hold, and the judge's original call stays untouched beside that decision.
+
+**Everything else**
+
+<details>
+<summary>Debate engine, scoring, cost control, integrations, and the UI (12 more)</summary>
 
 - **Anti-sycophancy 3-phase debate engine** — Parallel blind opening prevents anchoring bias; anonymous cross-examination (`Participant A/B/C…`) enforces concrete critiques, calibrated confidence (`1–10`), and Borda peer ranking before Judge synthesis.
 - **Best-of-N opening drafts** — pass `--drafts 2` (or the MCP `drafts` field) to generate N blind openings per seat; the same seat picks its strongest draft with a one-line rationale, and every draft is kept for audit. Calls per seat become N+1, so this is opt-in for decisions worth the cost.
@@ -46,6 +58,8 @@ Every request goes strictly through your local Magpie gateway (`http://127.0.0.1
 - **Deep Magpie-native integration** — Zero-config gateway discovery (`MAGPIE_BASE_URL` → `MAGPIE_ADDR` → `~/.config/magpie/gateway.json`), quota-pacing smart selection (`/v1/magpie/quotas?kept=1`), custom Chinese/English provider display-name matching (e.g. `自建中转`), `all_models` (up to 12 seats), per-seat `X-Magpie-Session` route/failover tracing, and automatic compatibility retries (`400/422` params & `502` reasoning-budget exhaustion).
 - **Live SSE spectator & 2x PNG share cards** — Debates launched from any terminal or MCP agent appear automatically in the built-in dark/light dashboard and native Magpie sidebar page (`Council / 议会`), complete with sub-second SSE progress, live interim Borda leaderboard, inline operator notes, one-click ADR download, provider right-click quick launch, and zero-dependency Canvas 2D **2x Retina PNG** export.
 - **Crash-safe single binary** — Pure Go (zero CGO), OS-level per-session `flock`, atomic `fsync` + `rename` persistence (`session.json`, `transcript.md`, standalone `report.html`), orphan-runner detection, and seamless `--session` continuation.
+
+</details>
 
 ## Why an auditable council?
 

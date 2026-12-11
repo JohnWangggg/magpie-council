@@ -1054,6 +1054,10 @@ func (s *Server) handleSessionReceipt(w http.ResponseWriter, r *http.Request, id
 	s.auditMu.RUnlock()
 
 	view := receipt.View{
+		// Status must come from the session, not from the audit report: the audit
+		// hard-codes "running" into its own Status field for a live debate, so a
+		// receipt built from it would call an in-progress run a failed audit.
+		Status:      sess.Status,
 		SessionID:   sess.ID,
 		Topic:       sess.Topic,
 		CreatedAt:   sess.CreatedAt,

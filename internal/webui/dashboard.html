@@ -894,6 +894,11 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       archiveTitle: "归档健康",
       archiveSkipped: (n) => `已跳过 ${n} 个进行中的会话`,
       archiveSkippedCancelled: (n) => `已跳过 ${n} 个已取消的会话`,
+      errHintTimeout: "模型调用超时。可以改用更快的模型，或加长超时：--fast-timeout / --deep-timeout。",
+      errHintGateway: "连不上 Magpie 网关。确认 Magpie 正在运行，且 gateway 地址正确。",
+      errHintAuth: "网关拒绝了认证。检查 Magpie 账号或 MAGPIE_API_KEY。",
+      errHintQuota: "配额或限流。换一个账号，或降低并发。",
+      errHintAllFailed: "所有席位在本轮都失败了，没有产出裁决。",
       archiveAllPass: (n) => `${n} 个已完成会话全部通过`,
       archiveFailures: (n) => `${n} 个会话未通过`,
       archivePassed: (n) => `${n} 个通过`,
@@ -1174,6 +1179,11 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       archiveTitle: "Archive health",
       archiveSkipped: (n) => `${n} running session(s) skipped`,
       archiveSkippedCancelled: (n) => `${n} cancelled session(s) skipped`,
+      errHintTimeout: "A model call timed out. Try a faster model, or raise --fast-timeout / --deep-timeout.",
+      errHintGateway: "Cannot reach the Magpie gateway. Check that Magpie is running and the gateway address is right.",
+      errHintAuth: "The gateway rejected authentication. Check your Magpie account or MAGPIE_API_KEY.",
+      errHintQuota: "Rate limit or quota. Switch account, or lower concurrency.",
+      errHintAllFailed: "Every seat failed in this round, so there is no verdict.",
       archiveAllPass: (n) => `All ${n} completed sessions passed`,
       archiveFailures: (n) => `${n} session(s) failed`,
       archivePassed: (n) => `${n} passed`,
@@ -1300,6 +1310,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   let shareObjectURL = "";
   let knownRunningIDs = new Set();
   let lastRenderSig = "";
+  let lastRenderedID = null;
   let roundOpenState = {};
   let eventSource = null;
   let eventSourceID = null;
@@ -2105,6 +2116,19 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     } catch {
       closeEventStream();
     }
+  }
+
+  // Map the common transport failures onto an actionable sentence. Anything not
+  // recognised returns "" and the raw error is shown on its own.
+  function errorHint(msg) {
+    const m = String(msg || "").toLowerCase();
+    const t = T();
+    if (/context deadline exceeded|timed out/.test(m)) return t.errHintTimeout;
+    if (/connection refused|dial tcp|no route to host/.test(m)) return t.errHintGateway;
+    if (/401|unauthorized/.test(m)) return t.errHintAuth;
+    if (/429|rate limit/.test(m)) return t.errHintQuota;
+    if (/all \d+ participants failed/.test(m)) return t.errHintAllFailed;
+    return "";
   }
 
   function statusTone(st) {
@@ -3174,7 +3198,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       syncEventStream();
       return;
     }
-    const prevScrollTop = scrollWrap ? scrollWrap.scrollTop : 0;
+    // Restoring the old scroll offset only makes sense when re-rendering the SAME
+    // session (a live update). Switching sessions must start at the top, otherwise
+    // the reader lands in the middle of an unrelated verdict.
+    const sameSession = activeID === lastRenderedID;
+    const prevScrollTop = sameSession && scrollWrap ? scrollWrap.scrollTop : 0;
+    lastRenderedID = activeID;
     lastRenderSig = sig;
 
     const t = T();
@@ -3323,7 +3352,11 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     }
 
     if (s.error) {
-      html += `<div class="card err">${esc(s.error)}</div>`;
+      // The stored error is a raw string from the gateway ("context deadline
+      // exceeded", a 404 path, ...). Lead with what to do about it and keep the
+      // original one click away, instead of dumping transport noise on the reader.
+      const hint = errorHint(s.error);
+      html += `<div class="card err">${hint ? `<strong>${esc(hint)}</strong><br>` : ""}<span class="muted" style="font-size:12.5px">${esc(s.error)}</span></div>`;
     }
 
     if (showFollowUp && canContinue) {
@@ -3462,7 +3495,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     }
 
     stageEl.innerHTML = html;
-    if (scrollWrap && prevScrollTop > 0) scrollWrap.scrollTop = prevScrollTop;
+    if (scrollWrap) scrollWrap.scrollTop = prevScrollTop;
 
     stageEl.querySelectorAll(".claim-ledger").forEach(ledger => applyClaimFilter(ledger, claimFilter, false));
     stageEl.querySelectorAll("[data-claim-filter]").forEach(btn => {

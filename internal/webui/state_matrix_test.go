@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,4 +114,31 @@ func boolName(b bool) string {
 		return "yes"
 	}
 	return "no"
+}
+
+func TestReceiptShowsRunningNotFailedAudit(t *testing.T) {
+	// The receipt used to take its status from the audit report, which says
+	// "running" for a live debate; the page then rendered it as a failed audit with
+	// no-verdict errors. The session status is the truth.
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	if _, err := srv.store.Save(&debate.Session{
+		ID: "receipt-running", Status: debate.SessionRunning, Topic: "live", Provider: "auto",
+		Mode: "fast", MaxRounds: 1, UpdatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/sessions/receipt-running/receipt?lang=en&token="+srv.APIToken(), nil)
+	req.Host = "127.0.0.1:3497"
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("receipt: %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "Audit failed") {
+		t.Fatal("a running session was rendered as a failed audit")
+	}
+	if !strings.Contains(body, "Debate in progress") {
+		t.Fatal("a running receipt should say the debate is in progress")
+	}
 }
