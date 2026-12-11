@@ -29,7 +29,7 @@ import (
 	"magpie-council/internal/webui"
 )
 
-var version = "0.2.24"
+var version = "0.2.25-dev"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -83,6 +83,8 @@ func run(args []string) error {
 		return runTrashCLI(args[1:])
 	case "prune":
 		return runPruneCLI(args[1:])
+	case "doctor":
+		return runDoctorCLI(args[1:])
 	case "config":
 		return runConfigCLI(args[1:])
 	case "ui":
@@ -120,6 +122,7 @@ Usage:
   magpie-council bundle verify [flags] <zip>  Verify a receipt bundle's hashes and signature
   magpie-council trash [--restore <e>]        List, restore, or empty deleted sessions
   magpie-council prune --status failed|completed  Preview or prune sessions by status (--force moves to trash)
+  magpie-council doctor                     Read-only diagnosis: ports, daemon, token, orphans
   magpie-council config [show|set|reset]     View or update default preferences (~/.config/magpie-council/config.json)
   magpie-council ui [flags]                  Serve local spectator & archive panel (used by Magpie page plugin)
   magpie-council version                     Print version

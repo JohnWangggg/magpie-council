@@ -13,7 +13,7 @@
     <a href="PUBLISHING.md">发布指南</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.2.24-3b5fe0?style=flat-square" alt="Version 0.2.24">
+    <img src="https://img.shields.io/badge/version-0.2.25--dev-3b5fe0?style=flat-square" alt="Version 0.2.25-dev">
     <img src="https://img.shields.io/badge/Go-1.26%2B%20·%20零%20CGO-00ADD8?style=flat-square" alt="Go Zero CGO">
     <img src="https://img.shields.io/badge/Magpie-%3E%3D0.1.1340-6366f1?style=flat-square" alt="Magpie >=0.1.1340">
     <img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License">
@@ -227,6 +227,9 @@ magpie-council audit <session_id> --require-signed-approvals \
 magpie-council prune --status failed
 magpie-council prune --status failed --older-than 48h --force
 
+# 只读诊断：端口、守护进程身份、token、孤儿目录
+magpie-council doctor            # 加 --json 便于贴进 issue
+
 # 清理崩溃残留的目录（没有 session.json）
 magpie-council prune --orphans            # 预览
 magpie-council prune --orphans --force    # 执行
@@ -352,7 +355,7 @@ magpie-council bundle verify receipt.zip \
 
 - **为何工具走 stdio MCP 而非插件 `tool` 钩子**：Magpie 插件 `tool` 钩子存在 **55 秒硬超时**且无进度心跳；采用 stdio MCP 可稳定支撑多分钟的 `deep` 深度多轮辩论与 12s 心跳保活，同时避免在 Magpie 资源库里产生重复工具服务。
 - **默认端口选择**：页面插件默认使用 `3493`（`3497` 是 `@magpie-community/page-amp-usage`，`page-window-warmup` 用 `3492`、`page-usage-tree` 用 `3494`、`page-harnessweight` 用 `3496`）；`magpie-council ui` 独立运行时的默认端口是 `3497`。如有冲突可在插件选项中随时修改 `port`。
-- **提示「暂未连上 127.0.0.1:3493」**：页面插件拉起的守护进程独立于 Magpie 的插件宿主存活，关闭窗口不应该把它带走。若仍出现该提示，先 `curl http://127.0.0.1:3493/api/health`（应返回 `"service":"magpie-council"`）；没有响应就手动跑一次 `magpie-council ui --addr 127.0.0.1:3493` 确认二进制可用，再到 Magpie 里把插件关掉重开。端口被别的插件占用也会显示同样页面，可对照上面的默认端口表。
+- **提示「暂未连上 127.0.0.1:3493」**：先跑一次 `magpie-council doctor`——它会打印守护进程的版本 / 协议 / pid / 实例、token 文件权限、网关地址和孤儿目录。页面插件拉起的守护进程独立于 Magpie 的插件宿主存活，关闭窗口不应该把它带走。若仍出现该提示，先 `curl http://127.0.0.1:3493/api/health`（应返回 `"service":"magpie-council"`）；没有响应就手动跑一次 `magpie-council ui --addr 127.0.0.1:3493` 确认二进制可用，再到 Magpie 里把插件关掉重开。端口被别的插件占用也会显示同样页面，可对照上面的默认端口表。
 - **额度消耗**：每次开会都会通过你的 Magpie 网关向所选模型发送真实的对话补全请求并消耗对应额度。
 
 ## 本地开发与验证

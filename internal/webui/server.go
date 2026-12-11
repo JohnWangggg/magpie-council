@@ -376,6 +376,18 @@ func tokenEquals(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
+// UITokenPath returns where the local UI token lives. It never creates the file,
+// so a read-only diagnostic (`doctor`) can report on it safely.
+func UITokenPath() string {
+	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
+		return filepath.Join(xdg, "magpie-council", "ui-token")
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".config", "magpie-council", "ui-token")
+	}
+	return ""
+}
+
 func loadOrCreateUIToken() string {
 	if env := strings.TrimSpace(os.Getenv("MAGPIE_COUNCIL_UI_TOKEN")); env != "" {
 		return env

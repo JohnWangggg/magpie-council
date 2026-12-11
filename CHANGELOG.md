@@ -2,6 +2,17 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.25-dev] — unreleased
+
+### Added
+
+- **`magpie-council doctor`**: a read-only diagnosis for "the page says it cannot
+  reach the daemon". It reports session counts by status, orphaned directories,
+  trash size, the daemon's version/protocol/pid/instance and idle timeout, the token
+  file (including a 0600 permission warning), the config path, and the gateway URL.
+  `--json` is available for pasting into an issue; it never starts, stops, or
+  rewrites anything.
+
 ## [0.2.24] — 2026-12-10
 
 ### Added
