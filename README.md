@@ -22,7 +22,7 @@
 
 ---
 
-**[Check a sample decision](site/demo/index.html)** — no install, no account: follow a recommendation back to the seat and round that supports it, then edit the transcript and watch the audit notice.
+**[Check a sample decision](https://johnwangggg.github.io/magpie-council/demo/)** — no install, no account: follow a recommendation back to the seat and round that supports it, then edit the transcript and watch the audit notice.
 
 ---
 

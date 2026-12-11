@@ -22,7 +22,7 @@
 
 ---
 
-**[看一个示例决策](site/demo/index.html)** — 不用安装、不用账号：顺着一条建议回到支持它的席位和轮次，再改掉 transcript，看审计怎么发现。
+**[看一个示例决策](https://johnwangggg.github.io/magpie-council/demo/)** — 不用安装、不用账号：顺着一条建议回到支持它的席位和轮次，再改掉 transcript，看审计怎么发现。
 
 ---
 
