@@ -1104,3 +1104,18 @@ running daemon (0.2.24) differs from the CLI (0.2.25-dev).
 - Request bodies were already bounded by `MaxBytesReader` on every JSON route.
 - Gate: **307 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   8 plugin tests, version check consistent.
+
+## 2026-12-11 09:50 — v0.2.25 released
+
+- `doctor` (added overnight) is now in a release. Verified it is truly read-only:
+  `store.NewFSStore` creates its directory, so `collectDoctor` now stats the path
+  and skips the store when it does not exist. Test asserts the directory is not
+  created.
+- SSE streams capped at 64 with 429 + Retry-After; a freed slot is reusable.
+- Compatibility tests: 0.2.21-era bundle verifies; protocol-less daemon is adopted.
+- Moved two changelog entries that had landed under the already-released 0.2.23.
+- Release: tag `v0.2.25`, 7 assets, npm CLI + plugin 0.2.25, MCP registry 0.2.25,
+  local binary and installed Magpie plugin 0.2.25 (replacing the 0.2.25-dev copy the
+  overnight loop had installed).
+- Gate: **308 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  8 plugin tests.
