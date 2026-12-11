@@ -6,6 +6,12 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Fixed
 
+- **A one-seat run still claimed consensus and disagreement.** With a single model
+  there is no second seat to agree or disagree with, so "核心共识 / 未解决分歧" (and
+  the invented pro-vs-con pairs behind them) described a debate that never happened.
+  The judge prompt now asks for conclusions and an empty disagreement list, the
+  engine drops any disagreement a model invents anyway, and the dashboard, ADR, and
+  report label a one-seat run as a single-model consultation with no peer review.
 - **Switching sessions kept the previous scroll offset**, so opening a session left
   the reader in the middle of an unrelated verdict. Restoring the offset is now
   limited to live re-renders of the same session.

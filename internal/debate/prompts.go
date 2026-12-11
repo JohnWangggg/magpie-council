@@ -292,6 +292,12 @@ func buildJudgeMessages(s *Session, ctxText, stopReason string, finalBorda map[s
 	} else {
 		sysPrompt += "\n\n本次没有用户评分标准，scores 输出空数组 []。"
 	}
+	if len(s.Seats) == 1 {
+		// Ask for what actually exists. With one seat there is no peer to agree or
+		// disagree with, so consensus is just "the model's conclusions".
+		sysPrompt += "\n\n单席位模式：本次只有一个参与席位，不存在同行评议，也没有第二方可以达成共识或产生分歧。" +
+			"consensus 数组请填写该模型的主要结论（不要表述为“各方共识”），disagreements 必须为空数组 []。"
+	}
 
 	var userPrompt strings.Builder
 	fmt.Fprintf(&userPrompt, "## 评审议题\n%s\n", strings.TrimSpace(s.Topic))

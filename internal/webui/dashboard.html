@@ -795,6 +795,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       routed: "实际路由",
       consensus: "核心共识",
       disagreements: "未解决分歧",
+      singleConsensus: "结论",
+      singleConsult: "单模型咨询，未经同行评议",
       pro: "正方论据",
       con: "反方论据",
       recommendations: "推荐行动项",
@@ -1380,13 +1382,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const t = T();
     const v = s && s.verdict;
     if (!v) return "";
+    const single = isSingleSeat(s);
     const lines = [`## ${s.topic}`, ``, `> ${v.summary}`, ``];
+    if (single) lines.push(`> ${t.singleConsult}`, ``);
     if (v.consensus && v.consensus.length) {
-      lines.push(`### ${t.consensus}`);
+      lines.push(`### ${single ? t.singleConsensus : t.consensus}`);
       v.consensus.forEach(c => lines.push(`- ${c}`));
       lines.push(``);
     }
-    if (v.disagreements && v.disagreements.length) {
+    if (!single && v.disagreements && v.disagreements.length) {
       lines.push(`### ${t.disagreements}`);
       v.disagreements.forEach(d => {
         lines.push(`- **${d.issue}**`);
@@ -1635,7 +1639,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           if (consLayouts.length) {
             ctx.fillStyle = P.muted;
             ctx.font = `700 12.5px ${FONT_SANS}`;
-            ctx.fillText(t.consensus, PAD + innerPad, cy + 4);
+            ctx.fillText(isSingleSeat(s) ? t.singleConsensus : t.consensus, PAD + innerPad, cy + 4);
             cy += 22;
             ctx.font = `400 13.5px ${FONT_SANS}`;
             for (const ls of consLayouts) {
@@ -1679,7 +1683,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         y += cardH + 18;
 
         // 5. Unresolved Disagreements
-        if (v.disagreements && v.disagreements.length) {
+        if (!isSingleSeat(s) && v.disagreements && v.disagreements.length) {
           if (!dryRun) {
             ctx.fillStyle = P.muted;
             ctx.font = `700 12px ${FONT_SANS}`;
@@ -2129,6 +2133,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (/429|rate limit/.test(m)) return t.errHintQuota;
     if (/all \d+ participants failed/.test(m)) return t.errHintAllFailed;
     return "";
+  }
+
+  // One seat means no peers: there is nothing to agree or disagree with, so the
+  // verdict must not be labelled as consensus.
+  function isSingleSeat(sess) {
+    return ((sess && sess.seats) || []).length === 1;
   }
 
   function statusTone(st) {
@@ -3383,15 +3393,19 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       html += `<section class="card verdict-card" id="verdictCard">
         <h3>${esc(t.verdict)}${badges} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop}${judgeCost})</span></h3>
         <p class="summary-text">${esc(v.summary)}</p>${renderRubric(s, t)}${renderClaimLedger(v, t, !isLiveRunning)}`;
+      const singleSeat = isSingleSeat(s);
+      if (singleSeat) {
+        html += `<div class="muted" style="margin:10px 0">${esc(t.singleConsult)}</div>`;
+      }
       if (v.consensus && v.consensus.length) {
-        html += `<h3>${esc(t.consensus)}</h3><ul class="check-list">${v.consensus.map(c => `<li><span class="check-mark">✓</span><span>${esc(c)}</span></li>`).join("")}</ul>`;
+        html += `<h3>${esc(singleSeat ? t.singleConsensus : t.consensus)}</h3><ul class="check-list">${v.consensus.map(c => `<li><span class="check-mark">✓</span><span>${esc(c)}</span></li>`).join("")}</ul>`;
       }
       if (v.recommendations && v.recommendations.length) {
         html += `<h3 style="margin-top:16px">${esc(t.recommendations)}</h3><ol class="rec-list">${v.recommendations.map((r, i) => `<li><span class="rec-num">${String(i + 1).padStart(2, "0")}</span><span>${esc(r)}</span></li>`).join("")}</ol>`;
       }
       html += `</section>`;
 
-      if (v.disagreements && v.disagreements.length) {
+      if (!singleSeat && v.disagreements && v.disagreements.length) {
         html += `<h2>${esc(t.disagreements)}</h2>` + v.disagreements.map(d => `
           <div class="card">
             <h3>${esc(d.issue)}</h3>

@@ -1457,6 +1457,11 @@ func enrichVerdict(session *Session, v *Verdict, judgeCost float64) {
 	v.Degraded, v.AbsentSeats = assessDegradation(session)
 	v.SelfJudged = isSeatModel(session, v.JudgeModel)
 	v.JudgeFallback = session.Judge.ModelID != "" && !strings.EqualFold(v.JudgeModel, session.Judge.ModelID)
+	// One seat cannot disagree with itself. Models happily invent a "pro vs con"
+	// pair when asked, so drop it rather than shipping a fabricated debate.
+	if len(session.Seats) == 1 {
+		v.Disagreements = nil
+	}
 }
 
 func buildJudgeCandidates(session *Session) []selector.JudgeConfig {

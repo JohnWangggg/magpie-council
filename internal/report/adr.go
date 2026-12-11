@@ -12,22 +12,26 @@ import (
 )
 
 type adrLabels struct {
-	Title             string
-	Status            string
-	Proposed          string
-	Accepted          string
-	Partially         string
-	Session           string
-	Date              string
-	Judge             string
-	Rounds            string
-	Cost              string
-	Budget            string
-	Context           string
-	Decision          string
-	Consequences      string
-	Consensus         string
-	Disagreement      string
+	Title        string
+	Status       string
+	Proposed     string
+	Accepted     string
+	Partially    string
+	Session      string
+	Date         string
+	Judge        string
+	Rounds       string
+	Cost         string
+	Budget       string
+	Context      string
+	Decision     string
+	Consequences string
+	Consensus    string
+	Disagreement string
+	// SingleConsult marks a one-seat run: there is no second seat to agree or
+	// disagree with, so "consensus" and "unresolved disagreements" would be fiction.
+	SingleConsult     string
+	PeerReview        string
 	Pro               string
 	Con               string
 	Ledger            string
@@ -61,6 +65,7 @@ func adrLabelsFor(lang string) adrLabels {
 			Partially: "部分签核", Session: "会话", Date: "日期", Judge: "裁判",
 			Rounds: "轮次", Cost: "估算费用", Budget: "费用预算", Context: "背景", Decision: "决策",
 			Consequences: "影响", Consensus: "核心共识", Disagreement: "未解决分歧",
+			SingleConsult: "单模型咨询（未经同行评议）", PeerReview: "同行评议",
 			Pro: "正方", Con: "反方", Ledger: "主张与证据", Provenance: "溯源",
 			Transcript: "完整纪要", Report: "离线战报", OperatorNote: "人工备注",
 			JudgeCall: "裁判建议", NoClaims: "本次裁决没有可执行主张。",
@@ -77,6 +82,7 @@ func adrLabelsFor(lang string) adrLabels {
 		Partially: "Partially accepted", Session: "Session", Date: "Date", Judge: "Judge",
 		Rounds: "Rounds", Cost: "Estimated cost", Budget: "Budget", Context: "Context", Decision: "Decision",
 		Consequences: "Consequences", Consensus: "Core consensus", Disagreement: "Unresolved disagreements",
+		SingleConsult: "Single-model consultation (no peer review)", PeerReview: "Peer review",
 		Pro: "Pro", Con: "Con", Ledger: "Claims and evidence", Provenance: "Provenance",
 		Transcript: "Transcript", Report: "Visual report", OperatorNote: "Operator note",
 		JudgeCall: "Judge recommendation", NoClaims: "This verdict has no actionable claims.",
@@ -142,6 +148,13 @@ func RenderADR(sess *debate.Session, lang string) string {
 		}
 	}
 
+	// A one-seat run has no peers: say so before the reader assumes a council
+	// agreed with itself.
+	singleSeat := len(sess.Seats) == 1
+	if singleSeat {
+		fmt.Fprintf(&b, "\n> %s\n", l.SingleConsult)
+	}
+
 	if topic := strings.TrimSpace(sess.Topic); topic != "" {
 		fmt.Fprintf(&b, "\n## %s\n\n%s\n", l.Context, topic)
 	}
@@ -165,14 +178,24 @@ func RenderADR(sess *debate.Session, lang string) string {
 	b.WriteString(debate.FormatCriteriaMarkdown(sess.Criteria, sess.Verdict.Scores, lang))
 
 	fmt.Fprintf(&b, "\n## %s\n", l.Consequences)
-	if len(sess.Verdict.Consensus) > 0 {
+	if singleSeat {
+		// One model cannot agree with itself; label the list for what it is and
+		// drop the disagreement section entirely.
+		if len(sess.Verdict.Consensus) > 0 {
+			fmt.Fprintf(&b, "\n**%s**\n", l.Decision)
+			for _, item := range sess.Verdict.Consensus {
+				fmt.Fprintf(&b, "\n- %s", strings.TrimSpace(item))
+			}
+			b.WriteString("\n")
+		}
+	} else if len(sess.Verdict.Consensus) > 0 {
 		fmt.Fprintf(&b, "\n**%s**\n", l.Consensus)
 		for _, item := range sess.Verdict.Consensus {
 			fmt.Fprintf(&b, "\n- %s", strings.TrimSpace(item))
 		}
 		b.WriteString("\n")
 	}
-	if len(sess.Verdict.Disagreements) > 0 {
+	if len(sess.Verdict.Disagreements) > 0 && !singleSeat {
 		fmt.Fprintf(&b, "\n**%s**\n", l.Disagreement)
 		for _, d := range sess.Verdict.Disagreements {
 			fmt.Fprintf(&b, "\n- **%s**\n  - %s: %s\n  - %s: %s\n",

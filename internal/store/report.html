@@ -214,6 +214,8 @@ const SESSION_DATA = {{.SessionJSON}};
       routed: "实际路由",
       consensus: "核心共识",
       disagreements: "未解决分歧",
+      singleConsensus: "结论",
+      singleConsult: "单模型咨询，未经同行评议",
       pro: "正方论据",
       con: "反方论据",
       recommendations: "推荐行动项",
@@ -312,6 +314,8 @@ const SESSION_DATA = {{.SessionJSON}};
       routed: "routed to",
       consensus: "Core Consensus",
       disagreements: "Unresolved Disagreements",
+      singleConsensus: "Conclusions",
+      singleConsult: "Single-model consultation, no peer review",
       pro: "Arguments For",
       con: "Arguments Against",
       recommendations: "Actionable Recommendations",
@@ -505,8 +509,10 @@ const SESSION_DATA = {{.SessionJSON}};
       html += `<section class="card hero">
         <h3>${esc(t.verdict)}${fbBadge} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop})</span></h3>
         <p class="summary-text">${esc(v.summary)}</p>`;
+      const singleSeat = (s.seats || []).length === 1;
+      if (singleSeat) html += `<div class="muted" style="margin:10px 0">${esc(t.singleConsult)}</div>`;
       if (v.consensus && v.consensus.length) {
-        html += `<h3>${esc(t.consensus)}</h3><ul class="check-list">${v.consensus.map(c => `<li><span class="check-mark">✓</span><span>${esc(c)}</span></li>`).join("")}</ul>`;
+        html += `<h3>${esc(singleSeat ? t.singleConsensus : t.consensus)}</h3><ul class="check-list">${v.consensus.map(c => `<li><span class="check-mark">✓</span><span>${esc(c)}</span></li>`).join("")}</ul>`;
       }
       if (v.recommendations && v.recommendations.length) {
         html += `<h3 style="margin-top:16px">${esc(t.recommendations)}</h3><ol class="rec-list">${v.recommendations.map((r, i) => `<li><span class="rec-num">${String(i + 1).padStart(2, "0")}</span><span>${esc(r)}</span></li>`).join("")}</ol>`;
@@ -515,7 +521,7 @@ const SESSION_DATA = {{.SessionJSON}};
       html += renderClaims(v);
       html += `</section>`;
 
-      if (v.disagreements && v.disagreements.length) {
+      if (!singleSeat && v.disagreements && v.disagreements.length) {
         html += `<h2>${esc(t.disagreements)}</h2>` + v.disagreements.map(d => `
           <div class="card">
             <h3>${esc(d.issue)}</h3>
@@ -735,7 +741,7 @@ const SESSION_DATA = {{.SessionJSON}};
           sumLines.forEach((ln, i) => ctx.fillText(ln, PAD + ip, cy + i * 25));
           cy += sumLines.length * 25 + 12;
           if (consL.length) {
-            ctx.fillStyle = P.muted; ctx.font = `700 12.5px ${SANS}`; ctx.fillText(t.consensus, PAD + ip, cy + 4); cy += 22;
+            ctx.fillStyle = P.muted; ctx.font = `700 12.5px ${SANS}`; ctx.fillText((s.seats || []).length === 1 ? t.singleConsensus : t.consensus, PAD + ip, cy + 4); cy += 22;
             for (const ls of consL) {
               rrPath(ctx, PAD + ip, cy - 11, 18, 18, 9); ctx.fillStyle = P.okBg; ctx.fill();
               ctx.fillStyle = P.ok; ctx.font = `700 11px ${SANS}`; ctx.textAlign = "center"; ctx.fillText("✓", PAD + ip + 9, cy + 2);
@@ -758,7 +764,7 @@ const SESSION_DATA = {{.SessionJSON}};
         }
         y += ch + 18;
 
-        if (v.disagreements && v.disagreements.length) {
+        if ((s.seats || []).length !== 1 && v.disagreements && v.disagreements.length) {
           if (!dry) { ctx.fillStyle = P.muted; ctx.font = `700 12px ${SANS}`; ctx.fillText(t.disagreements.toUpperCase(), PAD + 2, y + 12); }
           y += 24;
           const hw = (CW - 48) / 2;
