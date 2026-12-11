@@ -49,6 +49,9 @@ jobs:
       - name: Test dashboard rendering
         run: node --test internal/webui/dashboard.test.mjs
 
+      - name: Test the public sample page
+        run: node --test site/demo/demo.test.mjs
+
       - name: Check JS syntax, manifests, and icon sync
         run: |
           node --check magpie-plugin/index.mjs

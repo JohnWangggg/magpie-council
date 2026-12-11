@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magpie Council — a decision you can check</title>
+<meta name="description" content="A synthetic Magpie Council decision. Follow a recommendation back to the seat and round that supports it, then edit the transcript and watch the audit notice.">
+<style>
+  :root {
+    --bg:#080b12; --card:#101521; --card2:#141b2b;
+    --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.18);
+    --fg:#eef2fb; --muted:#98a2b8; --accent:#7aa2ff;
+    --green:#34d399; --amber:#fbbf24; --red:#f87171;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,sans-serif;
+  }
+  @media (prefers-color-scheme:light) {
+    :root{--bg:#f7f8fc;--card:#fff;--card2:#f4f6fb;--line:rgba(15,23,42,.09);--line2:rgba(15,23,42,.18);
+      --fg:#0f172a;--muted:#5b6579;--accent:#3b5fe0;--green:#059669;--amber:#b45309;--red:#b91c1c;}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--fg);font:16px/1.65 var(--sans);-webkit-font-smoothing:antialiased;
+    background:radial-gradient(1100px 520px at 50% -12%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 62%),var(--bg)}
+  a{color:inherit}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+  header{border-bottom:1px solid var(--line)}
+  nav{display:flex;align-items:center;justify-content:space-between;gap:14px;height:60px}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:-.02em;text-decoration:none}
+  .mark{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--accent),var(--green));color:#06101f;font-size:13px;font-weight:800}
+  .navlinks{display:flex;gap:16px;font-size:13.5px;color:var(--muted)}
+  .navlinks a{text-decoration:none}
+  .navlinks a:hover{color:var(--fg)}
+  main{padding:34px 0 70px}
+  .intro{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px}
+  .eyebrow{font:600 11.5px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  h1{margin:8px 0 6px;font-size:27px;line-height:1.25;letter-spacing:-.02em}
+  .lede{margin:0;color:var(--muted);max-width:62ch;font-size:14.5px}
+  .synthetic{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px dashed var(--line2);
+    border-radius:999px;font-size:11.5px;color:var(--muted)}
+  .verdict{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;
+    box-shadow:0 18px 50px -34px rgba(0,0,0,.65)}
+  .verdict-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+  .pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;
+    border:1px solid var(--line2);font-size:11.5px;color:var(--muted)}
+  .pill.ok{color:var(--green);border-color:color-mix(in srgb,var(--green) 45%,transparent)}
+  .pill.bad{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+  .summary{margin:0;font-size:17.5px;line-height:1.55}
+  .recs{margin:12px 0 0;padding-left:18px;color:var(--muted);font-size:13.5px}
+  .recs li{margin:3px 0}
+  .columns{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:18px;
+    margin-top:22px;align-items:start}
+  @media (max-width:860px){.columns{grid-template-columns:1fr}}
+  .claims{display:flex;flex-direction:column;gap:10px}
+  .claim{width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit;background:var(--card);
+    border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:12px;padding:14px 15px}
+  .claim:hover{border-color:var(--line2)}
+  .claim:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .claim[aria-pressed="true"]{border-color:var(--accent);border-left-color:var(--accent)}
+  .claim[data-state="missing"]{border-left-color:var(--red)}
+  .claim-head{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+  .claim-id{font:600 11.5px var(--mono);color:var(--muted)}
+  .claim-text{margin:0;font-size:14.5px;line-height:1.55}
+  .claim-meta{margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+  .claim-meta .good{color:var(--green)}
+  .claim-meta .bad{color:var(--red)}
+  .evidence{position:sticky;top:18px;background:var(--card2);border:1px solid var(--line);
+    border-radius:16px;padding:18px}
+  .evidence h2{margin:0 0 10px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+  .who{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+  .seat{width:27px;height:27px;border-radius:8px;display:grid;place-items:center;font:700 12px var(--mono);
+    background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);
+    border:1px solid color-mix(in srgb,var(--accent) 38%,transparent)}
+  .who-text{font-size:13px}
+  .who-text small{display:block;color:var(--muted);font-size:11.5px}
+  blockquote{margin:0 0 14px;padding:12px 14px;border-radius:10px;background:var(--card);
+    border:1px solid var(--line);font-size:14.5px;line-height:1.6}
+  blockquote mark{background:color-mix(in srgb,var(--green) 26%,transparent);color:inherit;
+    padding:1px 2px;border-radius:3px}
+  blockquote.gone mark{background:color-mix(in srgb,var(--red) 22%,transparent);text-decoration:line-through}
+  .check{display:flex;gap:8px;font-size:12.5px;color:var(--muted);margin:6px 0}
+  .check b{color:var(--fg);font-weight:600}
+  .decision-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .decision-cell{padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+  .decision-cell span{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--muted);margin-bottom:4px}
+  .decision-cell strong{font-size:13.5px;font-weight:600}
+  .note{margin:10px 0 0;font-size:12.5px;color:var(--muted)}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:20px;padding:12px 14px;
+    border:1px solid var(--line);border-radius:12px;background:var(--card2)}
+  .toolbar p{margin:0;font-size:12.5px;color:var(--muted);flex:1 1 320px}
+  .switch{font:inherit;cursor:pointer;padding:7px 12px;border-radius:9px;border:1px solid var(--line2);
+    background:var(--card);color:var(--fg);font-size:12.5px;font-weight:600}
+  .switch[aria-pressed="true"]{background:color-mix(in srgb,var(--red) 16%,transparent);
+    border-color:color-mix(in srgb,var(--red) 50%,transparent);color:var(--red)}
+  .switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .audit{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+  .audit h2{margin:0 0 8px;font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+  .audit ul{margin:0;padding:0;list-style:none;display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px 18px}
+  .audit li{display:flex;gap:8px;font-size:12.5px;color:var(--muted)}
+  .audit li::before{content:"✓";color:var(--green);font-weight:700}
+  .audit li.bad::before{content:"✕";color:var(--red)}
+  .audit li.bad{color:var(--fg)}
+  .footer{margin-top:26px;font-size:12px;color:var(--muted)}
+  .footer a{text-decoration:underline;text-underline-offset:2px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<header><div class="wrap"><nav>
+  <a class="brand" href="../index.html"><span class="mark">M</span> Magpie Council</a>
+  <div class="navlinks">
+    <a href="../index.html">Overview</a>
+    <a href="https://github.com/JohnWangggg/magpie-council">GitHub</a>
+  </div>
+</nav></div></header>
+
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <div class="eyebrow">Sample decision · no install</div>
+      <h1>Session storage for a six-person team</h1>
+      <p class="lede">Pick a claim and follow it back to the seat and round that supports it. Then edit the transcript and watch the audit notice.</p>
+    </div>
+    <span class="synthetic">Synthetic session · no model was called for this page</span>
+  </div>
+
+  <section class="verdict" aria-labelledby="verdictTitle">
+    <div class="verdict-top">
+      <strong id="verdictTitle">Verdict</strong>
+      <span class="pill ok" id="auditState">3 of 3 quotes match the transcript</span>
+      <span class="pill">3 seats · 2 rounds</span>
+    </div>
+    <p class="summary">Ship on SQLite. Decide on a shared database only after measuring write concurrency and completing one restore drill.</p>
+    <ul class="recs">
+      <li>Run one restore drill before the first release.</li>
+      <li>Keep the storage boundary thin so a later move does not rewrite call sites.</li>
+    </ul>
+  </section>
+
+  <div class="columns">
+    <section class="claims" id="claims" aria-label="Claims"></section>
+    <aside class="evidence" id="evidence" aria-live="polite"></aside>
+  </div>
+
+  <div class="toolbar">
+    <p><strong>Try to break it.</strong> Rewrite the transcript under claim C1 so the quoted words are gone. The audit re-reads the transcript; it does not trust the stored “verified” flag.</p>
+    <button class="switch" id="tamper" type="button" aria-pressed="false">Edit the transcript</button>
+  </div>
+
+  <section class="audit">
+    <h2>What the audit checks</h2>
+    <ul>
+      <li id="auditEvidence">Each quote exists in the named seat’s statement</li>
+      <li>The earliest supporting round is recorded</li>
+      <li>The judge’s call stays separate from the operator’s</li>
+      <li>A bundle can be verified offline, without this page</li>
+    </ul>
+  </section>
+
+  <p class="footer">This page is a static example. The real product runs locally:
+    <a href="https://github.com/JohnWangggg/magpie-council">github.com/JohnWangggg/magpie-council</a>.</p>
+</main>
+
+<script type="application/json" id="council-demo">
+{
+  "topic": "Session storage for a six-person team",
+  "judge": {"label": "Judge", "model": "example/judge"},
+  "seats": [
+    {"label": "Participant A", "role": "Architect", "model": "example/a"},
+    {"label": "Participant B", "role": "Red Team", "model": "example/b"},
+    {"label": "Participant C", "role": "Pragmatist", "model": "example/c"}
+  ],
+  "rounds": [
+    {
+      "number": 1,
+      "statements": [
+        {"seat": "Participant A", "text": "The backup path is only real after a restore drill. A nightly copy without a recovery test is an assumption, not a backup."},
+        {"seat": "Participant B", "text": "SQLite is fine for one writer. The risk is not today's load; it is a second process appearing without a plan."},
+        {"seat": "Participant C", "text": "Both plans cost the same this quarter. Start with the one that needs no new operational surface."}
+      ]
+    },
+    {
+      "number": 2,
+      "statements": [
+        {"seat": "Participant A", "text": "Agreed on SQLite for now. Keep the repository boundary thin so a later move does not rewrite call sites."},
+        {"seat": "Participant B", "text": "We have not measured concurrent writers. Picking Postgres now trades a known-simple system for an unknown load profile."},
+        {"seat": "Participant C", "text": "Set a decision date and the measurement that would trigger it, otherwise \u201clater\u201d means never."}
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "id": "C1",
+      "claim": "Run one restore drill before the first release.",
+      "judge": "approve",
+      "operator": "approve",
+      "operatorName": "Dana",
+      "note": "Confirmed with the on-call rotation; the drill is on the release checklist.",
+      "evidence": {"seat": "Participant A", "round": 1, "quote": "The backup path is only real after a restore drill."}
+    },
+    {
+      "id": "C2",
+      "claim": "Defer the shared-database decision until write concurrency is measured.",
+      "judge": "hold",
+      "operator": "hold",
+      "operatorName": "Dana",
+      "question": "Which write concurrency would force the move, and who measures it?",
+      "evidence": {"seat": "Participant B", "round": 2, "quote": "We have not measured concurrent writers."}
+    },
+    {
+      "id": "C3",
+      "claim": "Keep the storage boundary thin so a later move does not rewrite call sites.",
+      "judge": "revise",
+      "operator": "revise",
+      "operatorName": "Dana",
+      "proposedCopy": "Keep the storage boundary to one repository interface, so a later move changes one package, not every call site.",
+      "evidence": {"seat": "Participant A", "round": 2, "quote": "Keep the repository boundary thin"}
+    }
+  ],
+  "tamper": {
+    "seat": "Participant A",
+    "round": 1,
+    "text": "The backup path is fine as long as the nightly copy succeeds. We can add a recovery check later if time allows."
+  }
+}
+</script>
+<script>
+(function () {
+  "use strict";
+  const data = JSON.parse(document.getElementById("council-demo").textContent);
+  const claimsEl = document.getElementById("claims");
+  const evidenceEl = document.getElementById("evidence");
+  const auditState = document.getElementById("auditState");
+  const tamperBtn = document.getElementById("tamper");
+  let selected = "C1";
+  let tampered = false;
+
+  const escape = (value) => String(value).replace(/[&<>"']/g, (ch) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+  ));
+  const decision = (value) => ({ approve: "Approve", revise: "Revise", hold: "Hold" }[value] || value);
+
+  function statementFor(seat, round) {
+    const record = data.rounds.find((r) => r.number === round);
+    const statement = record && record.statements.find((s) => s.seat === seat);
+    return statement ? statement.text : "";
+  }
+  function verify(claim) {
+    const text = statementFor(claim.evidence.seat, claim.evidence.round);
+    return { text, found: text.includes(claim.evidence.quote) };
+  }
+  function highlighted(text, quote) {
+    const whole = escape(text);
+    const needle = escape(quote);
+    const at = whole.indexOf(needle);
+    if (at < 0) return whole;
+    return whole.slice(0, at) + "<mark>" + needle + "</mark>" + whole.slice(at + needle.length);
+  }
+
+  function renderClaims() {
+    claimsEl.innerHTML = data.claims.map((claim) => {
+      const check = verify(claim);
+      return `<button class="claim" type="button" data-id="${claim.id}" data-state="${check.found ? "verified" : "missing"}" aria-pressed="${claim.id === selected}">
+        <span class="claim-head">
+          <span class="claim-id">${claim.id}</span>
+          <span class="pill ${check.found ? "ok" : "bad"}">${check.found ? "quote matches" : "quote missing"}</span>
+          <span class="pill">judge: ${decision(claim.judge)}</span>
+        </span>
+        <span class="claim-text">${escape(claim.claim)}</span>
+        <span class="claim-meta">
+          <span>${escape(claim.evidence.seat)}</span><span>·</span><span>round ${claim.evidence.round}</span>
+        </span>
+      </button>`;
+    }).join("");
+    claimsEl.querySelectorAll(".claim").forEach((el) => {
+      el.addEventListener("click", () => {
+        selected = el.dataset.id;
+        renderClaims();
+        renderEvidence();
+        // Stacked layout puts the evidence below the list; bring it into view
+        // instead of making the reader hunt for it.
+        if (window.matchMedia("(max-width: 860px)").matches) {
+          evidenceEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    });
+  }
+
+  function renderEvidence() {
+    const claim = data.claims.find((c) => c.id === selected);
+    const check = verify(claim);
+    const seat = data.seats.find((s) => s.label === claim.evidence.seat);
+    const rows = [
+      ["Judge", decision(claim.judge)],
+      ["Operator · " + claim.operatorName, decision(claim.operator)],
+    ];
+    evidenceEl.innerHTML = `<h2>Evidence for ${claim.id}</h2>
+      <div class="who">
+        <span class="seat">${escape(seat.label.replace("Participant ", ""))}</span>
+        <div class="who-text">${escape(seat.label)} · ${escape(seat.role)}
+          <small>${escape(seat.model)} · round ${claim.evidence.round}</small></div>
+      </div>
+      <blockquote class="${check.found ? "" : "gone"}">${highlighted(check.text, claim.evidence.quote)}</blockquote>
+      <div class="check"><b>${check.found ? "✓" : "✕"}</b><span>${check.found
+        ? "Quote found in " + escape(claim.evidence.seat) + "'s round " + claim.evidence.round + " statement"
+        : "Quote not found in that statement"}</span></div>
+      <div class="check"><b>${check.found ? "✓" : "—"}</b><span>Earliest supporting round: ${check.found ? claim.evidence.round : "none"}</span></div>
+      <div class="decision-row">${rows.map(([label, value]) =>
+        `<div class="decision-cell"><span>${escape(label)}</span><strong>${escape(value)}</strong></div>`).join("")}
+      </div>
+      ${claim.note ? `<p class="note">“${escape(claim.note)}”</p>` : ""}
+      ${claim.question ? `<p class="note">Open question: ${escape(claim.question)}</p>` : ""}
+      ${claim.proposedCopy ? `<p class="note">Operator copy: ${escape(claim.proposedCopy)}</p>` : ""}`;
+  }
+
+  function renderState() {
+    const missing = data.claims.filter((claim) => !verify(claim).found).length;
+    const total = data.claims.length;
+    auditState.className = "pill " + (missing ? "bad" : "ok");
+    auditState.textContent = missing
+      ? `${missing} of ${total} quotes no longer match`
+      : `${total} of ${total} quotes match the transcript`;
+    const item = document.getElementById("auditEvidence");
+    item.className = missing ? "bad" : "";
+    item.textContent = missing
+      ? "A quoted line no longer exists in its statement"
+      : "Each quote exists in the named seat’s statement";
+  }
+
+  const pristine = statementFor(data.tamper.seat, data.tamper.round);
+  tamperBtn.addEventListener("click", () => {
+    tampered = !tampered;
+    const record = data.rounds.find((r) => r.number === data.tamper.round);
+    const statement = record.statements.find((s) => s.seat === data.tamper.seat);
+    statement.text = tampered ? data.tamper.text : pristine;
+    tamperBtn.setAttribute("aria-pressed", String(tampered));
+    tamperBtn.textContent = tampered ? "Restore the transcript" : "Edit the transcript";
+    renderState();
+    renderClaims();
+    renderEvidence();
+  });
+
+  renderState();
+  renderClaims();
+  renderEvidence();
+})();
+</script>
+</body>
+</html>

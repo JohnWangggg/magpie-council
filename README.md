@@ -22,6 +22,10 @@
 
 ---
 
+**[Check a sample decision](site/demo/index.html)** — no install, no account: follow a recommendation back to the seat and round that supports it, then edit the transcript and watch the audit notice.
+
+---
+
 Use models already configured in your local **Magpie** gateway to review a decision. A council defaults to three seats; given additional rounds, seats can cross-examine one another anonymously before a judge synthesizes the verdict. Use `--seats 1` with one selected model for a second opinion without peer review. A seat is a role, not necessarily a distinct model. The ledger links claims to transcript quotes and rounds, and records a human's decision to adopt, revise, or hold.
 
 Every request goes strictly through your local Magpie gateway (`http://127.0.0.1:3425` or discovered `MAGPIE_ADDR`), so your existing accounts, quota pacing, routing groups, failover, and usage ledger work out of the box with zero extra API keys.
