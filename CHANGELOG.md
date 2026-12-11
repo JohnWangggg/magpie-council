@@ -2,7 +2,7 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
-## [0.2.25-dev] — unreleased
+## [0.2.25] — 2026-12-11
 
 ### Added
 
@@ -12,6 +12,17 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
   file (including a 0600 permission warning), the config path, and the gateway URL.
   `--json` is available for pasting into an issue; it never starts, stops, or
   rewrites anything.
+- Compatibility is tested rather than assumed: a 0.2.21-era bundle (no policy
+  digest, no manifest signature) still verifies, and a daemon whose health has no
+  `protocol` field is still adopted.
+
+### Fixed
+
+- `doctor` no longer creates the sessions directory: it only opens the store when
+  the path already exists, so running it on a clean machine leaves nothing behind.
+- Concurrent event streams are capped (64 by default, 429 with `Retry-After` past
+  that). Each stream holds a goroutine and a store poll; a browser reconnect loop
+  could otherwise pile them up until the daemon ran out of memory.
 
 ## [0.2.24] — 2026-12-10
 
@@ -69,10 +80,6 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 ## [0.2.23] — 2026-12-10
 
 ### Fixed
-
-- Concurrent event streams are capped (64 by default, 429 with `Retry-After` past
-  that). Each stream holds a goroutine and a store poll; a browser reconnect loop
-  could otherwise pile them up until the daemon ran out of memory.
 
 - A pending crash-restart timer could spawn a second daemon when the page reopened
   first; an explicit open now cancels it.

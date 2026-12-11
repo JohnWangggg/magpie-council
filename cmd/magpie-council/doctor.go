@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -72,24 +73,45 @@ func runDoctorCLI(args []string) error {
 // collectDoctor gathers the report without printing, so tests can assert on it.
 func collectDoctor(dataDir, addr string) (doctorReport, error) {
 	report := doctorReport{Version: version, Sessions: map[string]int{}, Addr: addr}
-	st, err := store.NewFSStore(dataDir)
-	if err != nil {
-		return report, err
-	}
-	report.DataDir = st.BaseDir()
 
-	sessions, err := st.List(0)
+	// doctor promises to be read-only, and NewFSStore creates its directory. So
+	// resolve the path and only open the store when it already exists.
+	dir := dataDir
+	if strings.TrimSpace(dir) == "" {
+		var err error
+		dir, err = store.DefaultDir()
+		if err != nil {
+			return report, err
+		}
+	}
+	absDir, err := filepath.Abs(dir)
 	if err != nil {
-		return report, fmt.Errorf("list sessions: %w", err)
+		return report, fmt.Errorf("resolve store dir: %w", err)
 	}
-	for _, sess := range sessions {
-		report.Sessions[sess.Status]++
-	}
-	if orphans, err := st.ListOrphans(time.Hour); err == nil {
-		report.Orphans = len(orphans)
-	}
-	if entries, err := st.ListTrash(); err == nil {
-		report.Trash = len(entries)
+	report.DataDir = absDir
+	if _, statErr := os.Stat(absDir); statErr != nil {
+		if !os.IsNotExist(statErr) {
+			return report, fmt.Errorf("stat store dir: %w", statErr)
+		}
+		report.Warnings = append(report.Warnings, "no sessions directory yet; nothing has been stored")
+	} else {
+		st, err := store.NewFSStore(absDir)
+		if err != nil {
+			return report, err
+		}
+		sessions, err := st.List(0)
+		if err != nil {
+			return report, fmt.Errorf("list sessions: %w", err)
+		}
+		for _, sess := range sessions {
+			report.Sessions[sess.Status]++
+		}
+		if orphans, err := st.ListOrphans(time.Hour); err == nil {
+			report.Orphans = len(orphans)
+		}
+		if entries, err := st.ListTrash(); err == nil {
+			report.Trash = len(entries)
+		}
 	}
 
 	report.Daemon = probeDaemon(addr)

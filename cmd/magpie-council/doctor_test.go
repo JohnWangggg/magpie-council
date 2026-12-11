@@ -126,3 +126,28 @@ func containsWarning(warnings []string, needle string) bool {
 	}
 	return false
 }
+
+func TestDoctorDoesNotCreateTheStore(t *testing.T) {
+	// doctor is advertised as read-only; NewFSStore creates its directory, so this
+	// check is what keeps "run doctor" from leaving a new empty archive behind.
+	dir := filepath.Join(t.TempDir(), "does-not-exist")
+	report, err := collectDoctor(dir, "127.0.0.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("doctor created the sessions directory")
+	}
+	if report.DataDir == "" {
+		t.Fatal("doctor should still report the path it looked at")
+	}
+	found := false
+	for _, w := range report.Warnings {
+		if strings.Contains(w, "no sessions directory") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected a warning about the missing directory: %+v", report.Warnings)
+	}
+}
