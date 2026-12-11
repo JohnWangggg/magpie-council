@@ -111,7 +111,7 @@ magpie-council session <session_id> --report
 | Parameter | Guidance |
 | --- | --- |
 | `provider` | `auto` for cross-provider heterogeneity; a provider ID/display name for intra-family comparison. Unsure of the name? Call `council_providers` first — never invent model names. |
-| `mode` | `fast` ≤3 rounds, tight budget; `deep` ≤5 rounds and much larger context/max tokens. |
+| `mode` | `fast` defaults to a 3-round cap; `deep` defaults to 5 with larger context and output budgets. Configure `max_rounds` from 1 to 8. |
 | `preset` | `architecture` / `code_review` / `security` / `product` — chooses personas, not prose style. |
 | `seats` / `all_models` | 3 seats by default; `all_models: true` fans out to every healthy model (≤12) under the provider. |
 | `async` | Recommended for `deep` or ≥4 seats; returns `session_id` instead of holding the call. |

@@ -89,7 +89,7 @@ magpie-council session <session_id> --report
 | 参数 | 建议 |
 | --- | --- |
 | `provider` | 要异构就 `auto`；同一供应商内部对比就传 ID 或显示名。名字不确定先调 `council_providers`，不要臆造模型名。 |
-| `mode` | `fast` 最多 3 轮、预算紧；`deep` 最多 5 轮，上下文与 max tokens 大得多。 |
+| `mode` | `fast` 默认上限 3 轮；`deep` 默认上限 5 轮，上下文与输出预算更大。`max_rounds` 可设为 1～8。 |
 | `preset` | `architecture` / `code_review` / `security` / `product` 决定的是席位人设，不是文风。 |
 | `seats` / `all_models` | 默认 3 席；`all_models: true` 拉齐该供应商下全部健康模型（≤12）。 |
 | `async` | `deep` 或 ≥4 席时建议开启，返回 `session_id` 而不是占住调用。 |

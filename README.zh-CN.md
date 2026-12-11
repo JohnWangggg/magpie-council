@@ -22,7 +22,7 @@
 
 ---
 
-一键召集你本地 **Magpie** 网关里已配置的 3～12 个模型，围绕疑难 Bug 排查、架构选型、安全审计或演进路线图展开**多轮匿名交叉论证**，通过同行 Borda 评分与裁判综合，沉淀出高信号、可直接落地的终局裁决。每条主张都带逐字证据与轮次溯源，人工可逐条采纳 / 改写 / 待定，决定会写进纪要、离线战报与 CLI 台账。
+让你本地 **Magpie** 网关里的模型参与决策评审。默认 3 席；有后续轮次时，席位可以匿名交叉质询，再由裁判汇总结论。也可以只选一个模型，用 `--seats 1` 请它单独给第二意见，不冒充同行评议。席位是角色，不一定对应不同模型。裁决台账关联原话与轮次，并保留人工的采纳 / 改写 / 待定决定。
 
 所有模型请求完全经由你本地的 Magpie 网关发出（自动发现 `MAGPIE_BASE_URL` / `MAGPIE_ADDR` / `~/.config/magpie/gateway.json`），零额外密钥配置，原生复用 Magpie 的多账号轮换、额度节流、故障转移与用量账单。
 
@@ -97,14 +97,17 @@ go build -o /usr/local/bin/magpie-council ./cmd/magpie-council
 
 ### 2. 接入 Magpie MCP 路由与 Skill（推荐：供所有 Agent 调用）
 
-**最快路径（任意 MCP 客户端，无需 Magpie 资源库）：**
+**最快路径（任意 MCP 客户端，无需 Magpie 资源库）：** 二选一，将输出的 JSON 粘贴进 MCP 客户端。
 
 ```sh
-npx skills add JohnWangggg/magpie-council --skill magpie-council   # 安装工作流 Skill
-magpie-council mcp-config                                         # 生成 MCP 配置，粘贴到客户端
+# CLI 已在 PATH：
+magpie-council mcp-config
+
+# 已有 Node.js/npm，但还没装 CLI：
+npx -y magpie-council mcp-config --npx
 ```
 
-二进制不在 PATH 时用 `magpie-council mcp-config --npx`。
+npx 配置默认使用当前发布的软件包；需要复现安装时，可以在配置里固定包版本。真正发起咨询或会议仍需要启动 Magpie 网关，并有至少一个可用模型。[工作流 Skill](skills/magpie-council/SKILL.md) 可选。
 
 在 Magpie 内，只需在资源库添加一次，所有接入 Magpie 的 Agent（**OMP、Claude Code、Codex、Devin、Cursor、Antigravity…**）都能直接开会：
 
@@ -227,7 +230,7 @@ magpie-council audit <session_id> --require-signed-approvals \
 magpie-council prune --status failed
 magpie-council prune --status failed --older-than 48h --force
 
-# 只读诊断：端口、守护进程身份、token、孤儿目录
+# 只读诊断：端口、守护进程身份、token、中断会话、孤儿目录
 magpie-council doctor            # 加 --json 便于贴进 issue
 
 # 清理崩溃残留的目录（没有 session.json）
@@ -268,6 +271,13 @@ magpie-council bundle verify receipt.zip \
   --html receipt.html   # 生成可独立打开的一页收据：结论、信任状态、问题、修法
 ```
 
+### 运行中断与孤儿目录
+
+- 看板的「活跃」计数和筛选只包括已保存为 `running` 且检测到持锁的会话。「全部」还显示中断会话和暂未检测到锁的会话。只有未检测到锁、并且 `updated_at` 距今超过 15 秒的快照才显示「运行中断」。
+- `doctor` 不创建数据目录、不改会话。`sessions.running` 仍按落盘状态计数；`runner_active` 和 `interrupted` 是其子集，不能相加到总数上。`orphans` 单独统计至少一小时、没有 `session.json`、且未检测到持锁的目录。`prune --orphans` 不加 `--force` 只预览这些目录，不针对已保存的中断会话。
+- 「断点续跑（+1 轮）」在已保存的轮次记录后新增一轮，再尝试终局裁决。它不会重跑未完成轮次、补齐原计划的剩余轮次，也不是只补裁决。没有轮次记录时不能续跑。
+- 诊断反映检查当时的情况。Unix 使用跨进程建议锁；非 Unix 沿用进程内锁，因此 `doctor` 看不到另一个进程持有的锁。
+
 ## MCP 工具与评审场景
 
 ### MCP 工具一览（`magpie-council mcp`）
@@ -297,7 +307,7 @@ magpie-council bundle verify receipt.zip \
 ## 可靠性与公平性
 
 - **单席重试**：会议结束后只重试某个缺席或失败的席位（`POST /api/sessions/{id}/retry`），无需整场重跑。
-- **取消运行**：面板或 `POST /api/sessions/{id}/cancel` 可中止进行中的会议；会话以失败状态保留取消原因。
+- **取消运行**：可在看板或通过 `POST /api/sessions/{id}/cancel` 中止进行中的会议。会话以 `cancelled` 保留取消原因；模型超时仍算失败。
 - **降级可见**：裁决记录缺席席位、裁判回退、本地降级汇总，以及裁判是否本身是参会席位（`self_judged`），并单独记录裁判费用。
 - **裁决证据台账**：裁判为每条结论给出采纳 / 改写 / 待人工裁决、建议措辞与逐字引用；面板标记引用是否能在原席位发言中核对，点击可跳回原文；待人工裁决项必须给出具体问题；待定项优先排列，可按决策或未命中引用筛选，宽屏下引用双栏排列。结论锚点带与发言卡上的 ↳ 徽章把结论与支撑它的轮次双向连接。人工可直接在面板上采纳 / 改写 / 待定，或用 `claims --decide` 记录裁决；人工决定与裁判建议并存持久化，可附备注，台账按最终决策重新排序与计数。同一份台账也会写入 `transcript.md` 与离线 `report.html`，保留人工备注以及裁判与人工的差异；裁判引用具体文件/行或 URL 时，证据还可带 `source` 来源标注。
 - **会议时间线**：轮次纵向展开，每个席位节点显示状态、耗时、重试与关联结论 ID，最后是裁判节点；`magpie-council claims [id] [--json]` 可把同一份台账交给人工处理。
@@ -363,6 +373,7 @@ magpie-council bundle verify receipt.zip \
 ```bash
 go vet ./...
 go test -race -count=3 ./...
+node --test internal/webui/dashboard.test.mjs
 go build -o ./bin/magpie-council ./cmd/magpie-council
 node --check magpie-plugin/index.mjs magpie-plugin/page/boot.js npm/bin/magpie-council.js
 ```
