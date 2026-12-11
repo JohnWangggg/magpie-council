@@ -1119,3 +1119,22 @@ running daemon (0.2.24) differs from the CLI (0.2.25-dev).
   overnight loop had installed).
 - Gate: **308 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   8 plugin tests.
+
+## 2026-12-11 09:30 — launch prep found a real audit hole
+
+While checking that the launch copy was true ("the auditor checks the transcript"),
+it turned out it was not: `AuditSession` trusted `ClaimEvidence.Verified` from
+`session.json` and never re-read the transcript. A session edited to mark a
+fabricated quote as verified passed every gate that reads the flag.
+
+- Extracted `evidenceRound` (pure) and made the audit re-derive each match from the
+  seat's statements; a rewritten transcript now un-verifies the claim too.
+- Fixtures had to grow the transcript they claimed to have checked — a fixture that
+  only sets the flag describes an inconsistent session.
+- Released `v0.2.26` (7 assets, Release verify green, npm CLI + plugin, MCP registry
+  `latest`), so the launch copy matches shipped behaviour.
+- `docs/launch/2026-12-11-launch.md`: Show HN body, 7-post X thread, prepared answers
+  for the obvious objections (macOS dependency, judge fallibility, prompt injection),
+  a day-of checklist, and an explicit "what we do not claim" list.
+- MCP publish is now idempotent: a manual dispatch racing the workflow_run made the
+  loser fail with "duplicate version" even though it was published.
