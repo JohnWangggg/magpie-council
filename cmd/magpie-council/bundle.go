@@ -494,9 +494,13 @@ func runBundleVerifyCLI(args []string) error {
 		fmt.Fprintf(os.Stderr, "wrote %s\n", path)
 	}
 	if *asJSON {
-		return writeJSON(os.Stdout, result)
-	}
-	if result.OK {
+		if err := writeJSON(os.Stdout, result); err != nil {
+			return err
+		}
+		if result.OK {
+			return nil
+		}
+	} else if result.OK {
 		fmt.Printf("valid bundle: %s (%d files, created %s)\n", result.SessionID, result.Files, manifest.CreatedAt.Format(time.RFC3339))
 		if status.Present {
 			sigLabel := "INVALID"
@@ -521,8 +525,10 @@ func runBundleVerifyCLI(args []string) error {
 		}
 		return nil
 	}
-	for _, p := range problems {
-		fmt.Fprintf(os.Stderr, "error: %s\n", p)
+	if !*asJSON {
+		for _, p := range problems {
+			fmt.Fprintf(os.Stderr, "error: %s\n", p)
+		}
 	}
 	return errors.New("bundle verification failed")
 }

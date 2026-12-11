@@ -199,6 +199,74 @@ func TestBundleRequireManifestSignature(t *testing.T) {
 	}
 }
 
+func TestBundleVerifyJSON(t *testing.T) {
+	dataDir, out := bundleFixture(t)
+	policyPath := filepath.Join(dataDir, "policy.json")
+	if err := os.WriteFile(policyPath, []byte(`{"version":"1","require_signature":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	otherPolicyPath := filepath.Join(dataDir, "other-policy.json")
+	if err := os.WriteFile(otherPolicyPath, []byte(`{"version":"1","require_evidence":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBundleCLI([]string{"--data-dir", dataDir, "--out", out, "--policy", policyPath, "bundle-1"}); err != nil {
+		t.Fatalf("bundle: %v", err)
+	}
+
+	for _, tt := range []struct {
+		name    string
+		args    []string
+		problem string
+	}{
+		{name: "matching_policy", args: []string{"--expect-policy", policyPath}},
+		{name: "different_policy", args: []string{"--expect-policy", otherPolicyPath}, problem: "bundle was sealed under a different policy"},
+		{name: "required_manifest_signature", args: []string{"--require-manifest-signature"}, problem: "manifest is not signed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stdoutPath := filepath.Join(t.TempDir(), "stdout.json")
+			stdout, err := os.Create(stdoutPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			orig := os.Stdout
+			os.Stdout = stdout
+			runErr := runBundleVerifyCLI(append([]string{out, "--json"}, tt.args...))
+			os.Stdout = orig
+			if err := stdout.Close(); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(stdoutPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result struct {
+				OK        *bool    `json:"ok"`
+				SessionID string   `json:"session_id"`
+				Problems  []string `json:"problems"`
+			}
+			if err := json.Unmarshal(raw, &result); err != nil {
+				t.Fatalf("decode stdout: %v\n%s", err, raw)
+			}
+			wantOK := tt.problem == ""
+			if result.OK == nil || *result.OK != wantOK || result.SessionID != "bundle-1" {
+				t.Fatalf("want ok=%t and session_id=bundle-1, got %s", wantOK, raw)
+			}
+			if wantOK {
+				if len(result.Problems) != 0 || runErr != nil {
+					t.Fatalf("verified bundle: problems=%q, error=%v", result.Problems, runErr)
+				}
+			} else {
+				if len(result.Problems) != 1 || result.Problems[0] != tt.problem {
+					t.Fatalf("problems = %q, want [%q]", result.Problems, tt.problem)
+				}
+				if runErr == nil || runErr.Error() != "bundle verification failed" {
+					t.Fatalf("error = %v, want bundle verification failed", runErr)
+				}
+			}
+		})
+	}
+}
+
 func TestBundleRecordsAndChecksPolicy(t *testing.T) {
 	dataDir, out := bundleFixture(t)
 	policyPath := filepath.Join(t.TempDir(), "policy.json")
