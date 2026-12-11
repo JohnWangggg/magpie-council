@@ -600,8 +600,6 @@ func (s *Server) handleSessions(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sessions": out})
 }
 
-const orphanGracePeriod = 15 * time.Second
-
 type sessionDetailResponse struct {
 	*debate.Session
 	RunnerActive    bool                    `json:"runner_active,omitempty"`
@@ -683,17 +681,7 @@ func cachedURLMatches(cache sourcecheck.Cache, sess *debate.Session) map[string]
 }
 
 func (s *Server) sessionLiveness(sess *debate.Session) (runnerActive bool, orphaned bool) {
-	if sess == nil || sess.Status != debate.SessionRunning {
-		return false, false
-	}
-	locked := s.store.IsSessionLocked(sess.ID)
-	if locked {
-		return true, false
-	}
-	if !sess.UpdatedAt.IsZero() && time.Since(sess.UpdatedAt) > orphanGracePeriod {
-		return false, true
-	}
-	return false, false
+	return s.store.SessionLiveness(sess, time.Now())
 }
 
 func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
@@ -778,7 +766,14 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 		default:
 			sess, err := s.store.Load(id)
 			if err != nil {
-				writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+				switch {
+				case errors.Is(err, os.ErrNotExist):
+					writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error(), "code": "session_not_found"})
+				case errors.Is(err, store.ErrInvalidSessionID):
+					writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+				default:
+					writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+				}
 				return
 			}
 			runnerActive, orphaned := s.sessionLiveness(sess)

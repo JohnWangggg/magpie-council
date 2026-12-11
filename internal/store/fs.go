@@ -31,6 +31,8 @@ const (
 
 var (
 	validSessionIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+	// ErrInvalidSessionID is returned when an ID is not a valid storage key.
+	ErrInvalidSessionID = errors.New("invalid session_id")
 	// ErrSessionLocked is returned when another runner already holds a session's execution lock.
 	ErrSessionLocked = errors.New("session locked by active runner")
 	// ErrClaimNotFound is returned when a session's verdict ledger has no such claim.
@@ -183,8 +185,8 @@ func (s *FSStore) Load(sessionID string) (*debate.Session, error) {
 	path := filepath.Join(s.baseDir, sessionID, sessionJSONFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("session %q not found", sessionID)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("session %q not found: %w", sessionID, os.ErrNotExist)
 		}
 		return nil, fmt.Errorf("read session %q: %w", sessionID, err)
 	}
@@ -699,7 +701,7 @@ func (s *FSStore) List(limit int) ([]*debate.Session, error) {
 
 func validateSessionID(id string) error {
 	if !validSessionIDRe.MatchString(id) {
-		return fmt.Errorf("invalid session_id %q", id)
+		return fmt.Errorf("%w %q", ErrInvalidSessionID, id)
 	}
 	return nil
 }

@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -56,6 +58,108 @@ func startDebate(t *testing.T, h http.Handler, srv *Server) string {
 		t.Fatalf("decode start: %v %s", err, rec.Body.String())
 	}
 	return started.SessionID
+}
+
+func TestSessionListAndDetailPreserveRunningStatusAndLivenessFlags(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	type snapshot struct {
+		ID           string `json:"id"`
+		Status       string `json:"status"`
+		RunnerActive bool   `json:"runner_active"`
+		Orphaned     bool   `json:"orphaned"`
+	}
+	want := []snapshot{
+		{ID: "held", Status: debate.SessionRunning, RunnerActive: true},
+		{ID: "stale", Status: debate.SessionRunning, Orphaned: true},
+		{ID: "fresh", Status: debate.SessionRunning},
+	}
+	now := time.Now()
+	for _, item := range want {
+		updated := now.Add(-time.Minute)
+		if item.ID == "fresh" {
+			updated = now
+		}
+		if _, err := srv.store.SaveCheckpoint(&debate.Session{ID: item.ID, Status: item.Status, UpdatedAt: updated}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock, err := srv.store.TryLockSession("held")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unlock)
+	get := func(path string, dst any) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, authedReq(http.MethodGet, path, nil, srv.APIToken()))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body.String())
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), dst); err != nil {
+			t.Fatalf("decode %s: %v", path, err)
+		}
+	}
+	var list struct {
+		Sessions []snapshot `json:"sessions"`
+	}
+	get("/api/sessions", &list)
+	byID := make(map[string]snapshot)
+	for _, item := range list.Sessions {
+		byID[item.ID] = item
+	}
+	for _, expected := range want {
+		var detail snapshot
+		get("/api/sessions/"+expected.ID, &detail)
+		if byID[expected.ID] != expected || detail != expected {
+			t.Errorf("list=%+v detail=%+v want=%+v", byID[expected.ID], detail, expected)
+		}
+	}
+}
+
+func TestInterruptedCheckpointContinuationAddsOneRound(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	id := startDebate(t, h, srv)
+	srv.wg.Wait()
+	sess, err := srv.store.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.Status = debate.SessionRunning
+	sess.UpdatedAt = time.Now().Add(-time.Minute)
+	sess.Verdict = nil
+	sess.Rounds = sess.Rounds[:1]
+	body := `{"session_id":"` + id + `","max_rounds":1}`
+	opening := sess.Rounds[0]
+	sess.Rounds = nil
+	if _, err := srv.store.SaveCheckpoint(sess); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/debates", bytes.NewBufferString(body), srv.APIToken()))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "no completed opening round") {
+		t.Fatalf("zero-round continuation: %d %s", rec.Code, rec.Body.String())
+	}
+
+	sess.Rounds = []debate.RoundRecord{opening}
+	if _, err := srv.store.SaveCheckpoint(sess); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authedReq(http.MethodPost, "/api/debates", bytes.NewBufferString(body), srv.APIToken()))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("resume: %d %s", rec.Code, rec.Body.String())
+	}
+	srv.wg.Wait()
+	got, err := srv.store.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != debate.SessionCompleted || got.Verdict == nil || len(got.Rounds) != 2 ||
+		!got.Rounds[0].StartedAt.Equal(opening.StartedAt) || got.Rounds[1].Number != 2 {
+		t.Fatalf("resume should preserve round 1, append round 2, and produce a verdict; status=%s rounds=%d verdict=%v", got.Status, len(got.Rounds), got.Verdict != nil)
+	}
 }
 
 func TestSessionRenameDeleteAndRetry(t *testing.T) {
@@ -113,6 +217,41 @@ func TestSessionRenameDeleteAndRetry(t *testing.T) {
 	h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/"+id, nil, srv.APIToken()))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("get deleted = %d, want 404", rec.Code)
+	}
+}
+
+func TestSessionDetailDistinguishesMissingFromUnreadable(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	dir := filepath.Join(srv.store.BaseDir(), "unreadable")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "session.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id     string
+		status int
+		code   string
+	}{
+		{"missing", http.StatusNotFound, "session_not_found"},
+		{"invalid.id", http.StatusNotFound, ""},
+		{"unreadable", http.StatusInternalServerError, ""},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, authedReq(http.MethodGet, "/api/sessions/"+tc.id, nil, srv.APIToken()))
+			var body struct {
+				Code string `json:"code"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != tc.status || body.Code != tc.code {
+				t.Fatalf("got HTTP %d with code %q; want %d with code %q", rec.Code, body.Code, tc.status, tc.code)
+			}
+		})
 	}
 }
 

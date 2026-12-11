@@ -153,6 +153,13 @@
   main.stage { overflow-y: auto; padding: 24px 28px 64px; min-height: 0; }
   .stage-inner { max-width: 960px; margin: 0 auto; }
 
+  .session-list-status:not(:empty) { padding: 8px 12px; }
+  .load-message .btn { margin-inline-start: 8px; }
+  .hero-actions { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; max-width: 100%; min-width: 0; }
+  .verdict-more[open] { flex: 1 1 100%; }
+  .verdict-more > summary { display: list-item; width: fit-content; }
+  .more-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  .manual-copy { flex: 1 0 100%; min-width: 0; }
   .hero-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
   h1 { margin: 0; font-size: 20px; line-height: 1.35; letter-spacing: -.01em; flex: 1; min-width: 240px; }
   h2 { margin: 26px 0 11px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
@@ -596,6 +603,7 @@
         <span class="archive-entry-badge" id="archiveEntryBadge"></span>
       </button>
     </div>
+    <div class="session-list-status" id="sessionListStatus" role="status"></div>
     <div class="rail-list" id="sessionList"></div>
   </aside>
   <main class="stage">
@@ -718,6 +726,14 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       actionFailed: "操作失败，请重试",
       noMatch: "没有匹配的会议记录。",
       emptyRail: "暂无会议记录",
+      listLoading: "正在加载会话…",
+      listFailed: "无法加载会话。",
+      listStale: "刷新失败，列表可能已过时。",
+      detailLoading: "正在加载会话详情…",
+      detailFailed: "无法加载会话详情。",
+      loadRetry: "重试",
+      copyManual: "复制失败，请手动复制",
+      more: "更多",
       emptyTitle: "静谧的多模型议会观战与回看台",
       emptyDesc: "推荐直接在终端或任意已接入 Magpie 的 Agent（OMP、Claude Code、Codex、Devin）中发起辩论；一旦开会，本面板将自动发现并实时展示每轮三方交锋与裁决，所有历史记录随时可在此回看。",
       emptyCliTitle: "终端直跑示例",
@@ -726,7 +742,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       copy: "复制",
       copied: "已复制",
       liveBanner: (r, m) => `实时进行中 · 第 ${r}/${m} 轮`,
-      liveChip: (n) => `${n} 场进行中`,
+      liveChip: (n) => `${n} 场活跃运行`,
       liveStreamBadge: "实时推送",
       livePollBadge: "自动同步",
       liveElapsed: (s) => `已进行 ${s}`,
@@ -734,11 +750,16 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       liveJudgeTitle: "终局裁判正在汇总裁决…",
       liveJudgeDesc: (m) => `正由 ${m} 整合全部匿名交锋论据与 Borda 评分`,
       liveBorda: "当前轮次匿名同行评分",
-      orphanBannerTitle: "后台执行进程已中断",
-      orphanBannerDesc: (n) => `未检测到活跃执行锁，前 ${n} 轮记录已完整落盘，可直接断点续跑。`,
+      runnerActive: "执行中（持锁）",
+      runnerUnconfirmed: "暂未检测到执行锁",
+      orphanBannerTitle: "运行中断",
+      orphanBannerDesc: "会话已保存，状态仍为 running，但未检测到执行锁。",
+      orphanNoRounds: "未保存任何轮次记录，无法在此会话上续跑。",
+      orphanSavedRounds: (n) => `已保存 ${n} 条轮次记录（最后一轮可能不完整）。`,
+      orphanContinue: "续跑会新增 1 轮，再进行裁决；不会重跑已有轮次，也不是只补裁决。",
       resumeBtn: "断点续跑",
       resumeStart: "断点续跑（+1 轮）",
-      resumePlaceholder: "可选：补充新约束，或直接留空按原议题续跑剩余轮次…",
+      resumePlaceholder: "可选：补充新约束，或留空按原议题新增一轮…",
       fallbackBadge: "本地降级汇总",
       degradedBadge: "降级结果",
       absentSeats: (n) => `缺席 ${n} 人次`,
@@ -923,7 +944,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       stepRound: (n) => `第 ${n} 轮`,
       stepJudge: "裁判",
       filterAll: (n) => `全部 (${n})`,
-      filterLive: (n) => `进行中 (${n})`,
+      filterLive: (n) => `活跃 (${n})`,
       filterDone: (n) => `已完成 (${n})`,
       copiedID: "已复制 ID",
       omittedTag: "已省略",
@@ -1005,6 +1026,14 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       actionFailed: "Action failed, try again",
       noMatch: "No matching sessions.",
       emptyRail: "No sessions yet",
+      listLoading: "Loading sessions…",
+      listFailed: "Could not load sessions.",
+      listStale: "Refresh failed. The list may be out of date.",
+      detailLoading: "Loading session details…",
+      detailFailed: "Could not load session details.",
+      loadRetry: "Retry",
+      copyManual: "Copy failed. Copy manually",
+      more: "More",
       emptyTitle: "Quiet Multi-Model Spectator & Archive",
       emptyDesc: "Start debates directly from your terminal or any Magpie-connected agent (OMP, Claude Code, Codex, Devin). Live debates appear here automatically for calm reading, real-time spectating, and full archive playback.",
       emptyCliTitle: "Terminal Usage",
@@ -1021,11 +1050,16 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       liveJudgeTitle: "Final Judge Synthesizing Verdict…",
       liveJudgeDesc: (m) => `${m} is consolidating anonymous arguments and Borda rankings`,
       liveBorda: "Live Peer Ranking (Latest Round)",
-      orphanBannerTitle: "Background Runner Interrupted",
-      orphanBannerDesc: (n) => `No active runner lock detected. ${n} round(s) are safely persisted on disk and ready to resume.`,
+      runnerActive: "Active runner (lock held)",
+      runnerUnconfirmed: "No runner lock detected yet",
+      orphanBannerTitle: "Interrupted",
+      orphanBannerDesc: "The session is saved as running, but no runner lock was detected.",
+      orphanNoRounds: "No round records were saved; this session cannot be continued.",
+      orphanSavedRounds: (n) => `${n} round record(s) saved (the last may be partial).`,
+      orphanContinue: "Resume adds one round, then runs the judge. It does not replay saved rounds or run only the judge.",
       resumeBtn: "Resume",
       resumeStart: "Resume (+1 round)",
-      resumePlaceholder: "Optional: add new constraints, or leave blank to resume remaining rounds…",
+      resumePlaceholder: "Optional: add new constraints, or leave blank to add one round on the original topic…",
       fallbackBadge: "Local Fallback",
       degradedBadge: "Degraded",
       absentSeats: (n) => `${n} absent seat${n === 1 ? "" : "s"}`,
@@ -1302,6 +1336,14 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   let sessions = [];
   let activeID = null;
   let activeSession = null;
+  let listLoaded = false;
+  let listFailed = false;
+  let listRequest = null;
+  let detailFailed = false;
+  let detailRequest = null;
+  let selectionRevision = 0;
+  let detailRevision = 0;
+  let lastRailMarkup;
   let claimFilter = "all";
   let searchQuery = "";
   let railFilter = "all";
@@ -1364,19 +1406,49 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         return true;
       }
     } catch {}
+    const focused = document.activeElement;
+    let ta;
+    let attached = false;
     try {
-      const ta = document.createElement("textarea");
+      ta = document.createElement("textarea");
       ta.value = text;
+      ta.readOnly = true;
       ta.style.position = "fixed";
       ta.style.opacity = "0";
       document.body.appendChild(ta);
+      attached = true;
       ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-      return true;
+      return document.execCommand("copy") === true;
     } catch {
       return false;
+    } finally {
+      if (attached) document.body.removeChild(ta);
+      if (focused?.isConnected) focused.focus({ preventScroll: true });
     }
+  }
+
+  async function copyWithFeedback(btn, text, label = T().copied) {
+    const original = btn.dataset.copyLabel ??= btn.innerHTML;
+    const copied = await copyText(text);
+    if (btn.isConnected === false) return;
+    const feedback = copied ? label : T().copyManual;
+    btn.textContent = feedback;
+    if (!copied && btn.id === "copySessionIdBtn") {
+      btn.innerHTML = `${original} <span>${esc(feedback)}</span>`;
+    }
+    announce(feedback);
+    // The commands and ID are already visible. For the generated Markdown,
+    // expose the exact text as well so it can be copied without clipboard APIs.
+    if (btn.id === "copyVerdictBtn") {
+      const manual = document.getElementById("manualVerdictCopy");
+      manual.hidden = copied;
+      if (!copied) {
+        manual.value = text;
+        manual.focus();
+        manual.select();
+      }
+    }
+    if (copied) setTimeout(() => { if (btn.textContent === label) btn.innerHTML = original; }, 1500);
   }
   function formatVerdictMarkdown(s) {
     const t = T();
@@ -2064,7 +2136,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
 
   function syncEventStream() {
     const s = activeSession;
-    const wantLive = Boolean(activeID && s && s.status === "running" && !s.orphaned);
+    const wantLive = Boolean(s && s.id === activeID && s.status === "running" && !s.orphaned);
     if (!wantLive) {
       if (eventSource) closeEventStream();
       return;
@@ -2089,6 +2161,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         try {
           const updated = JSON.parse(ev.data);
           if (updated && updated.id === activeID) {
+            detailRevision++;
             activeSession = updated;
             renderStage(false);
             // Keep left rail metadata fresh immediately on SSE push.
@@ -2440,12 +2513,20 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     return t.daysAgo(Math.floor(diff / 86400));
   }
 
-  async function apiFetch(relPath, opts = {}) {
+  async function apiFetch(relPath, opts = {}, requireJSON = false) {
     const headers = Object.assign({}, opts.headers || {});
     if (TOKEN) headers["X-Council-Token"] = TOKEN;
     const res = await fetch(relPath, Object.assign({}, opts, { headers }));
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const data = await res.json().catch(err => {
+      if (requireJSON && res.ok) throw err;
+      return {};
+    });
+    if (!res.ok) {
+      const err = new Error(data?.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      err.code = data?.code;
+      throw err;
+    }
     return data;
   }
 
@@ -2461,13 +2542,17 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (!activeSession) return;
     btn.disabled = true;
     btn.textContent = T().retrying;
+    const selection = selectionRevision;
     try {
       const data = await apiFetch("./api/sessions/" + encodeURIComponent(activeSession.id) + "/retry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ seat_label: btn.dataset.retrySeat, round: Number(btn.dataset.retryRound) }),
       });
-      activeSession = data.session || data;
+      const updated = data.session || data;
+      if (selection !== selectionRevision || updated.id !== activeID) return;
+      detailRevision++;
+      activeSession = updated;
       lastRenderSig = "";
       renderStage(true);
       renderRail();
@@ -2489,6 +2574,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (!CLAIM_DECISIONS.includes(decision) || claim.operator_decision === decision) return;
     const group = btn.closest(".claim-actions");
     if (group) group.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    const selection = selectionRevision;
     try {
       const card = btn.closest(".claim-card");
       const noteInput = card ? card.querySelector("[data-claim-note]") : null;
@@ -2501,7 +2587,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      activeSession = data.session || data;
+      const updated = data.session || data;
+      if (selection !== selectionRevision || updated.id !== activeID) return;
+      detailRevision++;
+      activeSession = updated;
       lastRenderSig = "";
       renderStage(true);
       renderRail();
@@ -2523,6 +2612,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const note = input.value.trim();
     if (note === (claim.operator_note || "")) return;
     input.disabled = true;
+    const selection = selectionRevision;
     try {
       const data = await apiFetch("./api/sessions/" + encodeURIComponent(activeSession.id) +
         "/claims/" + encodeURIComponent(claim.id || "C" + (idx + 1)) + "/note", {
@@ -2530,10 +2620,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ note, operator: operatorName() }),
       });
-      activeSession = data.session || data;
+      const updated = data.session || data;
+      if (selection !== selectionRevision || updated.id !== activeID) return;
+      detailRevision++;
+      activeSession = updated;
       // Keep the focused input alive: re-rendering here would steal the click
       // that just blurred the field (e.g. the operator clicking Adopt next).
       claim.operator_note = note;
+      input.disabled = false;
+      input.defaultValue = input.value;
       announce(T().claimNoteSaved);
     } catch (err) {
       input.disabled = false;
@@ -2604,9 +2699,34 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     el.value = selected;
   }
 
+  function hasActiveRunner(s) {
+    return s.status === "running" && Boolean(s.runner_active);
+  }
+
+  function sessionStatusLabel(s, t) {
+    if (s.status !== "running") return t.status[s.status] || s.status;
+    if (hasActiveRunner(s)) return t.runnerActive;
+    return s.orphaned ? t.orphanBannerTitle : t.runnerUnconfirmed;
+  }
+
+  function loadMessage(message, retry) {
+    return `<div class="load-message muted">${esc(message)}${retry ? ` <button class="btn" type="button" data-load-retry="${retry}">${esc(T().loadRetry)}</button>` : ""}</div>`;
+  }
+
+  function updateLoadMessage(el, markup) {
+    if (el.dataset.loadMarkup === markup) return;
+    el.dataset.loadMarkup = markup;
+    el.innerHTML = markup;
+    const retry = el.querySelector("[data-load-retry]");
+    if (retry) retry.onclick = () => retry.dataset.loadRetry === "list" ? loadSessions() : refreshActiveSession();
+  }
+
   function renderRail() {
     const t = T();
-    const runningCount = sessions.filter(s => s.status === "running" && !s.orphaned).length;
+    const message = listFailed ? loadMessage(listLoaded ? t.listStale : t.listFailed, "list") :
+      listLoaded ? "" : loadMessage(t.listLoading);
+    updateLoadMessage(document.getElementById("sessionListStatus"), message);
+    const runningCount = sessions.filter(hasActiveRunner).length;
     const completedCount = sessions.filter(s => s.status === "completed").length;
     const chip = document.getElementById("liveChip");
     if (runningCount > 0) {
@@ -2636,19 +2756,17 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
 
     const q = searchQuery.trim().toLowerCase();
     let filtered = sessions;
-    if (railFilter === "running") filtered = filtered.filter(s => s.status === "running");
+    if (railFilter === "running") filtered = filtered.filter(hasActiveRunner);
     else if (railFilter === "completed") filtered = filtered.filter(s => s.status === "completed");
     if (q) {
       filtered = filtered.filter(s => (s.topic || "").toLowerCase().includes(q) || (s.title || "").toLowerCase().includes(q) || (s.provider || "").toLowerCase().includes(q) || (s.id || "").toLowerCase().includes(q));
     }
 
     const listEl = document.getElementById("sessionList");
-    if (!filtered.length) {
-      listEl.innerHTML = `<div class="muted" style="padding:14px 10px">${esc(sessions.length ? t.noMatch : t.emptyRail)}</div>`;
-      return;
-    }
-    listEl.innerHTML = filtered.map(s => {
-      const dotCls = (s.status === "running" && !s.orphaned) ? "live" : (s.orphaned ? "warn" : statusTone(s.status));
+    const markup = !listLoaded ? "" : !filtered.length
+      ? `<div class="muted" style="padding:14px 10px">${esc(sessions.length ? t.noMatch : t.emptyRail)}</div>`
+      : filtered.map(s => {
+      const dotCls = hasActiveRunner(s) ? "live" : statusTone(s.status);
       return `<div class="sess-item ${s.id === activeID ? "active" : ""}" data-id="${esc(s.id)}" role="button" tabindex="0">
         <div class="sess-row">
           <span class="dot ${dotCls}"></span>
@@ -2659,6 +2777,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           ${s.status === "running" && !s.orphaned ? "" : `<button class="icon-btn" data-act="delete" type="button" title="${esc(t.deleteSession)}" aria-label="${esc(t.deleteSession)}">✕</button>`}
         </div>
         <div class="sess-meta">
+          <span>${esc(sessionStatusLabel(s, t))}</span>
+          <span>·</span>
           <span>${esc(s.provider)}</span>
           <span>·</span>
           <span>${esc(t.mode[s.mode] || s.mode)}</span>
@@ -2669,7 +2789,17 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         </div>
       </div>`;
     }).join("");
+    if (markup === lastRailMarkup || listEl.querySelector(".rename-input:focus")) return;
+    const focused = document.activeElement;
+    const focusedRow = focused?.closest(".sess-item");
+    lastRailMarkup = markup;
+    listEl.innerHTML = markup;
     listEl.querySelectorAll(".sess-item").forEach(row => {
+      if (row.dataset.id === focusedRow?.dataset.id) {
+        const act = focused.dataset.act;
+        const nextFocus = act ? row.querySelector(`[data-act="${act}"]`) : row;
+        (nextFocus || row).focus({ preventScroll: true });
+      }
       const id = row.dataset.id;
       row.onclick = (e) => {
         if (e.target.closest("[data-act]")) return;
@@ -2714,7 +2844,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const finish = async (save) => {
       if (done) return;
       done = true;
+      lastRailMarkup = undefined;
       if (!save) {
+        input.blur();
         renderRail();
         return;
       }
@@ -2727,7 +2859,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         });
         const idx = sessions.findIndex(x => x.id === id);
         if (idx >= 0) sessions[idx] = Object.assign({}, sessions[idx], { title: updated.title || "" });
-        if (activeSession && activeSession.id === id) activeSession.title = updated.title || "";
+        if (activeSession && activeSession.id === id) {
+          detailRevision++;
+          activeSession.title = updated.title || "";
+        }
         renderRail();
         if (activeSession && activeSession.id === id) renderStage(true);
       } catch (err) {
@@ -2779,13 +2914,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     sessions = sessions.filter(s => s.id !== id);
     invalidateArchive();
     if (activeID === id) {
-      activeID = sessions.length ? sessions[0].id : null;
-      activeSession = null;
-      lastRenderSig = "";
+      setActiveSessionID(sessions[0]?.id ?? null);
     }
     renderRail();
-    if (activeID) await refreshActiveSession(true);
-    else renderStage(true);
+    await refreshActiveSession();
   }
 
   async function clearCompleted() {
@@ -2802,13 +2934,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     sessions = sessions.filter(s => !removed.has(s.id));
     invalidateArchive();
     if (activeID && removed.has(activeID)) {
-      activeID = sessions.length ? sessions[0].id : null;
-      activeSession = null;
-      lastRenderSig = "";
+      setActiveSessionID(sessions[0]?.id ?? null);
     }
     renderRail();
-    if (activeID) await refreshActiveSession(true);
-    else renderStage(true);
+    await refreshActiveSession();
   }
 
   function renderEmptyStage() {
@@ -2832,11 +2961,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         </div>
       </div>`;
     document.querySelectorAll(".copy-btn").forEach(btn => {
-      btn.onclick = async () => {
-        try { await navigator.clipboard.writeText(btn.dataset.copy); } catch {}
-        btn.textContent = T().copied;
-        setTimeout(() => { btn.textContent = T().copy; }, 1400);
-      };
+      btn.onclick = () => copyWithFeedback(btn, btn.dataset.copy);
     });
   }
 
@@ -2950,7 +3075,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         ? (t.claimDecision[a.decision] || a.decision)
         : (a.action === "clear" ? t.approvalCleared : t.approvalNote);
       const history = approvals.length ? `
-        <details class="claim-history">
+        <details class="claim-history" data-disclosure="claim:${ci}">
           <summary>${esc(t.approvalHistory)} (${approvals.length})</summary>
           <ol>${approvals.map(a => {
             const signed = !!(a.signature && a.public_key);
@@ -3196,11 +3321,18 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
 
   function renderStage(force = false) {
     const stageEl = document.getElementById("stage");
-    const scrollWrap = stageEl ? stageEl.parentElement : null;
+    const scrollWrap = stageEl.parentElement;
     if (!activeSession) {
-      lastRenderSig = "";
-      closeEventStream();
-      renderEmptyStage();
+      const t = T();
+      if (scrollWrap) scrollWrap.scrollTop = 0;
+      if (activeID) {
+        updateLoadMessage(stageEl, loadMessage(detailFailed ? t.detailFailed : t.detailLoading, detailFailed ? "detail" : ""));
+      } else if (!listLoaded) {
+        updateLoadMessage(stageEl, loadMessage(listFailed ? t.listFailed : t.listLoading, listFailed ? "list" : ""));
+      } else if (stageEl.dataset.loadMarkup !== `empty:${lang}`) {
+        stageEl.dataset.loadMarkup = `empty:${lang}`;
+        renderEmptyStage();
+      }
       return;
     }
     const sig = sessionRenderSig(activeSession);
@@ -3220,12 +3352,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const s = activeSession;
     const isOrphaned = Boolean(s.status === "running" && s.orphaned);
     const isLiveRunning = Boolean(s.status === "running" && !isOrphaned);
-    const canContinue = (!isLiveRunning) && ((s.rounds || []).length > 0);
+    const savedRounds = (s.rounds || []).length;
+    const canContinue = !isLiveRunning && savedRounds > 0 && (s.seats || []).length > 0;
     const isResuming = isOrphaned || s.status === "failed";
-    const isJudging = isLiveRunning && /^Judging:/i.test(String(s.progress_message || ""));
+    const isJudging = hasActiveRunner(s) && /^Judging:/i.test(String(s.progress_message || ""));
 
     const pills = [
-      `<span class="pill ${isOrphaned ? "warn" : statusTone(s.status)}">${esc(isOrphaned ? t.orphanBannerTitle : (t.status[s.status] || s.status))}</span>`,
+      `<span class="pill ${hasActiveRunner(s) ? "ok" : statusTone(s.status)}">${esc(sessionStatusLabel(s, t))}</span>`,
       `<span class="pill">${esc(s.provider)}</span>`,
       `<span class="pill">${esc(t.mode[s.mode] || s.mode)}</span>`,
       `<span class="pill">${esc(t.preset[s.preset || "architecture"] || s.preset)}</span>`,
@@ -3251,15 +3384,21 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     let html = `
       <div class="hero-header">
         <h1>${esc(s.title || s.topic)}</h1>
-        <div style="display:flex;gap:6px;flex:none;flex-wrap:wrap">
+        <div class="hero-actions">
           ${isLiveRunning ? `<button class="btn" id="cancelRunBtn" type="button">${esc(t.cancelRun)}</button>` : ""}
-          <button class="btn" id="shareImageBtn" type="button">${esc(t.shareImage)}</button>
-          ${s.verdict ? `<button class="btn" id="exportAdrBtn" type="button">${esc(t.exportAdr)}</button>` : ""}
-          ${s.verdict ? `<button class="btn" id="copyVerdictBtn" type="button">${esc(t.copyVerdict)}</button>` : ""}
-          ${s.verdict ? `<button class="btn" id="auditBtn" type="button">${esc(t.auditBtn)}</button>` : ""}
+          ${s.verdict ? `<button class="btn primary" id="auditBtn" type="button">${esc(t.auditBtn)}</button>` : ""}
           ${s.verdict && s.receipt_url ? `<a class="btn" data-link="receipt" href="./${esc(s.receipt_url)}&lang=${encodeURIComponent(lang)}" target="_blank" rel="noopener">${esc(t.receiptBtn)}</a>` : ""}
           ${canContinue ? `<button class="btn ${isResuming ? "primary" : ""}" id="toggleFuBtn" type="button">${esc(isResuming ? t.resumeBtn : t.followUpBtn)}</button>` : ""}
-          <a class="btn" data-link="report" href="./${esc(s.report_url || `api/sessions/${encodeURIComponent(s.id)}/report?token=${encodeURIComponent(TOKEN)}`)}" target="_blank" rel="noopener">${esc(t.openReport)}</a>
+          <details id="verdictMore" class="verdict-more" data-disclosure="more">
+            <summary class="btn" id="verdictMoreToggle">${esc(t.more)}</summary>
+            <div class="more-actions">
+              <button class="btn" id="shareImageBtn" type="button">${esc(t.shareImage)}</button>
+              ${s.verdict ? `<button class="btn" id="copyVerdictBtn" type="button">${esc(t.copyVerdict)}</button>
+                <button class="btn" id="exportAdrBtn" type="button">${esc(t.exportAdr)}</button>` : ""}
+              <a class="btn" data-link="report" href="./${esc(s.report_url || `api/sessions/${encodeURIComponent(s.id)}/report?token=${encodeURIComponent(TOKEN)}`)}" target="_blank" rel="noopener">${esc(t.openReport)}</a>
+              ${s.verdict ? `<textarea id="manualVerdictCopy" class="manual-copy" rows="5" aria-label="${esc(t.copyVerdict)}" readonly hidden></textarea>` : ""}
+            </div>
+          </details>
         </div>
       </div>
       <div class="meta-bar">${pills.join("")}</div>
@@ -3294,7 +3433,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         return `<span class="pill ${tone}"><code>${esc(base)}</code> · ${esc(detail)}</span>`;
       }).join("");
       const budgetTag = s.context_budget_runes ? `<span class="muted">${esc(t.ctxBudgetTag(s.context_budget_runes))}</span>` : "";
-      html += `<details class="ctx-box">
+      html += `<details class="ctx-box" data-disclosure="context">
         <summary><span>${esc(t.ctxInspector((s.context_file_details || s.context_files || []).length))}</span>${budgetTag}</summary>
         <div class="ctx-body">
           ${fileChips ? `<div class="ctx-files-bar">${fileChips}</div>` : ""}
@@ -3303,7 +3442,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       </details>`;
     }
 
-    if (isLiveRunning) {
+    if (hasActiveRunner(s)) {
       const totalSeats = Math.max(1, (s.seats || []).length);
       const latestRound = (s.rounds && s.rounds.length) ? s.rounds[s.rounds.length - 1] : null;
       const doneInLatest = latestRound ? (latestRound.statements || []).filter(st => st.absent || st.core_position || st.critique || st.revision).length : 0;
@@ -3344,7 +3483,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       html += `<div class="live-banner orphan">
         <div class="live-head">
           <strong>${esc(t.orphanBannerTitle)}</strong>
-          <span class="muted">${esc(t.orphanBannerDesc((s.rounds || []).length))}</span>
+          <span class="muted">${esc(t.orphanBannerDesc)} ${esc(savedRounds ? t.orphanSavedRounds(savedRounds) : t.orphanNoRounds)}${canContinue ? " " + esc(t.orphanContinue) : ""}</span>
         </div>
       </div>`;
     }
@@ -3508,7 +3647,44 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       }).join("");
     }
 
+    // Capture the current DOM, including changes made before a toggle event
+    // fires. Only restore interactive state when this is the same session.
+    const focus = document.activeElement;
+    const disclosureState = new Map();
+    const inputState = new Map();
+    let focusTarget;
+    if (sameSession) {
+      stageEl.querySelectorAll("details[data-disclosure], details[data-rkey]").forEach(el => {
+        disclosureState.set(el.dataset.disclosure || el.dataset.rkey, el.open);
+      });
+      stageEl.querySelectorAll("#fuInput, #manualVerdictCopy, [data-claim-note]").forEach(el => {
+        if ((el.id === "manualVerdictCopy" && el.hidden) || (el.dataset.claimNote !== undefined && el !== focus && el.value === el.defaultValue)) return;
+        inputState.set(el.id || `note:${el.dataset.claimNote}`, { value: el.value, start: el.selectionStart, end: el.selectionEnd, direction: el.selectionDirection });
+      });
+      if (focus && stageEl.contains(focus)) {
+        if (focus.id) focusTarget = () => document.getElementById(focus.id);
+        else if (focus.matches("summary")) {
+          const det = focus.parentElement;
+          const key = det.dataset.disclosure || det.dataset.rkey;
+          if (key) focusTarget = () => Array.from(stageEl.querySelectorAll("details")).find(el => (el.dataset.disclosure || el.dataset.rkey) === key)?.querySelector("summary");
+        } else if (focus.hasAttribute("data-claim-note")) {
+          focusTarget = () => stageEl.querySelector(`[data-claim-note="${focus.dataset.claimNote}"]`);
+        }
+      }
+    }
+    delete stageEl.dataset.loadMarkup;
     stageEl.innerHTML = html;
+    stageEl.querySelectorAll("details[data-disclosure], details[data-rkey]").forEach(el => {
+      const key = el.dataset.disclosure || el.dataset.rkey;
+      if (disclosureState.has(key)) el.open = disclosureState.get(key);
+    });
+    stageEl.querySelectorAll("#fuInput, #manualVerdictCopy, [data-claim-note]").forEach(el => {
+      const saved = inputState.get(el.id || `note:${el.dataset.claimNote}`);
+      if (!saved) return;
+      el.value = saved.value;
+      if (el.id === "manualVerdictCopy") el.hidden = false;
+      el.setSelectionRange(saved.start, saved.end, saved.direction);
+    });
     if (scrollWrap) scrollWrap.scrollTop = prevScrollTop;
 
     stageEl.querySelectorAll(".claim-ledger").forEach(ledger => applyClaimFilter(ledger, claimFilter, false));
@@ -3553,25 +3729,11 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     }
     const copySessionIdBtn = document.getElementById("copySessionIdBtn");
     if (copySessionIdBtn) {
-      copySessionIdBtn.onclick = async () => {
-        await copyText(s.id);
-        copySessionIdBtn.textContent = T().copiedID;
-        setTimeout(() => {
-          const el = document.getElementById("copySessionIdBtn");
-          if (el && activeSession && activeSession.id === s.id) el.innerHTML = `<code>${esc(s.id)}</code>`;
-        }, 1400);
-      };
+      copySessionIdBtn.onclick = () => copyWithFeedback(copySessionIdBtn, s.id, T().copiedID);
     }
     const copySignCmdBtn = document.getElementById("copySignCmdBtn");
     if (copySignCmdBtn) {
-      copySignCmdBtn.onclick = async () => {
-        await copyText(`magpie-council sign ${s.id}`);
-        copySignCmdBtn.textContent = T().copied;
-        setTimeout(() => {
-          const el = document.getElementById("copySignCmdBtn");
-          if (el && activeSession && activeSession.id === s.id) el.textContent = T().copy;
-        }, 1400);
-      };
+      copySignCmdBtn.onclick = () => copyWithFeedback(copySignCmdBtn, `magpie-council sign ${s.id}`);
     }
     // Scoped link tokens expire after 30 minutes, so a page left open would hit a
     // 403. Fetch a fresh link on click and open that instead of the stale href.
@@ -3646,7 +3808,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         if (cancelRunBtn.dataset.armed !== "1") {
           cancelRunBtn.dataset.armed = "1";
           cancelRunBtn.textContent = T().cancelRunConfirm;
-          setTimeout(() => { const el = document.getElementById("cancelRunBtn"); if (el) { el.dataset.armed = ""; el.textContent = T().cancelRun; } }, 3000);
+          setTimeout(() => { if (cancelRunBtn.isConnected && !cancelRunBtn.disabled) { cancelRunBtn.dataset.armed = ""; cancelRunBtn.textContent = T().cancelRun; } }, 3000);
           return;
         }
         cancelRunBtn.disabled = true;
@@ -3675,7 +3837,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
-          a.download = "adr-" + activeSession.id + ".md";
+          a.download = "adr-" + s.id + ".md";
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -3691,15 +3853,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
 
     const copyVerdictBtn = document.getElementById("copyVerdictBtn");
     if (copyVerdictBtn) {
-      copyVerdictBtn.onclick = async () => {
+      copyVerdictBtn.onclick = () => {
         const md = formatVerdictMarkdown(s);
-        if (!md) return;
-        await copyText(md);
-        copyVerdictBtn.textContent = T().copied;
-        setTimeout(() => {
-          const el = document.getElementById("copyVerdictBtn");
-          if (el) el.textContent = T().copyVerdict;
-        }, 1500);
+        if (md) return copyWithFeedback(copyVerdictBtn, md);
       };
     }
 
@@ -3714,14 +3870,19 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         const errEl = document.getElementById("fuErr");
         if (!fu && !isResuming) { errEl.textContent = T().followUpRequired; return; }
         fuStartBtn.disabled = true;
+        const selection = selectionRevision;
         try {
           await apiFetch("./api/debates", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ session_id: s.id, follow_up: fu, max_rounds: isResuming ? 1 : 2 }),
           });
+          if (selection !== selectionRevision) return;
           showFollowUp = false;
-          await refreshActiveSession(true);
+          renderStage();
+          detailRevision++;
+          detailRequest = null;
+          await refreshActiveSession();
         } catch (e) {
           errEl.textContent = e.message;
           fuStartBtn.disabled = false;
@@ -3729,27 +3890,71 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       };
     }
 
+    focusTarget?.()?.focus({ preventScroll: true });
     syncEventStream();
+  }
+
+  function setActiveSessionID(id) {
+    if (activeID === id) return;
+    closeEventStream();
+    activeID = id;
+    selectionRevision++;
+    activeSession = null;
+    detailFailed = false;
+    detailRequest = null;
+    detailRevision++;
+    claimFilter = "all";
+    showFollowUp = false;
+    lastRenderedID = null;
+    lastRenderSig = "";
+    renderStage();
   }
 
   async function selectSession(id) {
     document.body.classList.remove("rail-open");
     syncRailToggle();
-    if (activeID !== id) closeEventStream();
-    activeID = id;
-    claimFilter = "all";
-    showFollowUp = false;
-    lastRenderSig = "";
+    setActiveSessionID(id);
     renderRail();
-    await refreshActiveSession(true);
+    await refreshActiveSession();
   }
 
-  async function refreshActiveSession(force = false) {
-    if (!activeID) { activeSession = null; renderStage(true); return; }
-    try {
-      activeSession = await apiFetch("./api/sessions/" + encodeURIComponent(activeID));
-      renderStage(force);
-    } catch {}
+  function refreshActiveSession() {
+    if (!activeID) { renderStage(); return; }
+    if (detailRequest) return detailRequest;
+    const id = activeID;
+    const revision = detailRevision;
+    const request = (async () => {
+      let updated;
+      try {
+        updated = await apiFetch("./api/sessions/" + encodeURIComponent(id), {}, true);
+        if (updated?.id !== id || typeof updated.status !== "string") throw new Error("Invalid session detail");
+      } catch (err) {
+        if (revision !== detailRevision) return;
+        // A session can fall out of the recent list without being deleted.
+        // Only a confirmed not-found response may replace the current selection.
+        if (err?.status === 404 && err.code === "session_not_found") {
+          sessions = sessions.filter(s => s.id !== id);
+          knownRunningIDs.delete(id);
+          invalidateArchive();
+          setActiveSessionID(sessions[0]?.id ?? null);
+          renderRail();
+          return refreshActiveSession();
+        }
+        if (!activeSession) {
+          detailFailed = true;
+          renderStage();
+        }
+        return;
+      }
+      // Selection changes (including A → B → A) and newer SSE snapshots
+      // invalidate the response, even if its session ID still matches.
+      if (revision !== detailRevision) return;
+      activeSession = updated;
+      detailFailed = false;
+      renderStage();
+    })().finally(() => { if (detailRequest === request) detailRequest = null; });
+    detailRequest = request;
+    return request;
   }
 
   async function loadProviders() {
@@ -3765,34 +3970,50 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     } catch {}
   }
 
-  async function loadSessions(autoFollowNew = false) {
-    try {
-      const d = await apiFetch("./api/sessions");
-      const next = d.sessions || [];
-      // Detect newly started or newly resumed live sessions (e.g. launched from terminal or OMP) and follow automatically!
-      if (autoFollowNew && next.length > 0) {
-        const brandNewLive = next.find(s => s.status === "running" && !s.orphaned && !knownRunningIDs.has(s.id));
-        if (brandNewLive) {
-          activeID = brandNewLive.id;
-          showFollowUp = false;
+  function loadSessions(autoFollowNew = false) {
+    if (listRequest) return listRequest;
+    const selection = selectionRevision;
+    renderRail();
+    if (!activeID) renderStage();
+    listRequest = (async () => {
+      let next;
+      try {
+        const d = await apiFetch("./api/sessions", {}, true);
+        next = d?.sessions;
+        if (!Array.isArray(next) || next.some(s => typeof s?.id !== "string" || typeof s.status !== "string")) {
+          throw new Error("Invalid session list");
         }
+      } catch {
+        listFailed = true;
+        renderRail();
+        if (!activeID) renderStage();
+        return;
       }
-      knownRunningIDs = new Set(next.filter(s => s.status === "running" && !s.orphaned).map(s => s.id));
-      // A session finishing or disappearing changes the archive, so the cached
-      // health report is stale. Compare ids+status instead of always dropping it,
-      // because this poll runs on a timer and would otherwise defeat the cache.
+      listLoaded = true;
+      listFailed = false;
+      // A background request started before a user selected a session must
+      // not override that selection when it comes back.
+      const newlyLive = autoFollowNew && selection === selectionRevision && next.find(s => hasActiveRunner(s) && !knownRunningIDs.has(s.id));
+      knownRunningIDs = new Set(next.filter(hasActiveRunner).map(s => s.id));
       const fingerprint = next.map(s => s.id + ":" + s.status).join("|");
       if (fingerprint !== lastSessionFingerprint) {
         lastSessionFingerprint = fingerprint;
         if (archiveCache) invalidateArchive();
       }
+      const previousID = activeID;
       sessions = next;
-      if (!activeID && sessions.length) {
-        activeID = sessions[0].id;
-      }
+      if (newlyLive) setActiveSessionID(newlyLive.id);
+      else if (!activeID) setActiveSessionID(next[0]?.id ?? null);
       syncArchiveEntry();
       renderRail();
-    } catch {}
+      if (!activeID) renderStage();
+      else if (activeID !== previousID || (selection === selectionRevision && !next.some(s => s.id === activeID))) {
+        // The rail is limited to recent sessions; recheck the detail rather than
+        // assuming that an unlisted session was deleted.
+        refreshActiveSession();
+      }
+    })().finally(() => { listRequest = null; });
+    return listRequest;
   }
 
   // Settings modal wiring
@@ -4043,6 +4264,16 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     syncRailToggle();
   };
 
+  document.addEventListener("click", (e) => {
+    const more = document.getElementById("verdictMore");
+    if (!more?.open || more.contains(e.target)) return;
+    // Keep focus on whatever was clicked; only recover it when it would
+    // otherwise end up inside the now-hidden disclosure.
+    const restoreFocus = more.contains(document.activeElement);
+    more.open = false;
+    if (restoreFocus) document.getElementById("verdictMoreToggle").focus({ preventScroll: true });
+  });
+
   document.addEventListener("keydown", (e) => {
     if (archiveOverlayOpen()) trapArchiveFocus(e);
     if (e.key === "Escape") {
@@ -4051,6 +4282,13 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       if (archiveOverlayOpen()) {
         e.preventDefault();
         closeArchiveOverlay();
+        return;
+      }
+      const more = document.getElementById("verdictMore");
+      if (more?.open && ["cfgModal", "runModal", "shareModal"].every(id => document.getElementById(id).hidden)) {
+        e.preventDefault();
+        more.open = false;
+        document.getElementById("verdictMoreToggle").focus({ preventScroll: true });
         return;
       }
       document.getElementById("cfgModal").hidden = true;
@@ -4095,7 +4333,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   // Smooth 1s elapsed timer tick without touching the rest of the DOM.
   setInterval(() => {
     if (document.visibilityState === "hidden") return;
-    if (activeSession && activeSession.status === "running" && !activeSession.orphaned) {
+    if (activeSession && hasActiveRunner(activeSession)) {
       const el = document.getElementById("liveElapsed");
       if (el) el.textContent = T().liveElapsed(formatElapsed(computeElapsedMs(activeSession)));
     }
@@ -4104,15 +4342,15 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
   // Quiet background discovery loop: detects newly started terminal/agent debates and acts as SSE fallback.
   setInterval(async () => {
     if (document.visibilityState === "hidden") return;
-    const prevActive = activeID;
     await loadSessions(true);
     const activeMeta = sessions.find(s => s.id === activeID);
-    if (activeID !== prevActive) {
-      closeEventStream();
-      lastRenderSig = "";
-      await refreshActiveSession(true);
-    } else if (!sseConnected && activeMeta && (activeMeta.status === "running" || (activeSession && activeSession.updated_at !== activeMeta.updated_at))) {
-      await refreshActiveSession(false);
+    if (activeID && (!activeSession || (activeMeta && (
+      activeSession.status !== activeMeta.status ||
+      Boolean(activeSession.runner_active) !== Boolean(activeMeta.runner_active) ||
+      Boolean(activeSession.orphaned) !== Boolean(activeMeta.orphaned) ||
+      (!sseConnected && (activeMeta.status === "running" || activeSession.updated_at !== activeMeta.updated_at))
+    )))) {
+      await refreshActiveSession();
     }
   }, 2200);
 

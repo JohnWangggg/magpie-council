@@ -46,6 +46,9 @@ jobs:
       - name: Test the plugin host lifecycle
         run: npm --prefix magpie-plugin test
 
+      - name: Test dashboard rendering
+        run: node --test internal/webui/dashboard.test.mjs
+
       - name: Check JS syntax, manifests, and icon sync
         run: |
           node --check magpie-plugin/index.mjs
