@@ -57,6 +57,13 @@ type Server struct {
 	runMu      sync.Mutex
 	runCancels map[string]context.CancelFunc
 
+	// SSE streams are long-lived and each one polls the store. Without a cap a
+	// stray reconnect loop (or a hostile local page) can pin a goroutine and a
+	// file read per connection until the daemon runs out of memory.
+	sseMu     sync.Mutex
+	sseActive int
+	sseLimit  int
+
 	// Audit policy the dashboard applies, set by `ui --policy`. Nil means the
 	// built-in defaults, which the UI states explicitly rather than silently
 	// showing weaker numbers than the CI gate.
@@ -71,6 +78,31 @@ type Server struct {
 	startedAt   time.Time
 	listenAt    string
 	idleTimeout time.Duration
+}
+
+// SetSSELimit bounds concurrent event streams. Tests use a small number.
+func (s *Server) SetSSELimit(n int) {
+	s.sseMu.Lock()
+	defer s.sseMu.Unlock()
+	s.sseLimit = n
+}
+
+func (s *Server) acquireSSE() bool {
+	s.sseMu.Lock()
+	defer s.sseMu.Unlock()
+	if s.sseLimit > 0 && s.sseActive >= s.sseLimit {
+		return false
+	}
+	s.sseActive++
+	return true
+}
+
+func (s *Server) releaseSSE() {
+	s.sseMu.Lock()
+	defer s.sseMu.Unlock()
+	if s.sseActive > 0 {
+		s.sseActive--
+	}
 }
 
 // SetIdleTimeout records the configured idle exit so /api/health can explain why
@@ -194,6 +226,7 @@ func NewWithConfig(version, magpieURL, configPath string, gw magpie.Gateway, st 
 		runCancels: make(map[string]context.CancelFunc),
 		instance:   newInstanceID(),
 		startedAt:  time.Now(),
+		sseLimit:   64,
 	}
 }
 
@@ -1120,6 +1153,15 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, id string) {
 }
 
 func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, id string) {
+	if !s.acquireSSE() {
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error": "too many open event streams; close a page and retry",
+		})
+		return
+	}
+	defer s.releaseSSE()
+
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)

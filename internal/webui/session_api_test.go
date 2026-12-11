@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -865,4 +866,81 @@ func TestConcurrentPolicyAndRequests(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+func TestEventStreamLimit(t *testing.T) {
+	srv, h := newTestServer(t, &stubGateway{}, 5*time.Second)
+	srv.SetSSELimit(2)
+	if _, err := srv.store.Save(&debate.Session{
+		ID: "sse-1", Status: debate.SessionRunning, Topic: "sse", Provider: "auto",
+		Mode: "fast", MaxRounds: 1, UpdatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Each stream blocks until its context is cancelled, the way a real page does.
+	start := func() (context.CancelFunc, *httptest.ResponseRecorder) {
+		ctx, cancel := context.WithCancel(context.Background())
+		req := httptest.NewRequest(http.MethodGet, "/api/sessions/sse-1/events", nil).WithContext(ctx)
+		req.Host = "127.0.0.1:3497"
+		req.Header.Set("X-Council-Token", srv.APIToken())
+		rec := httptest.NewRecorder()
+		go h.ServeHTTP(rec, req)
+		return cancel, rec
+	}
+	cancel1, _ := start()
+	cancel2, _ := start()
+	defer cancel1()
+	defer cancel2()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		srv.sseMu.Lock()
+		active := srv.sseActive
+		srv.sseMu.Unlock()
+		if active == 2 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/sessions/sse-1/events", nil)
+	req.Host = "127.0.0.1:3497"
+	req.Header.Set("X-Council-Token", srv.APIToken())
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("third stream = %d, want 429: %s", rec.Code, rec.Body.String())
+	}
+
+	// Closing a page must free the slot, or the cap becomes a permanent lockout.
+	cancel1()
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		srv.sseMu.Lock()
+		active := srv.sseActive
+		srv.sseMu.Unlock()
+		if active == 1 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel3, _ := start()
+	defer cancel3()
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		srv.sseMu.Lock()
+		active := srv.sseActive
+		srv.sseMu.Unlock()
+		if active == 2 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	srv.sseMu.Lock()
+	final := srv.sseActive
+	srv.sseMu.Unlock()
+	if final != 2 {
+		t.Fatalf("a freed slot was not reusable: active = %d", final)
+	}
 }

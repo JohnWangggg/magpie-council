@@ -70,6 +70,10 @@ All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
 ### Fixed
 
+- Concurrent event streams are capped (64 by default, 429 with `Retry-After` past
+  that). Each stream holds a goroutine and a store poll; a browser reconnect loop
+  could otherwise pile them up until the daemon ran out of memory.
+
 - A pending crash-restart timer could spawn a second daemon when the page reopened
   first; an explicit open now cancels it.
 

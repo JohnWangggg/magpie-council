@@ -2,12 +2,16 @@ package main
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"magpie-council/internal/debate"
 )
 
 // readZipEntries returns the entries of a zip in order, allowing duplicates so a
@@ -200,4 +204,52 @@ func TestBundleRejectsOversizedTotal(t *testing.T) {
 	if _, _, err := readBundle(big); err == nil || !strings.Contains(err.Error(), "bundle is larger") {
 		t.Fatalf("expected a total-size error, got %v", err)
 	}
+}
+
+func TestBundleVerifiesAnOlderManifest(t *testing.T) {
+	// Bundles written before policy_sha256 existed must keep verifying: the field
+	// is optional, and a recipient upgrading the tool should not have every old
+	// receipt turn red.
+	sess := &debate.Session{
+		ID: "legacy-1", Status: debate.SessionCompleted, Topic: "legacy", Provider: "auto",
+		Mode: "fast", MaxRounds: 1,
+		Verdict: &debate.Verdict{Summary: "ok", Claims: []debate.ClaimVerdict{
+			{ID: "C1", Claim: "fine", Decision: debate.ClaimApprove,
+				Evidence: []debate.ClaimEvidence{{SeatLabel: "Participant A", Quote: "fine", Verified: true, Round: 1}}},
+		}},
+	}
+	sessionJSON, err := json.MarshalIndent(sess, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adr := []byte("# legacy ADR\n")
+	files := map[string]bundleFile{
+		"session.json": {SHA256: sha256Hex(sessionJSON), Size: len(sessionJSON)},
+		"adr.md":       {SHA256: sha256Hex(adr), Size: len(adr)},
+	}
+	// Deliberately no policy, no policy_sha256, no bundle_signature.
+	legacy := map[string]any{
+		"format":       bundleFormat,
+		"session_id":   "legacy-1",
+		"created_at":   "2026-12-01T10:00:00Z",
+		"tool_version": "0.2.21",
+		"files":        files,
+		"audit":        debate.AuditReport{SessionID: "legacy-1", Status: debate.SessionCompleted, OK: true},
+	}
+	manifestJSON, err := json.MarshalIndent(legacy, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "legacy.zip")
+	if err := writeBundle(path, manifestJSON, map[string][]byte{"session.json": sessionJSON, "adr.md": adr}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBundleVerifyCLI([]string{path}); err != nil {
+		t.Fatalf("an older bundle should still verify: %v", err)
+	}
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }

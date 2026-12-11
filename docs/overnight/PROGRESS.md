@@ -1087,3 +1087,20 @@ called a deliberate stop a broken debate.
   and exactly one listener at the end.
 - Gate: **292 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
   8 plugin tests, version + manifest checks clean.
+
+## 2026-12-11 09:35 — P2.3 limits and P2.2 compatibility
+
+Morning check: v0.2.24 was tagged and released overnight (Release verify green, MCP
+registry 0.2.24, npm CLI + plugin 0.2.24, local binary 0.2.24). HEAD had also gained
+a read-only `doctor` command; ran it against the live daemon — it reports store
+counts, orphans/trash, daemon identity, token mode 0600, and flagged that the
+running daemon (0.2.24) differs from the CLI (0.2.25-dev).
+
+- **SSE cap**: 64 concurrent streams by default, 429 + `Retry-After` beyond it.
+  A freed slot is reusable, covered by a test that opens two, gets 429 on the
+  third, cancels one, and opens another.
+- **Old bundle compatibility**: a hand-built 0.2.21-era manifest (no policy digest,
+  no bundle signature) still verifies; the new fields stay optional.
+- Request bodies were already bounded by `MaxBytesReader` on every JSON route.
+- Gate: **307 passed / 12 packages**, `-race` clean, `go vet` clean, `gofmt` clean,
+  8 plugin tests, version check consistent.
