@@ -82,12 +82,21 @@ jobs:
         run: ./mcp-publisher login github-oidc
 
       - name: Publish
-        # The registry's own view of npm can lag a few seconds behind; retry
-        # instead of failing the release on a cache miss.
+        # The registry's view of npm can lag, and a workflow_dispatch can race the
+        # workflow_run for the same tag. Retry on lag, and treat "already exists"
+        # as success: the desired end state is that version published.
         run: |
           set -euo pipefail
           for i in $(seq 1 5); do
-            if ./mcp-publisher publish; then exit 0; fi
+            if out=$(./mcp-publisher publish 2>&1); then
+              echo "$out"
+              exit 0
+            fi
+            echo "$out"
+            if grep -qi "already exists" <<<"$out"; then
+              echo "version is already in the registry; nothing to do"
+              exit 0
+            fi
             echo "publish failed, retrying ($i/5)"
             sleep 20
           done
