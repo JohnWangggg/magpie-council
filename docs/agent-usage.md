@@ -7,11 +7,12 @@ opinion, and should hand that decision to several models without losing the cont
 This page is the playbook for that path. The sidebar page is for watching, sharing and replaying — not
 a prerequisite for starting.
 
-## Three ways in
+## Four ways in
 
 | Path | When | Cost of setup |
 | --- | --- | --- |
 | **MCP tools** `council_debate` / `council_session` / `council_audit` (recommended) | The agent can call tools. It already holds the session context, so it can summarize and launch in one call. | Register once (below) |
+| **Magpie plugin tool** `<plugin short name>_debate` | The agent is already connected to Magpie (`/mcp/magpie/tools`) and you would rather not register a second MCP server. | Install the Magpie Council plugin |
 | **CLI** `magpie-council run` | No MCP, scripted, or a headless/CI job. | Binary on `PATH` |
 | **Sidebar page** (`Council / 议会`) | Watch SSE live, replay archived sessions, export 2x PNG share cards, resume an orphaned run. | `magpie plugin add` |
 

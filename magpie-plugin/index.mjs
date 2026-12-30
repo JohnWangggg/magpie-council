@@ -332,6 +332,238 @@ for (const sig of ["SIGINT", "SIGTERM", "exit"]) {
   process.on(sig, shutdown);
 }
 
+// ---- Tools for Magpie's tool host -------------------------------------------
+//
+// Magpie turns a plugin's OpenCode-style `tool` hook into its own MCP server
+// (/mcp/magpie/tools), so every agent that can reach Magpie can convene a
+// council without a separate MCP configuration. The tool only talks to the same
+// local daemon the page uses: no model call, no gateway credential here.
+
+const TOOL_POLL_MS = 1500;
+const TOOL_WAIT_DEFAULT_SECONDS = 480;
+const TOOL_WAIT_MAX_SECONDS = 540;
+
+function uiTokenPath() {
+  const xdg = (process.env.XDG_CONFIG_HOME || "").trim();
+  if (xdg) return path.join(xdg, "magpie-council", "ui-token");
+  return path.join(os.homedir(), ".config", "magpie-council", "ui-token");
+}
+
+// Mirrors the daemon's own precedence: explicit env first, then the 64-hex file.
+function readUiToken() {
+  const fromEnv = (process.env.MAGPIE_COUNCIL_UI_TOKEN || "").trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const raw = fs.readFileSync(uiTokenPath(), "utf8").trim();
+    if (raw.length === 64) return raw;
+  } catch {}
+  return "";
+}
+
+async function councilRequest(base, token, method, apiPath, body, signal) {
+  const res = await fetch(`${base}${apiPath}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Council-Token": token,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {}
+  if (!res.ok) {
+    throw new Error(data?.error || `Council service returned HTTP ${res.status}`);
+  }
+  return data;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// compactVerdict keeps what an agent needs to act on, and drops the transcript
+// (the page has it; an agent that wants a quote can open the session report).
+function compactVerdict(sess) {
+  const out = { session_id: sess?.id, status: sess?.status };
+  if (sess?.error) out.error = sess.error;
+  const v = sess?.verdict;
+  if (v) {
+    out.judge_model = v.judge_model;
+    out.summary = v.summary;
+    if (v.consensus?.length) out.consensus = v.consensus;
+    if (v.disagreements?.length) {
+      out.disagreements = v.disagreements.map((d) => ({ issue: d.issue, pro: d.pro, con: d.con }));
+    }
+    if (v.recommendations?.length) out.recommendations = v.recommendations;
+    if (v.claims?.length) {
+      out.claims = v.claims.map((c) => ({
+        id: c.id,
+        claim: c.claim,
+        decision: c.decision,
+        operator_decision: c.operator_decision || undefined,
+        evidence: (c.evidence || []).map((e) => ({
+          seat: e.seat_label,
+          round: e.round || undefined,
+          quote: e.quote,
+          verified: !!e.verified,
+        })),
+      }));
+    }
+    if (v.stop_reason) out.stop_reason = v.stop_reason;
+  }
+  if (Array.isArray(sess?.seats) && sess.seats.length) {
+    out.seats = sess.seats.map((s) => s.display_name || s.model_id || s.label).filter(Boolean);
+  }
+  if (sess?.total_duration_ms) out.duration_ms = sess.total_duration_ms;
+  if (sess?.estimated_cost_usd) out.cost_usd = sess.estimated_cost_usd;
+  return out;
+}
+
+export const CouncilTools = async () => ({
+  tool: {
+    debate: {
+      description:
+        "Convene a multi-model council on a decision or question and return its verdict. " +
+        "Seats answer blind, then cross-examine anonymously; a judge synthesizes consensus, " +
+        "disagreements, recommendations, and claims whose evidence quotes are checked against " +
+        "each seat's actual transcript. Use it when a choice is contested, expensive to undo, " +
+        "or needs a record someone else can audit — not for quick factual lookups. " +
+        "The session appears live in Magpie's Council page (Plugins → Council).",
+      args: {
+        type: "object",
+        properties: {
+          topic: {
+            type: "string",
+            description: "The decision or question to put to the council, e.g. 'SQLite or Postgres for the session store?'",
+          },
+          context: {
+            type: "string",
+            description: "Optional background, constraints, code or evidence the seats should all see.",
+          },
+          seats: {
+            type: "integer",
+            minimum: 1,
+            maximum: 8,
+            description: "How many seats to convene (default: the council's configured spread).",
+          },
+          mode: {
+            type: "string",
+            enum: ["fast", "deep"],
+            description: "fast uses cheaper models; deep uses the strongest models and more rounds.",
+          },
+          max_rounds: {
+            type: "integer",
+            minimum: 1,
+            maximum: 8,
+            description: "Maximum debate rounds (default depends on mode).",
+          },
+          wait: {
+            type: "boolean",
+            description: "Wait for the verdict (default true). Set false to return the session id immediately.",
+          },
+          timeout_seconds: {
+            type: "integer",
+            minimum: 30,
+            maximum: TOOL_WAIT_MAX_SECONDS,
+            description: `How long to wait for the verdict (default ${TOOL_WAIT_DEFAULT_SECONDS}s).`,
+          },
+        },
+        required: ["topic"],
+      },
+      async execute(args, ctx) {
+        const topic = String(args?.topic ?? "").trim();
+        if (!topic) throw new Error("topic is required");
+        const signal = ctx?.abort;
+
+        const info = await ensureStarted(lastOptions);
+        if (!info?.url) {
+          throw new Error(
+            "the local Council service could not be started; open the Council page in Magpie to see why"
+          );
+        }
+        const token = readUiToken();
+        if (!token) {
+          throw new Error(
+            "no Council UI token yet; open the Council page in Magpie once so the local service writes its token"
+          );
+        }
+
+        const body = { topic };
+        if (typeof args.context === "string" && args.context.trim()) body.context = args.context;
+        if (Number.isInteger(args.seats)) body.seats = args.seats;
+        if (typeof args.mode === "string" && args.mode) body.mode = args.mode;
+        if (Number.isInteger(args.max_rounds)) body.max_rounds = args.max_rounds;
+
+        const started = await councilRequest(info.url, token, "POST", "/api/debates", body, signal);
+        const id = started?.session_id;
+        if (!id) throw new Error("Council service did not return a session id");
+        if (args.wait === false) {
+          return {
+            session_id: id,
+            status: "running",
+            note: "Running in the background; open Magpie's Council page to watch it.",
+          };
+        }
+
+        const waitSeconds = Math.min(
+          TOOL_WAIT_MAX_SECONDS,
+          Number.isInteger(args.timeout_seconds) ? args.timeout_seconds : TOOL_WAIT_DEFAULT_SECONDS
+        );
+        const deadline = Date.now() + waitSeconds * 1000;
+        let sess = null;
+        for (;;) {
+          if (signal?.aborted) throw new Error("council cancelled by the caller");
+          sess = await councilRequest(
+            info.url,
+            token,
+            "GET",
+            `/api/sessions/${encodeURIComponent(id)}`,
+            undefined,
+            signal
+          );
+          if (sess?.status !== "running") break;
+          if (Date.now() >= deadline) {
+            return {
+              session_id: id,
+              status: "running",
+              timed_out: true,
+              note: `Still debating after ${waitSeconds}s. It keeps running; open Magpie's Council page to see the verdict, or call again with a longer timeout_seconds.`,
+            };
+          }
+          await sleep(TOOL_POLL_MS);
+        }
+
+        const out = compactVerdict(sess);
+        // The same audit an operator sees, read-only and without fetching URLs:
+        // an agent quoting a claim should know whether its quote was verified.
+        try {
+          const report = await councilRequest(
+            info.url,
+            token,
+            "GET",
+            `/api/sessions/${encodeURIComponent(id)}/audit?use_cached_urls=1`,
+            undefined,
+            signal
+          );
+          out.audit = {
+            ok: !!report?.ok,
+            issues: (report?.issues || []).map((i) => ({
+              code: i.code,
+              severity: i.severity,
+              message: i.message,
+            })),
+          };
+        } catch {}
+        out.page = "Magpie → Plugins → Council shows this session's transcript, claims and receipt.";
+        return out;
+      },
+    },
+  },
+});
+
 export default {
   id: "magpie-council",
   async server(_input, options = {}) {

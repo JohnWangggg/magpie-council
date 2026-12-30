@@ -16,12 +16,33 @@ magpie plugin add ./magpie-plugin
 
 After enabling, **Council** (`议会` / `議會`) appears under **Plugins** in Magpie's sidebar, and **Convene Council** (`召开多模型议会`) appears in every provider's right-click menu.
 
+Or open the install sheet directly from a link: [`magpie://plugin?name=magpie-council-plugin`](magpie://plugin?name=magpie-council-plugin).
+
 ## What It Does
 
 - **Live Debate Spectator (SSE)**: Automatically discovers debates launched from your terminal (`magpie-council run`) or any MCP-connected agent (`council_debate`), streaming round progress, elapsed time, and interim Borda scores in real time.
 - **Provider Right-Click Launch**: Right-click any provider in Magpie's **Providers** tab and choose **Convene Council / 召开多模型议会** to open the debate modal pre-filled with that provider (and `all_models` ready).
 - **Archive, Route Traces & 2x PNG Share Cards**: Browse historical sessions, inspect blind opening positions, anonymous peer rankings, Magpie routing/failover traces, run follow-up rounds, and export zero-dependency 2x Retina PNG share cards (`Verdict Card` or `Full Long Card`, Dark / Light).
 - **Desktop & `magpie web` Support**: Follows Magpie's `magpie.page.service` reverse proxy for remote `magpie web` access and displays SSH port-forwarding instructions on older versions.
+
+## Agent Tool
+
+The plugin also registers one tool for Magpie's own tool server (`/mcp/magpie/tools`), so every agent Magpie has connected can convene a council without configuring an MCP server. Magpie names it after the plugin's short name plus `_debate`.
+
+- **Arguments**: `topic` (required), plus optional `context`, `seats` (1–8), `mode` (`fast` | `deep`), `max_rounds` (1–8), `wait` (default `true`), `timeout_seconds` (30–540).
+- **Returns**: the judge's summary, consensus, disagreements, recommendations, claims with their evidence quotes and whether each quote was verified against the seat's transcript, seats, cost and duration, and the audit verdict (`audit.ok`, `audit.issues`). With `wait: false`, or if the timeout runs out, it returns the `session_id` while the debate keeps running.
+- **Same service as the page**: the tool starts or adopts the local council service on `127.0.0.1:3493`, authenticates with the same UI token, and the debate shows up live in Magpie's **Council** page. No model call or credential passes through the plugin itself.
+
+```js
+// what an agent sees back (trimmed)
+{
+  session_id: "20261230-143000-1a2b3c4d",
+  status: "completed",
+  summary: "...",
+  claims: [{ id: "C1", claim: "...", decision: "approve", evidence: [{ seat: "Seat A", quote: "...", verified: true }] }],
+  audit: { ok: true, issues: [] }
+}
+```
 
 ## How It Works & Security
 
@@ -49,4 +70,4 @@ MIT © 2026 magpie-council contributors. See [`LICENSE`](LICENSE).
 
 ---
 
-中文：Magpie 原生 **议会（Council）** 侧栏页面插件。支持自动发现并经 SSE 实时直播终端/Agent 发起的多模型匿名辩论、查看 Borda 同行打分与 Magpie 路由故障转移记录、在供应商列表右键「召开多模型议会」快捷开会、沿用原班席位追问续辩，以及本地零外链导出 2x 高清分享长图。声明 `"permissions": []` 不读取隐私桥接数据，仅在本机 `127.0.0.1:3493` 启动带 `Host` 校验与 256-bit 令牌保护的本地服务（依赖 `magpie-council` 可执行文件），所有模型调用均走本地 Magpie 网关。
+中文：Magpie 原生 **议会（Council）** 侧栏页面插件。支持自动发现并经 SSE 实时直播终端/Agent 发起的多模型匿名辩论、查看 Borda 同行打分与 Magpie 路由故障转移记录、在供应商列表右键「召开多模型议会」快捷开会、沿用原班席位追问续辩，以及本地零外链导出 2x 高清分享长图。声明 `"permissions": []` 不读取隐私桥接数据，仅在本机 `127.0.0.1:3493` 启动带 `Host` 校验与 256-bit 令牌保护的本地服务（依赖 `magpie-council` 可执行文件），所有模型调用均走本地 Magpie 网关。插件同时向 Magpie 工具服务（`/mcp/magpie/tools`）注册 `_debate` 工具，任何已接入 Magpie 的 Agent 无需单独配置 MCP 就能直接召开议会，拿回裁决与审计结果。

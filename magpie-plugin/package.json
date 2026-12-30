@@ -16,6 +16,9 @@
     "magpie",
     "magpie-page",
     "magpie-plugin",
+    "mcp",
+    "opencode",
+    "opencode-plugin",
     "council",
     "debate",
     "multi-model"

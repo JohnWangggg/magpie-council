@@ -4,11 +4,12 @@
 
 这篇文档就是这条路径的操作手册。侧栏页面负责观看、分享与回放，不是开会的前置条件。
 
-## 三种入口
+## 四种入口
 
 | 入口 | 适用 | 一次性成本 |
 | --- | --- | --- |
 | **MCP 工具** `council_debate` / `council_session` / `council_audit`（推荐） | Agent 会调工具，且它手上已经有本次会话的上下文，一次调用即可开会 | 注册一次 |
+| **Magpie 插件工具** `<插件短名>_debate` | Agent 已经接入 Magpie（走 `/mcp/magpie/tools`），不想再单独配 MCP | 只需安装 Magpie Council 插件 |
 | **CLI** `magpie-council run` | 没有 MCP、写脚本或 CI/无人值守 | 二进制在 `PATH` |
 | **侧栏页面**（议会 / Council） | 看 SSE 实时进度、回看历史、导出 2x PNG、续跑被中断的会议 | `magpie plugin add` |
 

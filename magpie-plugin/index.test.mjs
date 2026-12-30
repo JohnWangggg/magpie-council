@@ -243,3 +243,100 @@ test("soak: repeated crash/open cycles leave exactly one daemon", async () => {
   });
   assert.equal(forPort.length, 1, `expected one listener, found ${forPort.length}`);
 });
+
+// The tool a Magpie-hosted agent calls: it goes through the same token-guarded
+// local service the page uses, polls until the verdict lands, and reads the
+// audit so the agent knows whether quoted evidence was verified.
+test("tool: debate runs through the local service and returns verdict + audit", async () => {
+  const p = await freePort();
+  const token = "a".repeat(64);
+  process.env.MAGPIE_COUNCIL_UI_TOKEN = token;
+  let polls = 0;
+  const posts = [];
+  const srv = http.createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/api/health") {
+      res.end(JSON.stringify({ service: "magpie-council", protocol: "council.ui/v1" }));
+      return;
+    }
+    if (req.headers["x-council-token"] !== token) {
+      res.statusCode = 403;
+      res.end(JSON.stringify({ error: "forbidden" }));
+      return;
+    }
+    if (req.method === "POST" && req.url === "/api/debates") {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        posts.push(JSON.parse(body));
+        res.statusCode = 202;
+        res.end(JSON.stringify({ session_id: "s1", status: "running" }));
+      });
+      return;
+    }
+    if (req.url === "/api/sessions/s1") {
+      polls++;
+      const done = polls >= 2;
+      res.end(
+        JSON.stringify({
+          id: "s1",
+          status: done ? "completed" : "running",
+          seats: [{ label: "A", model_id: "m1", display_name: "Model One" }],
+          verdict: done
+            ? {
+                judge_model: "judge",
+                summary: "Use SQLite",
+                consensus: ["single writer"],
+                disagreements: [{ issue: "scale", pro: "Postgres", con: "SQLite" }],
+                recommendations: ["start with SQLite"],
+                claims: [
+                  {
+                    id: "C1",
+                    claim: "SQLite handles this profile",
+                    decision: "approve",
+                    evidence: [{ seat_label: "Seat A", quote: "we write once a day", verified: true, round: 1 }],
+                  },
+                ],
+                stop_reason: "judge_done",
+              }
+            : undefined,
+        })
+      );
+      return;
+    }
+    if (req.url.startsWith("/api/sessions/s1/audit")) {
+      res.end(JSON.stringify({ ok: true, issues: [] }));
+      return;
+    }
+    res.statusCode = 404;
+    res.end(JSON.stringify({ error: "not found" }));
+  });
+  await new Promise((resolve) => srv.listen(p, "127.0.0.1", resolve));
+  try {
+    await plugin.default.server({}, { port: p, binary: bin });
+    const { tool } = await plugin.CouncilTools();
+    const out = await tool.debate.execute({ topic: "SQLite or Postgres?", context: "local app", seats: 3, mode: "fast" });
+    assert.equal(out.status, "completed");
+    assert.equal(out.summary, "Use SQLite");
+    assert.deepEqual(out.seats, ["Model One"]);
+    assert.equal(out.claims[0].decision, "approve");
+    assert.equal(out.claims[0].evidence[0].verified, true);
+    assert.deepEqual(out.audit, { ok: true, issues: [] });
+    assert.deepEqual(posts[0], { topic: "SQLite or Postgres?", context: "local app", seats: 3, mode: "fast" });
+    assert.ok(polls >= 2, "the tool should poll until the session leaves running");
+
+    // wait:false returns immediately so a caller can watch the page instead.
+    const asyncRun = await tool.debate.execute({ topic: "later", wait: false });
+    assert.equal(asyncRun.status, "running");
+    assert.equal(asyncRun.session_id, "s1");
+
+    // No token means no request: say how to get one rather than calling 403.
+    delete process.env.MAGPIE_COUNCIL_UI_TOKEN;
+    process.env.XDG_CONFIG_HOME = path.join(work, "no-token-here");
+    await assert.rejects(() => tool.debate.execute({ topic: "x" }), /UI token/);
+  } finally {
+    delete process.env.MAGPIE_COUNCIL_UI_TOKEN;
+    delete process.env.XDG_CONFIG_HOME;
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
