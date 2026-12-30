@@ -36,7 +36,7 @@ function dashboard(lang, stubs = {}) {
     },
   });
   vm.runInContext(script.slice(0, startup) + `
-    Object.assign(globalThis, { loadSessions, selectSession, refreshActiveSession, renderStage });
+    Object.assign(globalThis, { loadSessions, selectSession, refreshActiveSession, renderStage, connectMagpieBridge, mergeProvidersList, openRunModal, applyRunPreset, renderHostUsage, getProviders: () => providers });
     globalThis.render = (items, filter, detail) => {
       listLoaded = true;
       sessions = items;
@@ -264,4 +264,84 @@ test('unchanged list and detail refreshes do not replace their DOM', async () =>
   }
   await ui.loadSessions(true);
   await ui.refreshActiveSession();
+});
+
+test('mergeProvidersList enriches display names and keeps bridge-only providers selectable', () => {
+  const ui = dashboard('en');
+  const merged = ui.mergeProvidersList(
+    [{ provider: 'anthropic', display_name: 'anthropic', model_count: 3, quota_status: 'healthy' }],
+    [
+      { id: 'anthropic', name: 'Claude 订阅' },
+      { id: 'deepseek', name: 'DeepSeek 官方' },
+    ],
+  );
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].provider, 'anthropic');
+  assert.equal(merged[0].display_name, 'Claude 订阅');
+  assert.equal(merged[0].model_count, 3);
+  assert.equal(merged[1].provider, 'deepseek');
+  assert.equal(merged[1].display_name, 'DeepSeek 官方');
+  assert.equal(merged[1].model_count, 0);
+});
+
+test('Magpie bridge reads providers:list and usage:summary and handles live provider/agent actions', async () => {
+  const winListeners = new Map();
+  const sent = [];
+  let postReply;
+  const parentWin = {
+    postMessage(msg) {
+      sent.push(msg);
+      if (msg.method === 'hello') {
+        postReply({ magpie: 1, id: msg.id, result: { dark: false, lang: 'en', tokens: { bg: '#ffffff' } } });
+      } else if (msg.method === 'read' && msg.params?.name === 'providers:list') {
+        postReply({ magpie: 1, id: msg.id, result: [{ id: 'openai', name: 'OpenAI Team' }] });
+      } else if (msg.method === 'read' && msg.params?.name === 'usage:summary') {
+        postReply({ magpie: 1, id: msg.id, result: { calls: 14, cost: 0.42 } });
+      }
+    },
+  };
+  const winObj = {
+    parent: parentWin,
+    matchMedia: () => ({ matches: true, addEventListener() {} }),
+    addEventListener(type, fn) { winListeners.set(type, [...(winListeners.get(type) || []), fn]); },
+  };
+  postReply = (data) => {
+    for (const fn of winListeners.get('message') || []) fn({ source: parentWin, data });
+  };
+
+  const ui = dashboard('en', {
+    window: winObj,
+    clearTimeout() {},
+    document: {
+      documentElement: { dataset: {}, style: { setProperty() {} } },
+    },
+  });
+  // Make select options inspectable when openRunModal runs.
+  for (const id of ['runProvider', 'runMode', 'runPreset', 'runCost']) {
+    const el = ui.getElementById(id);
+    el.options = [];
+    el.insertAdjacentHTML = () => {};
+  }
+
+  const connected = await ui.connectMagpieBridge();
+  assert.equal(connected, true);
+  assert.equal(ui.getProviders().some(p => p.provider === 'openai' && p.display_name === 'OpenAI Team'), true);
+
+  const usageCard = ui.getElementById('hostUsageCard');
+  assert.equal(usageCard.hidden, false);
+  assert.match(usageCard.innerHTML, /Magpie today/);
+  assert.match(usageCard.innerHTML, /\$0\.42/);
+  assert.match(usageCard.innerHTML, /14 calls/);
+
+  // Live agent menu action opens Quick Run prefilled for that agent with scenario cards.
+  postReply({ magpie: 1, event: 'action', data: { id: 'debate-agent', agent: { id: 'claude-code', name: 'Claude Code' } } });
+  assert.equal(ui.getElementById('runModal').hidden, false);
+  assert.match(ui.getElementById('runContext').value, /Claude Code/);
+  assert.match(ui.getElementById('runPresetGrid').innerHTML, /data-preset="code_review"/);
+  assert.match(ui.getElementById('runPresetGrid').innerHTML, /data-preset="security"/);
+
+  // Switching preset updates topic placeholder to the chosen scenario.
+  ui.applyRunPreset('security');
+  assert.equal(ui.getElementById('runPreset').value, 'security');
+  assert.match(ui.getElementById('runTopic').placeholder, /Audit/i);
 });

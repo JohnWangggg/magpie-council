@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Magpie Council</title>
+<style>
+  :root { color-scheme: dark light; }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body {
+    color: var(--magpie-fg, CanvasText);
+    font: 12.5px/1.5 var(--magpie-font, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", system-ui, sans-serif);
+  }
+  .wrap { display: flex; flex-direction: column; gap: 10px; padding: 2px 0; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .summary { color: var(--magpie-muted, GrayText); margin: 0; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px; font-size: 11.5px;
+    background: var(--magpie-subtle, rgba(127,127,127,0.12));
+    border: 1px solid var(--magpie-line, rgba(127,127,127,0.22));
+    color: var(--magpie-fg, CanvasText);
+  }
+  .chip.muted { color: var(--magpie-muted, GrayText); }
+  .models { display: flex; flex-direction: column; gap: 4px; }
+  .model-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 5px 8px; border-radius: 7px;
+    background: var(--magpie-subtle, rgba(127,127,127,0.08));
+    border: 1px solid var(--magpie-line, rgba(127,127,127,0.18));
+    font-size: 12px;
+  }
+  .model-id {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .model-meta { color: var(--magpie-muted, GrayText); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cmd-row { display: flex; align-items: center; gap: 6px; }
+  code.cmd {
+    flex: 1; min-width: 0; padding: 6px 8px; border-radius: 7px;
+    background: var(--magpie-subtle, rgba(127,127,127,0.10));
+    border: 1px solid var(--magpie-line, rgba(127,127,127,0.22));
+    font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    user-select: all;
+  }
+  button.copy {
+    flex: none; padding: 5px 10px; border-radius: 7px; cursor: pointer;
+    border: 1px solid var(--magpie-line, rgba(127,127,127,0.32));
+    background: transparent; color: inherit; font: inherit; font-size: 11.5px;
+  }
+  button.copy:hover { border-color: var(--magpie-accent, currentColor); }
+  .hint { margin: 0; font-size: 11.5px; color: var(--magpie-muted, GrayText); }
+</style>
+<script src="_magpie/bridge.js"></script>
+</head>
+<body>
+<div class="wrap" id="panel">
+  <p class="summary" id="status"></p>
+  <div class="stats" id="stats" hidden></div>
+  <div class="models" id="models" hidden></div>
+  <div class="cmd-row" id="cmdRow" hidden>
+    <code class="cmd" id="cmd"></code>
+    <button class="copy" id="copyBtn" type="button"></button>
+  </div>
+  <p class="hint" id="hint"></p>
+</div>
+<script src="panel-provider.js" defer></script>
+</body>
+</html>

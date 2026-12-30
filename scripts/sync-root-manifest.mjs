@@ -39,11 +39,21 @@ if (manifest.magpie?.page) {
   manifest.magpie.page.file = prefixPath(manifest.magpie.page.file);
   if (manifest.magpie.page.icon) manifest.magpie.page.icon = prefixPath(manifest.magpie.page.icon);
 }
+if (Array.isArray(manifest.magpie?.panels)) {
+  manifest.magpie.panels = manifest.magpie.panels.map((panel) =>
+    panel && typeof panel === "object" && typeof panel.file === "string"
+      ? { ...panel, file: prefixPath(panel.file) }
+      : panel
+  );
+}
 
 const serialized = JSON.stringify(manifest, null, 2) + "\n";
 const check = process.argv.includes("--check");
 
-for (const rel of [manifest.main, manifest.magpie?.page?.file, manifest.magpie?.page?.icon]) {
+const panelFiles = Array.isArray(manifest.magpie?.panels)
+  ? manifest.magpie.panels.map((panel) => panel?.file)
+  : [];
+for (const rel of [manifest.main, manifest.magpie?.page?.file, manifest.magpie?.page?.icon, ...panelFiles]) {
   if (typeof rel !== "string" || rel === "") continue;
   if (!fs.existsSync(path.join(root, rel))) {
     console.error(`manifest points at a missing file: ${rel}`);

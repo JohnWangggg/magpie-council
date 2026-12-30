@@ -313,18 +313,39 @@ test("tool: debate runs through the local service and returns verdict + audit", 
   });
   await new Promise((resolve) => srv.listen(p, "127.0.0.1", resolve));
   try {
-    await plugin.default.server({}, { port: p, binary: bin });
-    const { tool } = await plugin.CouncilTools();
-    const out = await tool.debate.execute({ topic: "SQLite or Postgres?", context: "local app", seats: 3, mode: "fast" });
+    // Mirror Magpie's OpenCode v1 loader: when default has {id, server}, only
+    // default.server() is invoked and its returned hooks supply tools.
+    const hooks = await plugin.default.server({}, { port: p, binary: bin });
+    assert.equal(typeof hooks?.tool?.debate?.execute, "function", "default.server() must return tool.debate for Magpie's v1 loader");
+    assert.deepEqual(hooks.tool.debate.args.properties.preset.enum, ["architecture", "code_review", "security", "product"]);
+    assert.equal(hooks.tool.debate.args.properties.provider.type, "string");
+
+    const out = await hooks.tool.debate.execute({
+      topic: "SQLite or Postgres?",
+      context: "local app",
+      preset: "code_review",
+      provider: "anthropic",
+      seats: 3,
+      mode: "fast",
+    });
     assert.equal(out.status, "completed");
     assert.equal(out.summary, "Use SQLite");
     assert.deepEqual(out.seats, ["Model One"]);
     assert.equal(out.claims[0].decision, "approve");
     assert.equal(out.claims[0].evidence[0].verified, true);
     assert.deepEqual(out.audit, { ok: true, issues: [] });
-    assert.deepEqual(posts[0], { topic: "SQLite or Postgres?", context: "local app", seats: 3, mode: "fast" });
+    assert.deepEqual(posts[0], {
+      topic: "SQLite or Postgres?",
+      context: "local app",
+      preset: "code_review",
+      provider: "anthropic",
+      seats: 3,
+      mode: "fast",
+    });
     assert.ok(polls >= 2, "the tool should poll until the session leaves running");
 
+    // Named export stays compatible for direct callers.
+    const { tool } = await plugin.CouncilTools();
     // wait:false returns immediately so a caller can watch the page instead.
     const asyncRun = await tool.debate.execute({ topic: "later", wait: false });
     assert.equal(asyncRun.status, "running");
@@ -339,4 +360,82 @@ test("tool: debate runs through the local service and returns verdict + audit", 
     delete process.env.XDG_CONFIG_HOME;
     await new Promise((resolve) => srv.close(resolve));
   }
+});
+
+test("manifest declares bridge permissions, provider/agent actions, and sandbox-safe provider panel", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
+  assert.deepEqual(pkg.magpie.permissions, ["providers:list", "usage:summary"]);
+
+  const menus = new Map(pkg.magpie.actions.map((a) => [a.id, a.menu]));
+  assert.equal(menus.get("debate-provider"), "provider");
+  assert.equal(menus.get("debate-agent"), "agent");
+
+  assert.equal(pkg.magpie.panels.length, 1);
+  const panel = pkg.magpie.panels[0];
+  assert.equal(panel.slot, "provider");
+  const panelPath = path.join(here, panel.file);
+  assert.equal(fs.existsSync(panelPath), true, `missing panel file ${panel.file}`);
+  const panelHTML = fs.readFileSync(panelPath, "utf8");
+  assert.match(panelHTML, /<script src="_magpie\/bridge\.js"><\/script>/);
+  assert.match(panelHTML, /<script src="panel-provider\.js" defer><\/script>/);
+  // Magpie's sandbox CSP forbids inline scripts and external origins.
+  assert.doesNotMatch(panelHTML, /<script(?:\s+[^>]*)?>\s*[^<\s]/i);
+  assert.doesNotMatch(panelHTML, /https?:\/\//i);
+});
+
+test("provider panel renders 7d matching models and copyable CLI command", async () => {
+  const vm = await import("node:vm");
+  const scriptSrc = fs.readFileSync(path.join(here, "page", "panel-provider.js"), "utf8");
+  const nodes = new Map();
+  const makeNode = (tag = "div") => ({
+    tag,
+    className: "",
+    textContent: "",
+    hidden: true,
+    children: [],
+    appendChild(child) {
+      this.children.push(child);
+      return child;
+    },
+  });
+  const getElementById = (id) => {
+    if (!nodes.has(id)) nodes.set(id, makeNode());
+    return nodes.get(id);
+  };
+  let readArgs = null;
+  const ctx = vm.createContext({
+    navigator: { language: "zh-CN" },
+    setTimeout() {},
+    document: {
+      documentElement: { lang: "" },
+      getElementById,
+      createElement: (tag) => makeNode(tag),
+    },
+    window: {
+      magpie: {
+        ready: Promise.resolve({ dark: true, lang: "zh-CN" }),
+        context: { provider: { id: "anthropic", name: "Claude 订阅" } },
+        onTheme() {},
+        async read(name, params) {
+          readArgs = { name, params };
+          return {
+            calls: 25,
+            cost: 1.25,
+            models: [
+              { model: "anthropic/claude-opus-4-6", calls: 10, cost: 0.9 },
+              { model: "openai/gpt-5.4", calls: 15, cost: 0.35 },
+            ],
+          };
+        },
+      },
+    },
+  });
+  vm.runInContext(scriptSrc, ctx);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(JSON.parse(JSON.stringify(readArgs)), { name: "usage:summary", params: { period: "7d" } });
+  assert.match(getElementById("status").textContent, /Claude 订阅/);
+  assert.equal(getElementById("models").hidden, false);
+  assert.equal(getElementById("models").children.length, 1);
+  assert.equal(getElementById("models").children[0].children[0].textContent, "anthropic/claude-opus-4-6");
+  assert.equal(getElementById("cmd").textContent, 'magpie-council debate --provider anthropic --all-models "<topic>"');
 });

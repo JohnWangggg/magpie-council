@@ -182,21 +182,41 @@
     }
     if (lang) url.searchParams.set("lang", lang);
 
-    const ctxProvider = window.magpie?.context?.provider;
-    if (ctxProvider?.id) {
-      url.searchParams.set("action", "debate-provider");
-      url.searchParams.set("provider", ctxProvider.id);
-      if (ctxProvider.name) url.searchParams.set("providerName", ctxProvider.name);
-    }
-
-    // Support Magpie Provider right-click action ("Convene Council" / "召开多模型议会").
-    let redirectedByAction = false;
-    window.magpie?.onAction?.((action) => {
+    const applyActionToUrl = (action) => {
       if (action?.provider?.id) {
-        redirectedByAction = true;
         url.searchParams.set("action", action.id || "debate-provider");
         url.searchParams.set("provider", action.provider.id);
         if (action.provider.name) url.searchParams.set("providerName", action.provider.name);
+        else url.searchParams.delete("providerName");
+        url.searchParams.delete("agent");
+        url.searchParams.delete("agentName");
+        return true;
+      }
+      if (action?.agent?.id) {
+        url.searchParams.set("action", action.id || "debate-agent");
+        url.searchParams.set("agent", action.agent.id);
+        if (action.agent.name) url.searchParams.set("agentName", action.agent.name);
+        else url.searchParams.delete("agentName");
+        url.searchParams.delete("provider");
+        url.searchParams.delete("providerName");
+        return true;
+      }
+      return false;
+    };
+
+    const ctxProvider = window.magpie?.context?.provider;
+    const ctxAgent = window.magpie?.context?.agent;
+    if (ctxProvider?.id) {
+      applyActionToUrl({ id: "debate-provider", provider: ctxProvider });
+    } else if (ctxAgent?.id) {
+      applyActionToUrl({ id: "debate-agent", agent: ctxAgent });
+    }
+
+    // Support Magpie Provider & Agent menu actions ("Convene Council" / "召开多模型议会").
+    let redirectedByAction = false;
+    window.magpie?.onAction?.((action) => {
+      if (applyActionToUrl(action)) {
+        redirectedByAction = true;
         location.replace(url.href);
       }
     });

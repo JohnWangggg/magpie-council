@@ -422,8 +422,20 @@ function compactVerdict(sess) {
   return out;
 }
 
-export const CouncilTools = async () => ({
-  tool: {
+let hostOptionsReader = null;
+
+function currentToolOptions() {
+  try {
+    const live = typeof hostOptionsReader === "function" ? hostOptionsReader() : null;
+    if (live && typeof live === "object") {
+      return { ...lastOptions, ...live };
+    }
+  } catch {}
+  return lastOptions;
+}
+
+function buildCouncilTools() {
+  return {
     debate: {
       description:
         "Convene a multi-model council on a decision or question and return its verdict. " +
@@ -442,6 +454,15 @@ export const CouncilTools = async () => ({
           context: {
             type: "string",
             description: "Optional background, constraints, code or evidence the seats should all see.",
+          },
+          preset: {
+            type: "string",
+            enum: ["architecture", "code_review", "security", "product"],
+            description: "Scenario preset: architecture (default), code_review, security, or product.",
+          },
+          provider: {
+            type: "string",
+            description: "Optional Magpie provider id or display name (e.g. 'auto', 'anthropic', 'openai').",
           },
           seats: {
             type: "integer",
@@ -478,7 +499,7 @@ export const CouncilTools = async () => ({
         if (!topic) throw new Error("topic is required");
         const signal = ctx?.abort;
 
-        const info = await ensureStarted(lastOptions);
+        const info = await ensureStarted(currentToolOptions());
         if (!info?.url) {
           throw new Error(
             "the local Council service could not be started; open the Council page in Magpie to see why"
@@ -493,6 +514,8 @@ export const CouncilTools = async () => ({
 
         const body = { topic };
         if (typeof args.context === "string" && args.context.trim()) body.context = args.context;
+        if (typeof args.preset === "string" && args.preset.trim()) body.preset = args.preset.trim();
+        if (typeof args.provider === "string" && args.provider.trim()) body.provider = args.provider.trim();
         if (Number.isInteger(args.seats)) body.seats = args.seats;
         if (typeof args.mode === "string" && args.mode) body.mode = args.mode;
         if (Number.isInteger(args.max_rounds)) body.max_rounds = args.max_rounds;
@@ -561,14 +584,26 @@ export const CouncilTools = async () => ({
         return out;
       },
     },
-  },
+  };
+}
+
+export const CouncilTools = async () => ({
+  tool: buildCouncilTools(),
 });
 
 export default {
   id: "magpie-council",
-  async server(_input, options = {}) {
+  async server(input, options = {}) {
+    if (typeof input?.magpie?.options === "function") {
+      hostOptionsReader = input.magpie.options;
+    }
     await ensureStarted(options);
-    return {};
+    // Magpie's OpenCode v1 loader calls only default.server when default has
+    // {id, server}, ignoring sibling named exports. Returning tool hooks here
+    // ensures /mcp/magpie/tools registers the debate tool.
+    return {
+      tool: buildCouncilTools(),
+    };
   },
   shutdown,
 };
