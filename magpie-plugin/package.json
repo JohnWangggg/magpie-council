@@ -1,6 +1,6 @@
 {
   "name": "magpie-council-plugin",
-  "version": "0.2.29",
+  "version": "0.2.30",
   "description": "Native Magpie desktop & web sidebar page for Magpie Council: live SSE debate spectator, Borda peer rankings, Magpie routing traces, provider right-click quick launch, and 2x PNG share cards.",
   "type": "module",
   "main": "./index.mjs",
@@ -57,6 +57,17 @@
         "option": "port"
       }
     },
+    "panels": [
+      {
+        "slot": "provider",
+        "file": "page/panel-provider.html",
+        "title": "Magpie Council",
+        "titles": {
+          "zh": "Magpie 议会",
+          "zh-TW": "Magpie 議會"
+        }
+      }
+    ],
     "actions": [
       {
         "id": "debate-provider",
@@ -66,9 +77,21 @@
           "zh": "召开多模型议会",
           "zh-TW": "召開多模型議會"
         }
+      },
+      {
+        "id": "debate-agent",
+        "menu": "agent",
+        "title": "Convene Council",
+        "titles": {
+          "zh": "召开多模型议会",
+          "zh-TW": "召開多模型議會"
+        }
       }
     ],
-    "permissions": [],
+    "permissions": [
+      "providers:list",
+      "usage:summary"
+    ],
     "options": {
       "port": 3493,
       "binary": "",

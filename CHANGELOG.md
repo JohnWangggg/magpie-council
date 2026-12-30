@@ -2,6 +2,20 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.30] — 2026-12-30
+
+### Fixed
+
+- **Plugin tool now actually registers in Magpie's `/mcp/magpie/tools`.** Magpie's OpenCode v1 plugin loader invokes only `default.server()` when `default` is an object with `id` or `server`, ignoring sibling named exports like `CouncilTools`. `default.server()` now returns `{ tool: { debate } }` directly and reads live host options via `input.magpie.options()`.
+- **Weekly archive audit workflow on empty runners.** Scheduled `Council archive audit` runs now report `SKIPPED` when a hosted runner has no archive sessions instead of failing red, while manual `workflow_dispatch` runs with zero sessions continue to fail.
+
+### Added
+
+- **Magpie read-only bridge integration (`providers:list`, `usage:summary`).** The dashboard reconnects to the Magpie host bridge over `postMessage` when embedded: live theme/language sync, provider display-name merging & fallback, live provider/agent menu actions without reload, and a quiet **Magpie today** gateway spend strip alongside Council session spend in the rail footer.
+- **Provider editor card (`panels` slot `provider`).** A sandbox-safe (`connect-src 'none'`) Magpie panel inside each provider's editor shows that provider's 7-day active models, call count, spend, and a copyable CLI launch command.
+- **Agent menu action (`debate-agent`).** Right-clicking any agent in Magpie can now convene a council pre-filled with that agent's context.
+- **First-class scenario preset cards in Quick Run** (`Architecture`, `Code Review`, `Security Audit`, `Product Decision`) with scenario-tailored topic and context placeholders, plus `preset` and `provider` arguments on the `_debate` plugin tool.
+
 ## [0.2.29] — 2026-12-30
 
 ### Added
