@@ -164,24 +164,24 @@ func runAuditCLI(args []string) error {
 			return err
 		}
 		merged := effectivePolicy(file, explicit, policyFlags{
-			Strict:            *strict,
+			Strict:                *strict,
 			RequireSignature:      *requireSignature,
 			RequireSignOff:        *requireSignOff,
 			RequireOverrideReason: *requireOverrideReason,
 			RequireQuorum:         *requireQuorum,
 			RequireEvidence:       *requireEvidence,
-			RequireApprovals:  *requireApprovals,
-			RequireRubric:     *requireRubric,
-			MinEvidenceRatio:  *minRatio,
-			RequireDistinct:   *requireDistinct,
-			ExpectFingerprint: *expectFingerprint,
-			ExpectPublicKey:   *expectPublicKey,
-			CheckURLs:         *checkURLs,
-			RequireURLSources: *requireURLs,
-			URLHosts:          splitCSV(*allowHosts),
-			URLTimeout:        *urlTimeout,
-			MaxURLs:           *maxURLs,
-			URLTotalBudget:    *urlTotalBudget,
+			RequireApprovals:      *requireApprovals,
+			RequireRubric:         *requireRubric,
+			MinEvidenceRatio:      *minRatio,
+			RequireDistinct:       *requireDistinct,
+			ExpectFingerprint:     *expectFingerprint,
+			ExpectPublicKey:       *expectPublicKey,
+			CheckURLs:             *checkURLs,
+			RequireURLSources:     *requireURLs,
+			URLHosts:              splitCSV(*allowHosts),
+			URLTimeout:            *urlTimeout,
+			MaxURLs:               *maxURLs,
+			URLTotalBudget:        *urlTotalBudget,
 		})
 		// Write the merged values back into the flag variables so the rest of the
 		// command reads one source of truth.

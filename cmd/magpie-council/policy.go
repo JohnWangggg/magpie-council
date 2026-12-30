@@ -31,9 +31,9 @@ type policyFile struct {
 	RequireOverrideReason bool     `json:"require_override_reason,omitempty"`
 	RequireQuorum         bool     `json:"require_quorum,omitempty"`
 	RequireEvidence       bool     `json:"require_evidence,omitempty"`
-	RequireApprovals bool     `json:"require_signed_approvals,omitempty"`
-	RequireRubric    bool     `json:"require_rubric,omitempty"`
-	MinEvidenceRatio *float64 `json:"min_evidence_ratio,omitempty"`
+	RequireApprovals      bool     `json:"require_signed_approvals,omitempty"`
+	RequireRubric         bool     `json:"require_rubric,omitempty"`
+	MinEvidenceRatio      *float64 `json:"min_evidence_ratio,omitempty"`
 
 	RequireDistinctOperators int               `json:"require_distinct_operators,omitempty"`
 	OperatorPins             map[string]string `json:"operator_pins,omitempty"`
@@ -247,19 +247,19 @@ type policyFlags struct {
 	RequireOverrideReason bool
 	RequireQuorum         bool
 	RequireEvidence       bool
-	RequireApprovals  bool
-	RequireRubric     bool
-	MinEvidenceRatio  float64
-	RequireDistinct   int
-	ExpectFingerprint string
-	ExpectPublicKey   string
-	CheckURLs         bool
-	RequireURLSources bool
-	URLHosts          []string
-	URLTimeout        time.Duration
-	MaxURLs           int
-	URLTotalBudget    time.Duration
-	Limit             int
+	RequireApprovals      bool
+	RequireRubric         bool
+	MinEvidenceRatio      float64
+	RequireDistinct       int
+	ExpectFingerprint     string
+	ExpectPublicKey       string
+	CheckURLs             bool
+	RequireURLSources     bool
+	URLHosts              []string
+	URLTimeout            time.Duration
+	MaxURLs               int
+	URLTotalBudget        time.Duration
+	Limit                 int
 }
 
 // auditPolicy converts the file into the engine policy. URL resolvers and the

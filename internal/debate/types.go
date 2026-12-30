@@ -196,11 +196,11 @@ type ClaimVerdict struct {
 
 // Session represents the complete persisted state of a council debate.
 type Session struct {
-	ID                    string                `json:"id"`
-	Status                string                `json:"status"`
-	Topic                 string                `json:"topic"`
-	Title                 string                `json:"title,omitempty"`
-	Context               string                `json:"context,omitempty"`
+	ID      string `json:"id"`
+	Status  string `json:"status"`
+	Topic   string `json:"topic"`
+	Title   string `json:"title,omitempty"`
+	Context string `json:"context,omitempty"`
 	// HostPosition records the host's pre-debate stance before Round 1. It is
 	// kept off the prompts sent to seats and judge so both sides stay blind
 	// (preventing anchoring in either direction) and is covered by signing.

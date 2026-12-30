@@ -31,9 +31,9 @@ type AuditPolicy struct {
 	RequireOverrideReason bool    // overriding the judge's decision requires a non-empty operator note
 	RequireQuorum         bool    // multi-seat sessions must meet majority quorum in the final round
 	RequireEvidence       bool    // every claim needs at least one verified quote
-	MinEvidenceRatio float64 // verified/(verified+unverified) lower bound, 0 disables
-	RequireRubric    bool    // every declared criterion must be scored
-	RequireApprovals bool    // every approval must carry an operator signature
+	MinEvidenceRatio      float64 // verified/(verified+unverified) lower bound, 0 disables
+	RequireRubric         bool    // every declared criterion must be scored
+	RequireApprovals      bool    // every approval must carry an operator signature
 	// OperatorPins binds an operator name to the expected key fingerprint. A
 	// signed approval from that operator with a different key is an error.
 	OperatorPins             map[string]string
