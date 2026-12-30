@@ -603,6 +603,13 @@
   .prior-stance-body { font-size: 13px; color: var(--fg); white-space: pre-wrap; }
   .claim-note-edit input.needs-reason { border-color: var(--warn); box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.18); }
   .claim-reason-hint { margin-top: 4px; font-size: 11.5px; color: var(--warn-fg); }
+  .stance-pill {
+    display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 600; vertical-align: middle;
+    border: 1px solid var(--line); background: var(--subtle); color: var(--muted);
+  }
+  .stance-pill.for { color: var(--ok); border-color: var(--ok); }
+  .stance-pill.against { color: var(--warn-fg); border-color: var(--warn); }
   @media (max-width: 560px) { .preset-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -693,6 +700,7 @@
     <textarea id="runContext" style="min-height:60px"></textarea>
     <label class="field" id="lblRunPrior"></label>
     <input id="runHostPosition" type="text" maxlength="500">
+    <label class="check-field"><input id="runDevilAdvocate" type="checkbox"><span id="lblRunDevilAdvocate"></span></label>
     <details id="runAdv" style="margin-top:10px">
       <summary class="muted" id="runAdvSummary" style="cursor:pointer"></summary>
       <div class="grid-2" style="margin-top:6px">
@@ -700,6 +708,8 @@
         <div><label class="field" id="lblRunMode"></label><select id="runMode"></select></div>
         <div><label class="field" id="lblRunPreset"></label><select id="runPreset"></select></div>
         <div><label class="field" id="lblRunCost"></label><select id="runCost"></select></div>
+        <div><label class="field" id="lblRunGitDiff"></label><input id="runGitDiff" type="text" placeholder="staged / working / HEAD / main..HEAD"></div>
+        <div><label class="field" id="lblRunRepoDir"></label><input id="runRepoDir" type="text" placeholder="/path/to/repo"></div>
       </div>
       <label class="check-field"><input id="runAllModels" type="checkbox"><span id="lblRunAllModels"></span></label>
     </details>
@@ -833,7 +843,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         max_rounds_reached: "已用满轮次，未收敛",
         single_round_completed: "单轮完成",
         all_seats_absent: "全员缺席，中止",
+        quorum_not_met: "有效席位不足法定人数",
       },
+      stance: { for: "正方", against: "反方", neutral: "中立" },
+      gitDiffPill: (spec) => `git diff: ${spec}`,
       vote: { REVISE: "继续交锋", CONVERGE: "达成共识", DEADLOCK: "僵局待定", ABSENT: "本轮缺席" },
       phase: { blind_opening: "独立盲评", cross_examination: "匿名交叉质询" },
       persona: {
@@ -1069,6 +1082,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       runContextPlaceholder: "粘贴关键约束或代码片段…",
       runPrior: "你的会前先验立场（可选，对各席保密，防被带偏）",
       runPriorPlaceholder: "例：我倾向先用 SQLite，除非并发写确实撑不住…",
+      runDevilAdvocate: "强制末席担任反方（魔鬼代言人，防各模型礼貌抱团）",
+      runGitDiff: "附加 Git Diff（可选）",
+      runRepoDir: "仓库路径（可选）",
       priorStanceLabel: "会前先验立场 · 辩论期间对席位与裁判保密",
       claimOverrideReasonRequired: (from, to) => `改判裁判建议（${from} → ${to}）请先在下方填写简短理由，再点击确认。`,
       runAdv: "临时覆盖默认参数（一般无需展开）",
@@ -1164,7 +1180,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         max_rounds_reached: "Max Rounds · No Convergence",
         single_round_completed: "Single Round",
         all_seats_absent: "All Seats Absent · Aborted",
+        quorum_not_met: "Quorum Not Met",
       },
+      stance: { for: "For", against: "Against", neutral: "Neutral" },
+      gitDiffPill: (spec) => `git diff: ${spec}`,
       vote: { REVISE: "Revise", CONVERGE: "Converge", DEADLOCK: "Deadlock", ABSENT: "Absent" },
       phase: { blind_opening: "Blind Opening", cross_examination: "Anonymous Cross-Exam" },
       persona: {
@@ -1398,6 +1417,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       runContextPlaceholder: "Paste concise constraints or code snippets…",
       runPrior: "Your pre-debate stance (optional, hidden from seats to prevent anchoring)",
       runPriorPlaceholder: "e.g. Leaning SQLite unless concurrent write contention is a real bottleneck…",
+      runDevilAdvocate: "Assign the final seat as Devil's Advocate (AGAINST) to prevent polite consensus",
+      runGitDiff: "Attach Git Diff (optional)",
+      runRepoDir: "Repository Path (optional)",
       priorStanceLabel: "Pre-debate stance · hidden from seats & judge during debate",
       claimOverrideReasonRequired: (from, to) => `Overriding the judge (${from} → ${to}) requires a brief reason below before confirming.`,
       runAdv: "Override defaults for this run (optional)",
@@ -3573,6 +3595,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       `<span class="pill">${esc(t.roundsShort((s.rounds || []).length, s.max_rounds, s.verdict && s.verdict.stop_reason))}</span>`,
     ];
     if (s.total_duration_ms > 0) pills.push(`<span class="pill">${esc(t.duration((s.total_duration_ms / 1000).toFixed(1)))}</span>`);
+    if (s.git_diff_spec) pills.push(`<span class="pill">${esc(t.gitDiffPill(s.git_diff_spec))}</span>`);
     if (s.total_prompt_tokens > 0 || s.total_completion_tokens > 0) pills.push(`<span class="pill">${esc(t.tokens(s.total_prompt_tokens || 0, s.total_completion_tokens || 0))}</span>`);
     if (s.estimated_cost_usd > 0 || s.max_cost_usd > 0) pills.push(`<span class="pill">${esc(t.costText((s.estimated_cost_usd || 0).toFixed(4), (s.max_cost_usd || 0).toFixed(4)))}</span>`);
     if (s.approval_status && s.approval_status.signed > 0) {
@@ -3792,9 +3815,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         `<div class="bar-row"><span class="bar-name">${seatAvatar(lbl)}<span>${esc(seatName(lbl))}</span></span><div class="bar-track"><div class="bar-fill" style="--seat-color:${seatColor(lbl)};width:${Math.max(10, Math.round(sc * 100 / maxBorda))}%"></div></div><span class="muted" style="text-align:right">${esc(t.pts(sc))}</span></div>`
       ).join("")}</div>`;
     }
-    html += `<div class="card"><h3>${esc(t.roster)}</h3>${(s.seats || []).map(st =>
-      `<div class="roster-row"><span class="roster-left">${seatAvatar(st.label)}<span><strong>${esc(seatName(st.label))}</strong> · ${esc(personaName(st.persona, st.persona_title))}</span></span><code>${esc(st.model_id)}</code></div>`
-    ).join("")}</div></div>`;
+    html += `<div class="card"><h3>${esc(t.roster)}</h3>${(s.seats || []).map(st => {
+      const stanceBadge = st.stance && t.stance[st.stance]
+        ? `<span class="stance-pill ${esc(st.stance)}">${esc(t.stance[st.stance])}</span>`
+        : "";
+      return `<div class="roster-row"><span class="roster-left">${seatAvatar(st.label)}<span><strong>${esc(seatName(st.label))}</strong> · ${esc(personaName(st.persona, st.persona_title))}${stanceBadge}</span></span><code>${esc(st.model_id)}</code></div>`;
+    }).join("")}</div></div>`;
 
     if (s.rounds && s.rounds.length) {
       html += `<h2>${esc(t.timeline)}</h2>`;
@@ -4437,6 +4463,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     const priorEl = document.getElementById("runHostPosition");
     if (lblPrior) lblPrior.textContent = t.runPrior;
     if (priorEl) priorEl.placeholder = t.runPriorPlaceholder;
+    const lblDevil = document.getElementById("lblRunDevilAdvocate");
+    if (lblDevil) lblDevil.textContent = t.runDevilAdvocate;
+    const lblGitDiff = document.getElementById("lblRunGitDiff");
+    if (lblGitDiff) lblGitDiff.textContent = t.runGitDiff;
+    const lblRepoDir = document.getElementById("lblRunRepoDir");
+    if (lblRepoDir) lblRepoDir.textContent = t.runRepoDir;
     document.getElementById("runAdvSummary").textContent = t.runAdv;
     document.getElementById("lblRunProvider").textContent = t.cfgProvider;
     document.getElementById("lblRunMode").textContent = t.cfgMode;
@@ -4560,6 +4592,9 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
           topic,
           context: document.getElementById("runContext").value.trim(),
           host_position: (document.getElementById("runHostPosition")?.value || "").trim(),
+          git_diff: (document.getElementById("runGitDiff")?.value || "").trim(),
+          repo_dir: (document.getElementById("runRepoDir")?.value || "").trim(),
+          devil_advocate: Boolean(document.getElementById("runDevilAdvocate")?.checked),
           provider: document.getElementById("runProvider").value,
           all_models: document.getElementById("runAllModels").checked,
           mode: document.getElementById("runMode").value,
@@ -4572,6 +4607,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       document.getElementById("runContext").value = "";
       const priorEl = document.getElementById("runHostPosition");
       if (priorEl) priorEl.value = "";
+      const gitDiffEl = document.getElementById("runGitDiff");
+      if (gitDiffEl) gitDiffEl.value = "";
+      const devilEl = document.getElementById("runDevilAdvocate");
+      if (devilEl) devilEl.checked = false;
       await loadSessions(false);
       await selectSession(data.session_id);
     } catch (e) {

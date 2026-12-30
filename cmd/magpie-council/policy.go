@@ -29,6 +29,7 @@ type policyFile struct {
 	RequireSignature      bool     `json:"require_signature,omitempty"`
 	RequireSignOff        bool     `json:"require_sign_off,omitempty"`
 	RequireOverrideReason bool     `json:"require_override_reason,omitempty"`
+	RequireQuorum         bool     `json:"require_quorum,omitempty"`
 	RequireEvidence       bool     `json:"require_evidence,omitempty"`
 	RequireApprovals bool     `json:"require_signed_approvals,omitempty"`
 	RequireRubric    bool     `json:"require_rubric,omitempty"`
@@ -192,6 +193,9 @@ func effectivePolicy(file policyFile, explicit map[string]bool, flags policyFlag
 	if explicit["require-override-reason"] {
 		out.RequireOverrideReason = flags.RequireOverrideReason
 	}
+	if explicit["require-quorum"] {
+		out.RequireQuorum = flags.RequireQuorum
+	}
 	if explicit["require-evidence"] {
 		out.RequireEvidence = flags.RequireEvidence
 	}
@@ -241,6 +245,7 @@ type policyFlags struct {
 	RequireSignature      bool
 	RequireSignOff        bool
 	RequireOverrideReason bool
+	RequireQuorum         bool
 	RequireEvidence       bool
 	RequireApprovals  bool
 	RequireRubric     bool
@@ -265,6 +270,7 @@ func (p policyFile) auditPolicy() debate.AuditPolicy {
 		RequireSignature:         p.RequireSignature,
 		RequireSignOff:           p.RequireSignOff,
 		RequireOverrideReason:    p.RequireOverrideReason,
+		RequireQuorum:            p.RequireQuorum,
 		RequireEvidence:          p.RequireEvidence,
 		RequireApprovals:         p.RequireApprovals,
 		RequireRubric:            p.RequireRubric,
@@ -319,6 +325,9 @@ func policyGateLabels(p policyFile) []string {
 	}
 	if p.RequireOverrideReason {
 		gates = append(gates, "override-reason")
+	}
+	if p.RequireQuorum {
+		gates = append(gates, "quorum")
 	}
 	if p.RequireApprovals {
 		gates = append(gates, "signed-approvals")

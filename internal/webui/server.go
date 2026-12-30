@@ -155,6 +155,7 @@ type auditPolicySummary struct {
 	RequireSignature         bool     `json:"require_signature"`
 	RequireSignOff           bool     `json:"require_sign_off"`
 	RequireOverrideReason    bool     `json:"require_override_reason"`
+	RequireQuorum            bool     `json:"require_quorum"`
 	RequireEvidence          bool     `json:"require_evidence"`
 	RequireApprovals         bool     `json:"require_signed_approvals"`
 	RequireRubric            bool     `json:"require_rubric"`
@@ -170,6 +171,7 @@ func summarizeAuditPolicy(p debate.AuditPolicy) auditPolicySummary {
 		RequireSignature:         p.RequireSignature,
 		RequireSignOff:           p.RequireSignOff,
 		RequireOverrideReason:    p.RequireOverrideReason,
+		RequireQuorum:            p.RequireQuorum,
 		RequireEvidence:          p.RequireEvidence,
 		RequireApprovals:         p.RequireApprovals,
 		RequireRubric:            p.RequireRubric,
@@ -1263,9 +1265,13 @@ type startDebateRequest struct {
 	Seats          int      `json:"seats"`
 	Context        string   `json:"context"`
 	HostPosition   string   `json:"host_position"`
+	GitDiff        string   `json:"git_diff"`
+	RepoDir        string   `json:"repo_dir"`
 	Models         []string `json:"models"`
 	Mode           string   `json:"mode"`
 	Preset         string   `json:"preset"`
+	DevilAdvocate  bool     `json:"devil_advocate"`
+	Stances        []string `json:"stances"`
 	CostPreference string   `json:"cost_preference"`
 	MaxRounds      int      `json:"max_rounds"`
 	JudgeModel     string   `json:"judge_model"`
@@ -1333,6 +1339,8 @@ func (s *Server) handleDebates(w http.ResponseWriter, r *http.Request) {
 			Seats:          req.Seats,
 			AllModels:      req.AllModels,
 			JudgeModel:     req.JudgeModel,
+			Stances:        req.Stances,
+			DevilAdvocate:  req.DevilAdvocate,
 			Now:            time.Now(),
 		})
 		if sErr != nil {
@@ -1343,6 +1351,8 @@ func (s *Server) handleDebates(w http.ResponseWriter, r *http.Request) {
 			Topic:        req.Topic,
 			Context:      req.Context,
 			HostPosition: req.HostPosition,
+			GitDiff:      req.GitDiff,
+			RepoDir:      req.RepoDir,
 			Selection:    sel,
 			MaxRounds:    req.MaxRounds,
 		})

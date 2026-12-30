@@ -353,6 +353,11 @@ test('verdict renders host_position and claim override requires a reason while a
     status: 'completed',
     topic: 'SQLite vs Postgres',
     host_position: 'Leaning SQLite before seeing any seat.',
+    git_diff_spec: 'staged',
+    seats: [
+      { label: 'Participant A', persona: 'Architect', persona_title: 'Architect', stance: 'for', model_id: 'm/a' },
+      { label: 'Participant B', persona: 'RedTeam', persona_title: 'RedTeam', stance: 'against', model_id: 'm/b' },
+    ],
     verdict: {
       judge_model: 'judge/a',
       summary: 'Start on SQLite.',
@@ -370,6 +375,9 @@ test('verdict renders host_position and claim override requires a reason while a
   const stageHTML = ui.getElementById('stage').innerHTML;
   assert.match(stageHTML, /Pre-debate stance/);
   assert.match(stageHTML, /Leaning SQLite before seeing any seat\./);
+  assert.match(stageHTML, /git diff: staged/);
+  assert.match(stageHTML, /stance-pill for[^>]*>For</);
+  assert.match(stageHTML, /stance-pill against[^>]*>Against</);
 
   // Build minimal DOM handles for clicking claim resolve buttons.
   const classes = new Set();

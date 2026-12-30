@@ -783,12 +783,13 @@ func RenderTranscriptMarkdown(s *debate.Session) string {
 
 	if len(s.Seats) > 0 {
 		sb.WriteString("\n## Seat Roster\n\n")
-		sb.WriteString("| Seat | Persona | Model | Reasoning Effort | Temp |\n")
-		sb.WriteString("| --- | --- | --- | --- | --- |\n")
+		sb.WriteString("| Seat | Persona | Stance | Model | Reasoning Effort | Temp |\n")
+		sb.WriteString("| --- | --- | --- | --- | --- | --- |\n")
 		for _, seat := range s.Seats {
 			effort := emptyDefault(seat.ReasoningEffort, "-")
-			fmt.Fprintf(&sb, "| %s | %s (%s) | `%s` | %s | %.2f |\n",
-				seat.Label, seat.PersonaTitle, seat.Persona, seat.ModelID, effort, seat.Temperature)
+			stance := emptyDefault(seat.Stance, "-")
+			fmt.Fprintf(&sb, "| %s | %s (%s) | %s | `%s` | %s | %.2f |\n",
+				seat.Label, seat.PersonaTitle, seat.Persona, stance, seat.ModelID, effort, seat.Temperature)
 		}
 	}
 

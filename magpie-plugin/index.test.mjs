@@ -320,12 +320,18 @@ test("tool: debate runs through the local service and returns verdict + audit", 
     assert.deepEqual(hooks.tool.debate.args.properties.preset.enum, ["architecture", "code_review", "security", "product"]);
     assert.equal(hooks.tool.debate.args.properties.provider.type, "string");
     assert.equal(hooks.tool.debate.args.properties.host_position.type, "string");
+    assert.equal(hooks.tool.debate.args.properties.git_diff.type, "string");
+    assert.equal(hooks.tool.debate.args.properties.devil_advocate.type, "boolean");
 
     const out = await hooks.tool.debate.execute({
       topic: "SQLite or Postgres?",
       context: "local app",
       host_position: "Leaning SQLite",
+      git_diff: "staged",
+      repo_dir: "/tmp/repo",
       preset: "code_review",
+      devil_advocate: true,
+      stances: ["for", "against"],
       provider: "anthropic",
       seats: 3,
       mode: "fast",
@@ -340,7 +346,11 @@ test("tool: debate runs through the local service and returns verdict + audit", 
       topic: "SQLite or Postgres?",
       context: "local app",
       host_position: "Leaning SQLite",
+      git_diff: "staged",
+      repo_dir: "/tmp/repo",
       preset: "code_review",
+      devil_advocate: true,
+      stances: ["for", "against"],
       provider: "anthropic",
       seats: 3,
       mode: "fast",

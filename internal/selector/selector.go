@@ -27,7 +27,46 @@ const (
 
 	DefaultSeats      = 3
 	MaxAllModelsSeats = 12
+
+	StanceFor     = "for"
+	StanceAgainst = "against"
+	StanceNeutral = "neutral"
 )
+
+// NormalizeStance normalizes an explicit debate stance ("for", "against", "neutral").
+// Empty input returns ("", true) to indicate no forced stance.
+func NormalizeStance(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return "", true
+	case "for", "pro", "support":
+		return StanceFor, true
+	case "against", "con", "oppose", "devil", "devil_advocate", "devil-advocate":
+		return StanceAgainst, true
+	case "neutral", "balanced":
+		return StanceNeutral, true
+	default:
+		return "", false
+	}
+}
+
+// ParseStances parses a comma-separated stance list (e.g. "for,against,neutral").
+func ParseStances(raw string) ([]string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	parts := strings.Split(trimmed, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		norm, ok := NormalizeStance(p)
+		if !ok {
+			return nil, fmt.Errorf("invalid stance %q: use for, against, or neutral", strings.TrimSpace(p))
+		}
+		out = append(out, norm)
+	}
+	return out, nil
+}
 
 // QuotaStatus classifies a provider's aggregated quota health.
 type QuotaStatus string
@@ -82,6 +121,7 @@ type SeatConfig struct {
 	Label           string               `json:"label"`
 	Persona         string               `json:"persona"`
 	PersonaTitle    string               `json:"persona_title"`
+	Stance          string               `json:"stance,omitempty"`
 	ModelID         string               `json:"model_id"`
 	DisplayName     string               `json:"display_name,omitempty"`
 	Provider        string               `json:"provider"`
@@ -132,6 +172,8 @@ type Options struct {
 	Seats          int
 	AllModels      bool
 	JudgeModel     string
+	Stances        []string
+	DevilAdvocate  bool
 	// RequirePricing excludes models without usable USD pricing. Used by
 	// hard-budget runs, where an unpriced call cannot be bounded.
 	RequirePricing bool
@@ -684,6 +726,9 @@ func Select(models []magpie.Model, quotas []magpie.QuotaEntry, opts Options) (*S
 	}
 
 	seatConfigs, reusedFallback := assignSeats(picked, mode, preset, seats)
+	if err := applyStances(seatConfigs, opts.Stances, opts.DevilAdvocate); err != nil {
+		return nil, err
+	}
 	judge := chooseJudge(picked, byID, mode, opts.JudgeModel)
 
 	return &Selection{
@@ -699,6 +744,25 @@ func Select(models []magpie.Model, quotas []magpie.QuotaEntry, opts Options) (*S
 		FilteredByQuota:   filteredCount,
 		AvailablePoolSize: poolSize,
 	}, nil
+}
+
+func applyStances(seats []SeatConfig, stances []string, devilAdvocate bool) error {
+	if len(stances) > 0 {
+		for i, raw := range stances {
+			norm, ok := NormalizeStance(raw)
+			if !ok {
+				return fmt.Errorf("invalid stance %q: use for, against, or neutral", strings.TrimSpace(raw))
+			}
+			if i < len(seats) {
+				seats[i].Stance = norm
+			}
+		}
+		return nil
+	}
+	if devilAdvocate && len(seats) >= 2 {
+		seats[len(seats)-1].Stance = StanceAgainst
+	}
+	return nil
 }
 
 func filterByProvider(models []magpie.Model, health map[string]ProviderHealth, provider string) ([]magpie.Model, string) {

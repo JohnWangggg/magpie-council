@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"magpie-council/internal/selector"
 	"magpie-council/internal/signing"
 )
 
@@ -149,6 +150,49 @@ func TestAuditRequireOverrideReason(t *testing.T) {
 	}
 	if !cleared.OK {
 		t.Fatalf("override with reason should pass: %+v", cleared.Issues)
+	}
+}
+
+func TestAuditRequireQuorum(t *testing.T) {
+	if MinimumQuorum(1) != 1 || MinimumQuorum(2) != 2 || MinimumQuorum(3) != 2 || MinimumQuorum(5) != 3 {
+		t.Fatalf("unexpected MinimumQuorum values")
+	}
+	sess := auditSessionFixture()
+	// 3 seats total, but 2 absent in the final round -> 1/3 < quorum(2).
+	sess.Seats = []selector.SeatConfig{
+		{Label: "Participant A", ModelID: "p/m1"},
+		{Label: "Participant B", ModelID: "p/m2"},
+		{Label: "Participant C", ModelID: "p/m3"},
+	}
+	sess.Rounds[0].Statements = []Statement{
+		{SeatLabel: "Participant A", CorePosition: "keep SQLite"},
+		{SeatLabel: "Participant B", Absent: true, Error: "timeout"},
+		{SeatLabel: "Participant C", Absent: true, Error: "timeout"},
+	}
+
+	advisory := AuditSession(sess, AuditPolicy{})
+	var found *AuditIssue
+	for i := range advisory.Issues {
+		if advisory.Issues[i].Code == "quorum_not_met" {
+			found = &advisory.Issues[i]
+		}
+	}
+	if found == nil || found.Severity != AuditWarning {
+		t.Fatalf("expected quorum_not_met warning, got %+v", advisory.Issues)
+	}
+
+	gated := AuditSession(sess, AuditPolicy{RequireQuorum: true})
+	if gated.OK {
+		t.Fatal("quorum failure should fail when RequireQuorum is true")
+	}
+	hasQuorumRemedy := false
+	for _, r := range RemedyList(gated, "en") {
+		if r.Code == "quorum_not_met" {
+			hasQuorumRemedy = true
+		}
+	}
+	if !hasQuorumRemedy || RemedyFor("quorum_not_met", "zh") == "" {
+		t.Fatalf("expected bilingual quorum_not_met remedy, got %+v", RemedyList(gated, "en"))
 	}
 }
 

@@ -459,10 +459,27 @@ function buildCouncilTools() {
             type: "string",
             description: "Optional pre-debate stance recorded before Round 1 and hidden from seats/judge to prevent anchoring.",
           },
+          git_diff: {
+            type: "string",
+            description: "Optional git diff to attach directly: 'working', 'staged', 'HEAD', or a range like 'main..HEAD'.",
+          },
+          repo_dir: {
+            type: "string",
+            description: "Optional repository directory path for git_diff.",
+          },
           preset: {
             type: "string",
             enum: ["architecture", "code_review", "security", "product"],
             description: "Scenario preset: architecture (default), code_review, security, or product.",
+          },
+          devil_advocate: {
+            type: "boolean",
+            description: "Assign the final seat an explicit AGAINST stance to counter polite groupthink.",
+          },
+          stances: {
+            type: "array",
+            items: { type: "string", enum: ["for", "against", "neutral"] },
+            description: "Optional explicit seat stances in order (for, against, neutral).",
           },
           provider: {
             type: "string",
@@ -519,7 +536,11 @@ function buildCouncilTools() {
         const body = { topic };
         if (typeof args.context === "string" && args.context.trim()) body.context = args.context;
         if (typeof args.host_position === "string" && args.host_position.trim()) body.host_position = args.host_position.trim();
+        if (typeof args.git_diff === "string" && args.git_diff.trim()) body.git_diff = args.git_diff.trim();
+        if (typeof args.repo_dir === "string" && args.repo_dir.trim()) body.repo_dir = args.repo_dir.trim();
         if (typeof args.preset === "string" && args.preset.trim()) body.preset = args.preset.trim();
+        if (args.devil_advocate === true) body.devil_advocate = true;
+        if (Array.isArray(args.stances) && args.stances.length) body.stances = args.stances;
         if (typeof args.provider === "string" && args.provider.trim()) body.provider = args.provider.trim();
         if (Number.isInteger(args.seats)) body.seats = args.seats;
         if (typeof args.mode === "string" && args.mode) body.mode = args.mode;

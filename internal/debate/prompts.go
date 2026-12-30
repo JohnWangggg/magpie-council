@@ -76,6 +76,19 @@ func personaDirective(persona string) string {
 	}
 }
 
+func stanceDirective(stance string) string {
+	switch stance {
+	case selector.StanceFor:
+		return "\n指定辩论立场【正方 (FOR)】：你需要尽力为该提案构建最有说服力的支持论证、落地路径与收益边界；允许指出前提条件，但不得轻易倒戈。"
+	case selector.StanceAgainst:
+		return "\n指定辩论立场【反方 / 魔鬼代言人 (AGAINST)】：你需要全力构建反对该提案的最强反论，深挖隐蔽失败模式、边界漏洞与更优替代方案；除非对方给出无可辩驳的事实证据，否则不得礼貌妥协。"
+	case selector.StanceNeutral:
+		return "\n指定辩论立场【中立评估 (NEUTRAL)】：对称衡量正反双方最强的论据与代价，不预设立场，重点识别决定性分水岭。"
+	default:
+		return ""
+	}
+}
+
 func buildOpeningMessages(seat selector.SeatConfig, topic, ctxText, mode string) []magpie.ChatMessage {
 	lengthRule := "表达要求（fast 模式）：core_position 不超过 200 字，每条 risk/assumption 不超过 80 字，直奔核心方案与关键风险。"
 	if mode == selector.ModeDeep {
@@ -95,7 +108,7 @@ func buildOpeningMessages(seat selector.SeatConfig, topic, ctxText, mode string)
   "core_position": "你的核心结论与明确可落地的推荐方案",
   "key_risks": ["最关键的风险/漏洞或边界隐患1", "风险2", "风险3"],
   "assumptions": ["支撑你结论的关键前置假设1", "前置假设2"]
-}`, seat.Label, seat.PersonaTitle, personaDirective(seat.Persona), lengthRule)
+}`, seat.Label, seat.PersonaTitle, personaDirective(seat.Persona)+stanceDirective(seat.Stance), lengthRule)
 
 	var userPrompt strings.Builder
 	fmt.Fprintf(&userPrompt, "## 评审议题\n%s\n", strings.TrimSpace(topic))
@@ -177,7 +190,7 @@ func buildCrossExamMessages(
   "status": "REVISE",
   "confidence": 8,
   "peer_ranking": %s
-}`, roundNum, maxRounds, seat.Label, seat.PersonaTitle, personaDirective(seat.Persona), peerHint, lengthRule, exampleRank, exampleRank)
+}`, roundNum, maxRounds, seat.Label, seat.PersonaTitle, personaDirective(seat.Persona)+stanceDirective(seat.Stance), peerHint, lengthRule, exampleRank, exampleRank)
 
 	var userPrompt strings.Builder
 	fmt.Fprintf(&userPrompt, "## 评审议题\n%s\n", strings.TrimSpace(topic))

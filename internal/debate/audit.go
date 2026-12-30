@@ -29,6 +29,7 @@ type AuditPolicy struct {
 	RequireSignature      bool    // session must be signed and valid
 	RequireSignOff        bool    // every claim must have an operator decision
 	RequireOverrideReason bool    // overriding the judge's decision requires a non-empty operator note
+	RequireQuorum         bool    // multi-seat sessions must meet majority quorum in the final round
 	RequireEvidence       bool    // every claim needs at least one verified quote
 	MinEvidenceRatio float64 // verified/(verified+unverified) lower bound, 0 disables
 	RequireRubric    bool    // every declared criterion must be scored
@@ -138,6 +139,19 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 		report.add("no_verdict", AuditError, "", "session has no verdict")
 	} else if strings.TrimSpace(sess.Verdict.Summary) == "" {
 		report.add("empty_summary", AuditError, "", "verdict summary is empty")
+	}
+
+	if len(sess.Seats) >= 2 && len(sess.Rounds) > 0 {
+		need := MinimumQuorum(len(sess.Seats))
+		active := FinalRoundActiveSeats(sess)
+		if active < need {
+			sev := AuditWarning
+			if policy.RequireQuorum {
+				sev = AuditError
+			}
+			report.add("quorum_not_met", sev, "",
+				"final round had %d/%d active seat(s); minimum quorum is %d", active, len(sess.Seats), need)
+		}
 	}
 
 	for _, c := range claims {

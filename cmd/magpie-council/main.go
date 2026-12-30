@@ -459,6 +459,8 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	mode := fs.String("mode", userCfg.Mode, "Debate mode: fast or deep")
 	fs.StringVar(mode, "m", userCfg.Mode, "Shorthand for --mode")
 	preset := fs.String("preset", userCfg.Preset, "Review preset: architecture, code_review, security, product")
+	devilAdvocate := fs.Bool("devil-advocate", false, "Assign the final seat an explicit AGAINST (devil's advocate) stance to prevent polite groupthink")
+	stancesSpec := fs.String("stances", "", "Explicit comma-separated seat stances (for,against,neutral)")
 	costPref := fs.String("cost", userCfg.CostPreference, "Cost preference: balanced, subscription_first, cheapest, quality")
 	maxRounds := fs.Int("max-rounds", 0, "Maximum rounds (defaults to configured fast/deep max_rounds; or additional rounds for --session)")
 	modelsCSV := fs.String("models", "", "Comma-separated explicit Magpie model IDs")
@@ -469,6 +471,8 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	maxCost := fs.Float64("max-cost", 0, "Hard USD budget for this run (0 = unlimited); each call reserves a conservative upper bound before running")
 	contextText := fs.String("context", "", "Background context string")
 	priorStance := fs.String("prior", "", "Your initial stance recorded before Round 1 (hidden from seats to prevent anchoring)")
+	gitDiff := fs.String("git-diff", "", "Attach a git diff directly: working, staged, HEAD, or a range like main..HEAD")
+	repoDir := fs.String("repo", "", "Repository directory for --git-diff (defaults to current working directory)")
 	contextFile := fs.String("context-file", "", "Read background context from file (comma-separated; supports :start-end line ranges)")
 	maxContextRunes := fs.Int("max-context", 0, "Optional context rune budget override (0 = auto-scaled to model context windows)")
 	fastTimeout := fs.Int("fast-timeout", 0, "Per-model call timeout in fast mode (seconds, 0 = config)")
@@ -481,6 +485,10 @@ func runDebateCLI(ctx context.Context, args []string) error {
 		return err
 	}
 	criteria, err := debate.ParseCriteria(*criteriaSpec)
+	if err != nil {
+		return err
+	}
+	parsedStances, err := selector.ParseStances(*stancesSpec)
 	if err != nil {
 		return err
 	}
@@ -593,6 +601,8 @@ func runDebateCLI(ctx context.Context, args []string) error {
 		Seats:          *seats,
 		AllModels:      *allModels,
 		JudgeModel:     *judgeModel,
+		Stances:        parsedStances,
+		DevilAdvocate:  *devilAdvocate,
 		RequirePricing: *maxCost > 0,
 		Now:            time.Now(),
 	})
@@ -621,6 +631,8 @@ func runDebateCLI(ctx context.Context, args []string) error {
 		Topic:           topic,
 		Context:         strings.TrimSpace(*contextText),
 		HostPosition:    strings.TrimSpace(*priorStance),
+		GitDiff:         strings.TrimSpace(*gitDiff),
+		RepoDir:         strings.TrimSpace(*repoDir),
 		ContextFiles:    contextFiles,
 		MaxContextRunes: *maxContextRunes,
 		Selection:       selection,

@@ -41,6 +41,8 @@ type RunRequest struct {
 	Topic           string
 	Context         string
 	HostPosition    string
+	GitDiff         string
+	RepoDir         string
 	ContextFiles    []string
 	MaxContextRunes int
 	Selection       *selector.Selection
@@ -337,6 +339,23 @@ func (e *Engine) NewInitialSession(req RunRequest) (*Session, error) {
 			userCtx += fileText
 		}
 	}
+	var gitDiffSpec string
+	if strings.TrimSpace(req.GitDiff) != "" {
+		diffRes, dErr := LoadGitDiff(context.Background(), req.RepoDir, req.GitDiff)
+		if dErr != nil {
+			return nil, dErr
+		}
+		gitDiffSpec = diffRes.Spec
+		if diffRes.Truncated {
+			filesTruncated = true
+		}
+		if block := diffRes.Formatted(); block != "" {
+			if userCtx != "" {
+				userCtx += "\n\n"
+			}
+			userCtx += block
+		}
+	}
 	cleanCtx, truncated := sanitizeContext(userCtx, ctxBudget)
 	if filesTruncated {
 		truncated = true
@@ -353,6 +372,7 @@ func (e *Engine) NewInitialSession(req RunRequest) (*Session, error) {
 		Topic:              strings.TrimSpace(req.Topic),
 		Context:            cleanCtx,
 		HostPosition:       strings.TrimSpace(req.HostPosition),
+		GitDiffSpec:        gitDiffSpec,
 		ContextFiles:       loadedFiles,
 		ContextFileDetails: fileDetails,
 		ContextBudgetRunes: ctxBudget,
@@ -901,7 +921,12 @@ func (e *Engine) runSessionLoop(ctx context.Context, session *Session, followUp 
 		}
 
 		// Convergence / deadlock check from Round 2 onward (including the final round).
-		if roundNum >= 2 {
+		quorumMet := len(session.Seats) <= 1 || activeCount >= MinimumQuorum(len(session.Seats))
+		if !quorumMet {
+			if roundNum == session.MaxRounds {
+				stopReason = "quorum_not_met"
+			}
+		} else if roundNum >= 2 {
 			stopVotes := convergedCount + deadlockCount
 			supermajority := stopVotes*3 >= activeCount*2
 			if supermajority {

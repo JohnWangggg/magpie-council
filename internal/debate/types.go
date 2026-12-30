@@ -205,6 +205,7 @@ type Session struct {
 	// kept off the prompts sent to seats and judge so both sides stay blind
 	// (preventing anchoring in either direction) and is covered by signing.
 	HostPosition          string                `json:"host_position,omitempty"`
+	GitDiffSpec           string                `json:"git_diff_spec,omitempty"`
 	ContextFiles          []string              `json:"context_files,omitempty"`
 	ContextFileDetails    []ContextFileInfo     `json:"context_file_details,omitempty"`
 	ContextBudgetRunes    int                   `json:"context_budget_runes,omitempty"`
@@ -859,6 +860,35 @@ func localizePreset(preset string, en bool) string {
 	}
 }
 
+// MinimumQuorum returns the minimum number of non-absent seats required for a
+// multi-seat council round to count as a valid quorum (majority, at least 2).
+func MinimumQuorum(totalSeats int) int {
+	if totalSeats <= 1 {
+		return totalSeats
+	}
+	q := (totalSeats + 1) / 2
+	if q < 2 {
+		q = 2
+	}
+	return q
+}
+
+// FinalRoundActiveSeats returns the number of non-absent statements in the last
+// completed round, or 0 if no rounds exist.
+func FinalRoundActiveSeats(sess *Session) int {
+	if sess == nil || len(sess.Rounds) == 0 {
+		return 0
+	}
+	last := sess.Rounds[len(sess.Rounds)-1]
+	active := 0
+	for _, st := range last.Statements {
+		if !st.Absent {
+			active++
+		}
+	}
+	return active
+}
+
 func localizeStopReason(reason string, en bool) string {
 	switch reason {
 	case "converged":
@@ -891,6 +921,11 @@ func localizeStopReason(reason string, en bool) string {
 			return "All Seats Absent · Aborted"
 		}
 		return "全员缺席，中止"
+	case "quorum_not_met":
+		if en {
+			return "Quorum Not Met"
+		}
+		return "有效席位不足法定人数"
 	case "max_rounds_reached":
 		if en {
 			return "Max Rounds · No Convergence"

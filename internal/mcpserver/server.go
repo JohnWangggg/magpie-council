@@ -62,6 +62,8 @@ type DebateInput struct {
 	FollowUp        string   `json:"follow_up,omitempty" jsonschema:"New constraints, feedback, or focused questions when continuing an existing session_id"`
 	Context         string   `json:"context,omitempty" jsonschema:"Concise background summary, project architecture, known issues, or key code snippets"`
 	HostPosition    string   `json:"host_position,omitempty" jsonschema:"Optional pre-debate stance recorded before Round 1 and hidden from seats/judge to prevent anchoring"`
+	GitDiff         string   `json:"git_diff,omitempty" jsonschema:"Optional git diff spec to attach directly: working, staged, HEAD, or a revision range like main..HEAD"`
+	RepoDir         string   `json:"repo_dir,omitempty" jsonschema:"Optional repository directory for git_diff (defaults to server working directory)"`
 	ContextFiles    []string `json:"context_files,omitempty" jsonschema:"Optional absolute local file paths to read directly server-side (supports optional :start-end line ranges, e.g. /abs/file.go:100-350)"`
 	Criteria        string   `json:"criteria,omitempty" jsonschema:"Optional rubric criteria with weights, e.g. security=40,performance=30,maintainability=30; the judge scores each criterion 0-10"`
 	Drafts          int      `json:"drafts,omitempty" jsonschema:"Optional Best-of-N opening drafts per seat (1-3); each seat generates N drafts and picks the strongest with a rationale. Multiplies calls and cost"`
@@ -70,6 +72,8 @@ type DebateInput struct {
 	Models          []string `json:"models,omitempty" jsonschema:"Optional explicit Magpie model IDs or routing groups (e.g. group/deepseek) to override automatic selection"`
 	Mode            string   `json:"mode,omitempty" jsonschema:"Debate depth mode: fast (default, up to 3 rounds) or deep (up to 5 rounds)"`
 	Preset          string   `json:"preset,omitempty" jsonschema:"Optional persona preset: architecture (default), code_review, security, or product"`
+	DevilAdvocate   bool     `json:"devil_advocate,omitempty" jsonschema:"When true, assign the final seat an explicit AGAINST stance to prevent polite consensus"`
+	Stances         []string `json:"stances,omitempty" jsonschema:"Optional explicit seat stances in order: for, against, or neutral"`
 	CostPreference  string   `json:"cost_preference,omitempty" jsonschema:"Optional cost preference for auto selection: balanced (default), subscription_first, cheapest, or quality"`
 	MaxRounds       int      `json:"max_rounds,omitempty" jsonschema:"Maximum debate rounds (defaults to 3 in fast mode, 5 in deep mode; or additional rounds when continuing session_id)"`
 	JudgeModel      string   `json:"judge_model,omitempty" jsonschema:"Optional explicit Magpie model ID to synthesize the final verdict"`
@@ -139,6 +143,7 @@ type AuditInput struct {
 	RequireSignature         bool     `json:"require_signature,omitempty" jsonschema:"Fail when the session is unsigned"`
 	RequireSignOff           bool     `json:"require_sign_off,omitempty" jsonschema:"Fail unless every claim has an operator decision"`
 	RequireOverrideReason    bool     `json:"require_override_reason,omitempty" jsonschema:"Fail when an operator overrides the judge without recording a reason"`
+	RequireQuorum            bool     `json:"require_quorum,omitempty" jsonschema:"Fail when a multi-seat session falls below majority quorum in its final round"`
 	RequireEvidence          bool     `json:"require_evidence,omitempty" jsonschema:"Fail when a claim has no verified supporting quote"`
 	RequireApprovals         bool     `json:"require_signed_approvals,omitempty" jsonschema:"Fail when any approval lacks an operator signature"`
 	RequireRubric            bool     `json:"require_rubric,omitempty" jsonschema:"Fail when a declared criterion has no score"`
@@ -347,6 +352,8 @@ func (s *Server) handleDebate(ctx context.Context, req *mcp.CallToolRequest, in 
 			Seats:          in.Seats,
 			AllModels:      in.AllModels,
 			JudgeModel:     in.JudgeModel,
+			Stances:        in.Stances,
+			DevilAdvocate:  in.DevilAdvocate,
 			RequirePricing: in.MaxCostUSD > 0,
 			Now:            time.Now(),
 		})
@@ -358,6 +365,8 @@ func (s *Server) handleDebate(ctx context.Context, req *mcp.CallToolRequest, in 
 			Topic:           in.Topic,
 			Context:         in.Context,
 			HostPosition:    in.HostPosition,
+			GitDiff:         in.GitDiff,
+			RepoDir:         in.RepoDir,
 			ContextFiles:    in.ContextFiles,
 			MaxContextRunes: in.MaxContextRunes,
 			Selection:       selection,
@@ -465,6 +474,7 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 		RequireSignature:         in.RequireSignature,
 		RequireSignOff:           in.RequireSignOff,
 		RequireOverrideReason:    in.RequireOverrideReason,
+		RequireQuorum:            in.RequireQuorum,
 		RequireEvidence:          in.RequireEvidence,
 		RequireApprovals:         in.RequireApprovals,
 		RequireRubric:            in.RequireRubric || len(sess.Criteria) > 0,

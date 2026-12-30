@@ -65,6 +65,21 @@ func TestLoadPolicyRequireOverrideReason(t *testing.T) {
 	}
 }
 
+func TestLoadPolicyRequireQuorum(t *testing.T) {
+	path := writeTemp(t, "quorum.json", `{"version":"1","require_quorum":true}`)
+	p, err := loadPolicyFile(path)
+	if err != nil {
+		t.Fatalf("loadPolicyFile: %v", err)
+	}
+	if !p.RequireQuorum || !p.auditPolicy().RequireQuorum {
+		t.Fatalf("require_quorum not propagated: %+v", p)
+	}
+	gates := policyGateLabels(p)
+	if len(gates) != 1 || gates[0] != "quorum" {
+		t.Fatalf("gates = %+v", gates)
+	}
+}
+
 func TestLoadPolicyRejectsUnknownFields(t *testing.T) {
 	// A trailing space in a key is exactly the kind of typo that would otherwise
 	// produce a gate weaker than the author intended.

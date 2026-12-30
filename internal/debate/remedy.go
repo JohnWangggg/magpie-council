@@ -95,6 +95,10 @@ var remedies = map[string]remedy{
 		en: "Record why you overrode the judge's recommendation: `magpie-council claims <id> --decide <claim>=<decision> --note \"<reason>\"`, or fill in the claim note in the dashboard.",
 		zh: "说明改判裁判建议的原因：运行 `magpie-council claims <id> --decide <claim>=<决定> --note \"<理由>\"`，或在看板该主张的备注框补填理由。",
 	},
+	"quorum_not_met": {
+		en: "Too many seats were absent in the final round to reach quorum. Retry the absent seat(s) in the dashboard or re-run with healthy providers.",
+		zh: "终轮缺席席位过多，未达到法定人数。请在看板重试缺席席位，或切换健康供应商后重跑。",
+	},
 	"source_unverified": {
 		en: "A `file:line` citation does not resolve to exactly one context file. Check the path and line range, or add the file to `--context-files`.",
 		zh: "`file:line` 来源无法唯一对应到 context 文件。检查路径与行号，或把该文件加进 `--context-files`。",

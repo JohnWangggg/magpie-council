@@ -125,6 +125,7 @@ func runAuditCLI(args []string) error {
 	requireSignature := fs.Bool("require-signature", false, "Fail when the session is unsigned")
 	requireSignOff := fs.Bool("require-sign-off", false, "Fail unless every claim has an operator decision")
 	requireOverrideReason := fs.Bool("require-override-reason", false, "Fail when an operator overrides the judge without recording a reason")
+	requireQuorum := fs.Bool("require-quorum", false, "Fail when a multi-seat session falls below majority quorum in its final round")
 	requireEvidence := fs.Bool("require-evidence", false, "Fail when a claim has no verified quote")
 	requireApprovals := fs.Bool("require-signed-approvals", false, "Fail when any approval lacks an operator signature")
 	var operatorPins repeatedFlag
@@ -167,6 +168,7 @@ func runAuditCLI(args []string) error {
 			RequireSignature:      *requireSignature,
 			RequireSignOff:        *requireSignOff,
 			RequireOverrideReason: *requireOverrideReason,
+			RequireQuorum:         *requireQuorum,
 			RequireEvidence:       *requireEvidence,
 			RequireApprovals:  *requireApprovals,
 			RequireRubric:     *requireRubric,
@@ -187,6 +189,7 @@ func runAuditCLI(args []string) error {
 		*requireSignature = merged.RequireSignature
 		*requireSignOff = merged.RequireSignOff
 		*requireOverrideReason = merged.RequireOverrideReason
+		*requireQuorum = merged.RequireQuorum
 		*requireEvidence = merged.RequireEvidence
 		*requireApprovals = merged.RequireApprovals
 		*requireRubric = merged.RequireRubric
@@ -279,7 +282,7 @@ func runAuditCLI(args []string) error {
 	// non-zero on failure exactly like the equivalent flag would; deriving this
 	// from flag visitation alone silently disabled every file-driven gate.
 	gateMode := *gate ||
-		*strict || *requireSignature || *requireSignOff || *requireOverrideReason || *requireEvidence ||
+		*strict || *requireSignature || *requireSignOff || *requireOverrideReason || *requireQuorum || *requireEvidence ||
 		*requireApprovals || *requireRubric || *requireDistinct > 0 ||
 		*checkURLs || *requireURLs || *minRatio > 0 ||
 		strings.TrimSpace(*expectFingerprint) != "" || strings.TrimSpace(*expectPublicKey) != "" ||
@@ -318,6 +321,7 @@ func runAuditCLI(args []string) error {
 			RequireSignature:         *requireSignature,
 			RequireSignOff:           *requireSignOff,
 			RequireOverrideReason:    *requireOverrideReason,
+			RequireQuorum:            *requireQuorum,
 			RequireEvidence:          *requireEvidence,
 			RequireApprovals:         *requireApprovals,
 			RequireRubric:            *requireRubric,
@@ -355,6 +359,7 @@ func runAuditCLI(args []string) error {
 		RequireSignature:         *requireSignature,
 		RequireSignOff:           *requireSignOff,
 		RequireOverrideReason:    *requireOverrideReason,
+		RequireQuorum:            *requireQuorum,
 		RequireEvidence:          *requireEvidence,
 		RequireApprovals:         *requireApprovals,
 		RequireRubric:            *requireRubric,
