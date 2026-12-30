@@ -2,6 +2,29 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.29] — 2026-12-30
+
+### Added
+
+- **A Magpie tool so any connected agent can convene a council.** The plugin now
+  exports an OpenCode-style tool hook, which Magpie serves on its own tool
+  endpoint (`/mcp/magpie/tools`). An agent that can already reach Magpie gets
+  `<plugin short name>_debate` without registering a second MCP server: it starts
+  or adopts the local council service, launches the debate through the same
+  token-guarded API the page uses, polls to the verdict, and returns the judge's
+  summary, consensus, disagreements, recommendations, claims with per-quote
+  verification, seats, cost, and the audit result (`audit.ok`, `audit.issues`).
+  `wait: false` (or running past `timeout_seconds`) returns the `session_id` and
+  leaves the debate running in the Council page.
+
+### Changed
+
+- **Discoverable in Magpie's plugin search.** Added `opencode`, `opencode-plugin`
+  and `mcp` to the plugin keywords, which is what the Plugins search looks for.
+- The plugin README and the agent-usage docs now point at the
+  `magpie://plugin?name=magpie-council-plugin` install link and list the tool as a
+  fourth way to convene a council.
+
 ## [0.2.28] — 2026-12-11
 
 ### Fixed
