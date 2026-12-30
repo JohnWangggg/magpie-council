@@ -455,6 +455,10 @@ function buildCouncilTools() {
             type: "string",
             description: "Optional background, constraints, code or evidence the seats should all see.",
           },
+          host_position: {
+            type: "string",
+            description: "Optional pre-debate stance recorded before Round 1 and hidden from seats/judge to prevent anchoring.",
+          },
           preset: {
             type: "string",
             enum: ["architecture", "code_review", "security", "product"],
@@ -514,6 +518,7 @@ function buildCouncilTools() {
 
         const body = { topic };
         if (typeof args.context === "string" && args.context.trim()) body.context = args.context;
+        if (typeof args.host_position === "string" && args.host_position.trim()) body.host_position = args.host_position.trim();
         if (typeof args.preset === "string" && args.preset.trim()) body.preset = args.preset.trim();
         if (typeof args.provider === "string" && args.provider.trim()) body.provider = args.provider.trim();
         if (Number.isInteger(args.seats)) body.seats = args.seats;

@@ -61,6 +61,7 @@ type DebateInput struct {
 	SessionID       string   `json:"session_id,omitempty" jsonschema:"Optional existing session_id to continue with follow-up rounds using the same council seats"`
 	FollowUp        string   `json:"follow_up,omitempty" jsonschema:"New constraints, feedback, or focused questions when continuing an existing session_id"`
 	Context         string   `json:"context,omitempty" jsonschema:"Concise background summary, project architecture, known issues, or key code snippets"`
+	HostPosition    string   `json:"host_position,omitempty" jsonschema:"Optional pre-debate stance recorded before Round 1 and hidden from seats/judge to prevent anchoring"`
 	ContextFiles    []string `json:"context_files,omitempty" jsonschema:"Optional absolute local file paths to read directly server-side (supports optional :start-end line ranges, e.g. /abs/file.go:100-350)"`
 	Criteria        string   `json:"criteria,omitempty" jsonschema:"Optional rubric criteria with weights, e.g. security=40,performance=30,maintainability=30; the judge scores each criterion 0-10"`
 	Drafts          int      `json:"drafts,omitempty" jsonschema:"Optional Best-of-N opening drafts per seat (1-3); each seat generates N drafts and picks the strongest with a rationale. Multiplies calls and cost"`
@@ -137,6 +138,7 @@ type AuditInput struct {
 	Strict                   bool     `json:"strict,omitempty" jsonschema:"Treat warnings as failures"`
 	RequireSignature         bool     `json:"require_signature,omitempty" jsonschema:"Fail when the session is unsigned"`
 	RequireSignOff           bool     `json:"require_sign_off,omitempty" jsonschema:"Fail unless every claim has an operator decision"`
+	RequireOverrideReason    bool     `json:"require_override_reason,omitempty" jsonschema:"Fail when an operator overrides the judge without recording a reason"`
 	RequireEvidence          bool     `json:"require_evidence,omitempty" jsonschema:"Fail when a claim has no verified supporting quote"`
 	RequireApprovals         bool     `json:"require_signed_approvals,omitempty" jsonschema:"Fail when any approval lacks an operator signature"`
 	RequireRubric            bool     `json:"require_rubric,omitempty" jsonschema:"Fail when a declared criterion has no score"`
@@ -355,6 +357,7 @@ func (s *Server) handleDebate(ctx context.Context, req *mcp.CallToolRequest, in 
 		session, err = s.engine.NewInitialSession(debate.RunRequest{
 			Topic:           in.Topic,
 			Context:         in.Context,
+			HostPosition:    in.HostPosition,
 			ContextFiles:    in.ContextFiles,
 			MaxContextRunes: in.MaxContextRunes,
 			Selection:       selection,
@@ -461,6 +464,7 @@ func (s *Server) handleAudit(_ context.Context, _ *mcp.CallToolRequest, in Audit
 		Strict:                   in.Strict,
 		RequireSignature:         in.RequireSignature,
 		RequireSignOff:           in.RequireSignOff,
+		RequireOverrideReason:    in.RequireOverrideReason,
 		RequireEvidence:          in.RequireEvidence,
 		RequireApprovals:         in.RequireApprovals,
 		RequireRubric:            in.RequireRubric || len(sess.Criteria) > 0,

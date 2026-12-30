@@ -40,6 +40,7 @@ type RunRequest struct {
 	SessionID       string
 	Topic           string
 	Context         string
+	HostPosition    string
 	ContextFiles    []string
 	MaxContextRunes int
 	Selection       *selector.Selection
@@ -351,6 +352,7 @@ func (e *Engine) NewInitialSession(req RunRequest) (*Session, error) {
 		Status:             SessionRunning,
 		Topic:              strings.TrimSpace(req.Topic),
 		Context:            cleanCtx,
+		HostPosition:       strings.TrimSpace(req.HostPosition),
 		ContextFiles:       loadedFiles,
 		ContextFileDetails: fileDetails,
 		ContextBudgetRunes: ctxBudget,

@@ -50,3 +50,16 @@ func TestADRSingleSeatDoesNotInventConsensus(t *testing.T) {
 		t.Fatalf("conclusions disappeared:\n%s", out)
 	}
 }
+
+func TestADRRendersHostPosition(t *testing.T) {
+	sess := adrFixture(3)
+	sess.HostPosition = "Leaning Postgres unless SQLite passes WAL soak."
+	en := RenderADR(sess, "en")
+	if !strings.Contains(en, "Pre-debate stance (hidden from seats)") || !strings.Contains(en, sess.HostPosition) {
+		t.Fatalf("English ADR missing pre-debate stance:\n%s", en)
+	}
+	zh := RenderADR(sess, "zh")
+	if !strings.Contains(zh, "会前先验立场") || !strings.Contains(zh, sess.HostPosition) {
+		t.Fatalf("Chinese ADR missing pre-debate stance:\n%s", zh)
+	}
+}

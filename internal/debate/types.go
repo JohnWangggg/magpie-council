@@ -201,6 +201,10 @@ type Session struct {
 	Topic                 string                `json:"topic"`
 	Title                 string                `json:"title,omitempty"`
 	Context               string                `json:"context,omitempty"`
+	// HostPosition records the host's pre-debate stance before Round 1. It is
+	// kept off the prompts sent to seats and judge so both sides stay blind
+	// (preventing anchoring in either direction) and is covered by signing.
+	HostPosition          string                `json:"host_position,omitempty"`
 	ContextFiles          []string              `json:"context_files,omitempty"`
 	ContextFileDetails    []ContextFileInfo     `json:"context_file_details,omitempty"`
 	ContextBudgetRunes    int                   `json:"context_budget_runes,omitempty"`

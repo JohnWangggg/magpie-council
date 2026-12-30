@@ -25,10 +25,11 @@ import (
 type policyFile struct {
 	Version string `json:"version"`
 
-	Strict           bool     `json:"strict,omitempty"`
-	RequireSignature bool     `json:"require_signature,omitempty"`
-	RequireSignOff   bool     `json:"require_sign_off,omitempty"`
-	RequireEvidence  bool     `json:"require_evidence,omitempty"`
+	Strict                bool     `json:"strict,omitempty"`
+	RequireSignature      bool     `json:"require_signature,omitempty"`
+	RequireSignOff        bool     `json:"require_sign_off,omitempty"`
+	RequireOverrideReason bool     `json:"require_override_reason,omitempty"`
+	RequireEvidence       bool     `json:"require_evidence,omitempty"`
 	RequireApprovals bool     `json:"require_signed_approvals,omitempty"`
 	RequireRubric    bool     `json:"require_rubric,omitempty"`
 	MinEvidenceRatio *float64 `json:"min_evidence_ratio,omitempty"`
@@ -188,6 +189,9 @@ func effectivePolicy(file policyFile, explicit map[string]bool, flags policyFlag
 	if explicit["require-sign-off"] {
 		out.RequireSignOff = flags.RequireSignOff
 	}
+	if explicit["require-override-reason"] {
+		out.RequireOverrideReason = flags.RequireOverrideReason
+	}
 	if explicit["require-evidence"] {
 		out.RequireEvidence = flags.RequireEvidence
 	}
@@ -233,10 +237,11 @@ func effectivePolicy(file policyFile, explicit map[string]bool, flags policyFlag
 
 // policyFlags is the parsed CLI state that can come from either source.
 type policyFlags struct {
-	Strict            bool
-	RequireSignature  bool
-	RequireSignOff    bool
-	RequireEvidence   bool
+	Strict                bool
+	RequireSignature      bool
+	RequireSignOff        bool
+	RequireOverrideReason bool
+	RequireEvidence       bool
 	RequireApprovals  bool
 	RequireRubric     bool
 	MinEvidenceRatio  float64
@@ -259,6 +264,7 @@ func (p policyFile) auditPolicy() debate.AuditPolicy {
 		Strict:                   p.Strict,
 		RequireSignature:         p.RequireSignature,
 		RequireSignOff:           p.RequireSignOff,
+		RequireOverrideReason:    p.RequireOverrideReason,
 		RequireEvidence:          p.RequireEvidence,
 		RequireApprovals:         p.RequireApprovals,
 		RequireRubric:            p.RequireRubric,
@@ -310,6 +316,9 @@ func policyGateLabels(p policyFile) []string {
 	}
 	if p.RequireSignOff {
 		gates = append(gates, "sign-off")
+	}
+	if p.RequireOverrideReason {
+		gates = append(gates, "override-reason")
 	}
 	if p.RequireApprovals {
 		gates = append(gates, "signed-approvals")

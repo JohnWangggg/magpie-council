@@ -56,6 +56,25 @@ func TestSignSessionRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSignSessionCoversHostPosition(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := signedSessionFixture()
+	sess.HostPosition = "I leaned toward SQLite before seeing any seat output."
+	if err := SignSession(sess, key); err != nil {
+		t.Fatalf("SignSession: %v", err)
+	}
+	if status := VerifySession(sess); !status.Valid {
+		t.Fatalf("expected valid signature: %+v", status)
+	}
+	sess.HostPosition = "Retroactively edited to claim I always agreed with the verdict."
+	if status := VerifySession(sess); status.Valid {
+		t.Fatal("editing host_position must invalidate the session signature")
+	}
+}
+
 func TestSignSessionDetectsTamper(t *testing.T) {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

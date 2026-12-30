@@ -154,6 +154,7 @@ type auditPolicySummary struct {
 	Strict                   bool     `json:"strict"`
 	RequireSignature         bool     `json:"require_signature"`
 	RequireSignOff           bool     `json:"require_sign_off"`
+	RequireOverrideReason    bool     `json:"require_override_reason"`
 	RequireEvidence          bool     `json:"require_evidence"`
 	RequireApprovals         bool     `json:"require_signed_approvals"`
 	RequireRubric            bool     `json:"require_rubric"`
@@ -168,6 +169,7 @@ func summarizeAuditPolicy(p debate.AuditPolicy) auditPolicySummary {
 		Strict:                   p.Strict,
 		RequireSignature:         p.RequireSignature,
 		RequireSignOff:           p.RequireSignOff,
+		RequireOverrideReason:    p.RequireOverrideReason,
 		RequireEvidence:          p.RequireEvidence,
 		RequireApprovals:         p.RequireApprovals,
 		RequireRubric:            p.RequireRubric,
@@ -1260,6 +1262,7 @@ type startDebateRequest struct {
 	AllModels      bool     `json:"all_models"`
 	Seats          int      `json:"seats"`
 	Context        string   `json:"context"`
+	HostPosition   string   `json:"host_position"`
 	Models         []string `json:"models"`
 	Mode           string   `json:"mode"`
 	Preset         string   `json:"preset"`
@@ -1337,10 +1340,11 @@ func (s *Server) handleDebates(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sess, err = s.engine.NewInitialSession(debate.RunRequest{
-			Topic:     req.Topic,
-			Context:   req.Context,
-			Selection: sel,
-			MaxRounds: req.MaxRounds,
+			Topic:        req.Topic,
+			Context:      req.Context,
+			HostPosition: req.HostPosition,
+			Selection:    sel,
+			MaxRounds:    req.MaxRounds,
 		})
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})

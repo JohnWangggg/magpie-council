@@ -24,6 +24,7 @@ type adrLabels struct {
 	Cost         string
 	Budget       string
 	Context      string
+	PriorStance  string
 	Decision     string
 	Consequences string
 	Consensus    string
@@ -63,7 +64,7 @@ func adrLabelsFor(lang string) adrLabels {
 		return adrLabels{
 			Title: "ADR", Status: "状态", Proposed: "提议中", Accepted: "已签核",
 			Partially: "部分签核", Session: "会话", Date: "日期", Judge: "裁判",
-			Rounds: "轮次", Cost: "估算费用", Budget: "费用预算", Context: "背景", Decision: "决策",
+			Rounds: "轮次", Cost: "估算费用", Budget: "费用预算", Context: "背景", PriorStance: "会前先验立场（对席位保密）", Decision: "决策",
 			Consequences: "影响", Consensus: "核心共识", Disagreement: "未解决分歧",
 			SingleConsult: "单模型咨询（未经同行评议）", PeerReview: "同行评议",
 			Pro: "正方", Con: "反方", Ledger: "主张与证据", Provenance: "溯源",
@@ -80,7 +81,7 @@ func adrLabelsFor(lang string) adrLabels {
 	return adrLabels{
 		Title: "ADR", Status: "Status", Proposed: "Proposed", Accepted: "Accepted",
 		Partially: "Partially accepted", Session: "Session", Date: "Date", Judge: "Judge",
-		Rounds: "Rounds", Cost: "Estimated cost", Budget: "Budget", Context: "Context", Decision: "Decision",
+		Rounds: "Rounds", Cost: "Estimated cost", Budget: "Budget", Context: "Context", PriorStance: "Pre-debate stance (hidden from seats)", Decision: "Decision",
 		Consequences: "Consequences", Consensus: "Core consensus", Disagreement: "Unresolved disagreements",
 		SingleConsult: "Single-model consultation (no peer review)", PeerReview: "Peer review",
 		Pro: "Pro", Con: "Con", Ledger: "Claims and evidence", Provenance: "Provenance",
@@ -153,6 +154,9 @@ func RenderADR(sess *debate.Session, lang string) string {
 	singleSeat := len(sess.Seats) == 1
 	if singleSeat {
 		fmt.Fprintf(&b, "\n> %s\n", l.SingleConsult)
+	}
+	if prior := strings.TrimSpace(sess.HostPosition); prior != "" {
+		fmt.Fprintf(&b, "\n## %s\n\n%s\n", l.PriorStance, prior)
 	}
 
 	if topic := strings.TrimSpace(sess.Topic); topic != "" {

@@ -108,6 +108,50 @@ func TestAuditRequireSignOff(t *testing.T) {
 	}
 }
 
+func TestAuditRequireOverrideReason(t *testing.T) {
+	sess := auditSessionFixture()
+	// Override judge decision (approve -> hold) without recording a reason.
+	sess.Verdict.Claims[0].Decision = ClaimApprove
+	sess.Verdict.Claims[0].OperatorDecision = ClaimHold
+	sess.Verdict.Claims[0].OperatorNote = ""
+
+	// Advisory warning by default.
+	advisory := AuditSession(sess, AuditPolicy{})
+	var found *AuditIssue
+	for i := range advisory.Issues {
+		if advisory.Issues[i].Code == "override_missing_reason" {
+			found = &advisory.Issues[i]
+		}
+	}
+	if found == nil || found.Severity != AuditWarning {
+		t.Fatalf("expected override_missing_reason warning, got %+v", advisory.Issues)
+	}
+
+	// Hard error when RequireOverrideReason is enabled, with bilingual remedy.
+	gated := AuditSession(sess, AuditPolicy{RequireOverrideReason: true})
+	if gated.OK {
+		t.Fatal("override without reason should fail when RequireOverrideReason is true")
+	}
+	if remedies := RemedyList(gated, "en"); len(remedies) == 0 || remedies[0].Code != "override_missing_reason" {
+		t.Fatalf("expected override_missing_reason remedy, got %+v", remedies)
+	}
+	if RemedyFor("override_missing_reason", "zh") == "" {
+		t.Fatal("expected Chinese remedy for override_missing_reason")
+	}
+
+	// Recording a reason clears the finding.
+	sess.Verdict.Claims[0].OperatorNote = "waiting on load test numbers"
+	cleared := AuditSession(sess, AuditPolicy{RequireOverrideReason: true})
+	for _, iss := range cleared.Issues {
+		if iss.Code == "override_missing_reason" {
+			t.Fatalf("reason recorded, should not report override_missing_reason: %+v", iss)
+		}
+	}
+	if !cleared.OK {
+		t.Fatalf("override with reason should pass: %+v", cleared.Issues)
+	}
+}
+
 func TestAuditRequireRubric(t *testing.T) {
 	sess := auditSessionFixture()
 	sess.Verdict.Scores = sess.Verdict.Scores[:1]

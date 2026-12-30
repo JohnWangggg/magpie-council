@@ -594,6 +594,15 @@
   .host-usage-title { font-weight: 600; color: var(--fg); font-size: 11.5px; }
   .host-usage-val { font-variant-numeric: tabular-nums; color: var(--fg); font-weight: 600; }
   .host-usage-meta { margin-top: 2px; display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+  .prior-stance-box {
+    margin: 8px 0 12px; padding: 9px 12px; border-radius: 9px;
+    background: var(--subtle); border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+  }
+  .prior-stance-head { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
+  .prior-stance-body { font-size: 13px; color: var(--fg); white-space: pre-wrap; }
+  .claim-note-edit input.needs-reason { border-color: var(--warn); box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.18); }
+  .claim-reason-hint { margin-top: 4px; font-size: 11.5px; color: var(--warn-fg); }
   @media (max-width: 560px) { .preset-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -682,6 +691,8 @@
     <textarea id="runTopic"></textarea>
     <label class="field" id="lblRunContext"></label>
     <textarea id="runContext" style="min-height:60px"></textarea>
+    <label class="field" id="lblRunPrior"></label>
+    <input id="runHostPosition" type="text" maxlength="500">
     <details id="runAdv" style="margin-top:10px">
       <summary class="muted" id="runAdvSummary" style="cursor:pointer"></summary>
       <div class="grid-2" style="margin-top:6px">
@@ -1056,6 +1067,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       runTopicPlaceholder: "简明描述需要多模型对抗评审的决策或方案…",
       runContext: "补充背景与约束（可选）",
       runContextPlaceholder: "粘贴关键约束或代码片段…",
+      runPrior: "你的会前先验立场（可选，对各席保密，防被带偏）",
+      runPriorPlaceholder: "例：我倾向先用 SQLite，除非并发写确实撑不住…",
+      priorStanceLabel: "会前先验立场 · 辩论期间对席位与裁判保密",
+      claimOverrideReasonRequired: (from, to) => `改判裁判建议（${from} → ${to}）请先在下方填写简短理由，再点击确认。`,
       runAdv: "临时覆盖默认参数（一般无需展开）",
       runStart: "开始开会",
       runTopicRequired: "请填写评审议题",
@@ -1381,6 +1396,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       runTopicPlaceholder: "Describe the technical decision or proposal to evaluate…",
       runContext: "Context & Constraints (optional)",
       runContextPlaceholder: "Paste concise constraints or code snippets…",
+      runPrior: "Your pre-debate stance (optional, hidden from seats to prevent anchoring)",
+      runPriorPlaceholder: "e.g. Leaning SQLite unless concurrent write contention is a real bottleneck…",
+      priorStanceLabel: "Pre-debate stance · hidden from seats & judge during debate",
+      claimOverrideReasonRequired: (from, to) => `Overriding the judge (${from} → ${to}) requires a brief reason below before confirming.`,
       runAdv: "Override defaults for this run (optional)",
       runStart: "Start Debate",
       runTopicRequired: "Topic is required",
@@ -2661,14 +2680,28 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     if (!claim) return;
     const decision = btn.dataset.claimResolve;
     if (!CLAIM_DECISIONS.includes(decision) || claim.operator_decision === decision) return;
+    const card = btn.closest(".claim-card");
+    const noteInput = card ? card.querySelector("[data-claim-note]") : null;
+    const judgeDec = CLAIM_DECISIONS.includes(claim.decision) ? claim.decision : "hold";
+    const noteText = noteInput ? String(noteInput.value || "").trim() : String(claim.operator_note || "").trim();
+    if (decision !== judgeDec && !noteText) {
+      const t = T();
+      const msg = t.claimOverrideReasonRequired(t.claimDecision[judgeDec] || judgeDec, t.claimDecision[decision] || decision);
+      const hint = card ? card.querySelector("[data-claim-reason-hint]") : null;
+      if (hint) { hint.textContent = msg; hint.hidden = false; }
+      if (noteInput) {
+        noteInput.classList?.add?.("needs-reason");
+        noteInput.focus?.();
+      }
+      announce(msg);
+      return;
+    }
     const group = btn.closest(".claim-actions");
     if (group) group.querySelectorAll("button").forEach(b => { b.disabled = true; });
     const selection = selectionRevision;
     try {
-      const card = btn.closest(".claim-card");
-      const noteInput = card ? card.querySelector("[data-claim-note]") : null;
       const payload = noteInput
-        ? { decision, note: noteInput.value.trim(), operator: operatorName() }
+        ? { decision, note: noteText, operator: operatorName() }
         : { decision, operator: operatorName() };
       const data = await apiFetch("./api/sessions/" + encodeURIComponent(activeSession.id) +
         "/claims/" + encodeURIComponent(claim.id || "C" + (idx + 1)), {
@@ -2688,6 +2721,16 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       if (group) group.querySelectorAll("button").forEach(b => { b.disabled = false; });
       announce(T().claimResolveFailed);
       console.warn(T().actionFailed, err);
+    }
+  });
+
+  document.addEventListener("input", (e) => {
+    const input = e.target?.closest?.("[data-claim-note]");
+    if (!input) return;
+    if (String(input.value || "").trim()) {
+      input.classList?.remove?.("needs-reason");
+      const hint = input.closest?.(".claim-card")?.querySelector?.("[data-claim-reason-hint]");
+      if (hint) hint.hidden = true;
     }
   });
 
@@ -3159,7 +3202,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     let name = "";
     try { name = localStorage.getItem("council_operator") || ""; } catch (e) {}
     if (!name) {
-      name = (window.prompt(T().operatorPrompt) || "").trim() || "dashboard";
+      try {
+        name = (typeof window.prompt === "function" ? window.prompt(T().operatorPrompt) : "") || "";
+      } catch (e) {}
+      name = name.trim() || "dashboard";
       try { localStorage.setItem("council_operator", name); } catch (e) {}
     }
     return name;
@@ -3250,6 +3296,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         <div class="claim-note-edit">
           <input type="text" maxlength="300" data-claim-note="${ci}" value="${esc(c.operator_note || "")}"
             placeholder="${esc(t.claimNotePlaceholder)}" aria-label="${esc(t.claimNotePlaceholder)}">
+          <div class="claim-reason-hint" data-claim-reason-hint="${ci}" role="alert" hidden></div>
         </div>` : (c.operator_note ? `
         <div class="claim-note"><strong>${esc(t.claimOperatorNote)}</strong>${esc(c.operator_note)}</div>` : "");
       return `<div class="claim-card ${dec}" data-claim-idx="${ci}">
@@ -3690,8 +3737,12 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       if (v.self_judged) badges += ` <span class="pill warn">${esc(t.selfJudgedBadge)}</span>`;
       if (v.judge_fallback) badges += ` <span class="pill warn">${esc(t.judgeFallbackBadge)}</span>`;
       const judgeCost = v.judge_cost_usd > 0 ? ` · ${esc(t.judgeCostLabel(v.judge_cost_usd.toFixed(4)))}` : "";
+      const priorBlock = s.host_position && String(s.host_position).trim()
+        ? `<div class="prior-stance-box" id="priorStanceBox"><div class="prior-stance-head">${esc(t.priorStanceLabel)}</div><div class="prior-stance-body">${esc(String(s.host_position).trim())}</div></div>`
+        : "";
       html += `<section class="card verdict-card" id="verdictCard">
         <h3>${esc(t.verdict)}${badges} <span class="muted">(${esc(t.judge)}${esc(t.colon)}<code>${esc(v.judge_model)}</code>${served}${stop}${judgeCost})</span></h3>
+        ${priorBlock}
         <p class="summary-text">${esc(v.summary)}</p>${renderRubric(s, t)}${renderClaimLedger(v, t, !isLiveRunning)}`;
       const singleSeat = isSingleSeat(s);
       if (singleSeat) {
@@ -4382,6 +4433,10 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
     document.getElementById("runTopic").placeholder = t.runTopicPlaceholder;
     document.getElementById("lblRunContext").textContent = t.runContext;
     document.getElementById("runContext").placeholder = t.runContextPlaceholder;
+    const lblPrior = document.getElementById("lblRunPrior");
+    const priorEl = document.getElementById("runHostPosition");
+    if (lblPrior) lblPrior.textContent = t.runPrior;
+    if (priorEl) priorEl.placeholder = t.runPriorPlaceholder;
     document.getElementById("runAdvSummary").textContent = t.runAdv;
     document.getElementById("lblRunProvider").textContent = t.cfgProvider;
     document.getElementById("lblRunMode").textContent = t.cfgMode;
@@ -4504,6 +4559,7 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
         body: JSON.stringify({
           topic,
           context: document.getElementById("runContext").value.trim(),
+          host_position: (document.getElementById("runHostPosition")?.value || "").trim(),
           provider: document.getElementById("runProvider").value,
           all_models: document.getElementById("runAllModels").checked,
           mode: document.getElementById("runMode").value,
@@ -4514,6 +4570,8 @@ window.__COUNCIL_CONFIG__ = __COUNCIL_CONFIG_PLACEHOLDER__;
       document.getElementById("runModal").hidden = true;
       document.getElementById("runTopic").value = "";
       document.getElementById("runContext").value = "";
+      const priorEl = document.getElementById("runHostPosition");
+      if (priorEl) priorEl.value = "";
       await loadSessions(false);
       await selectSession(data.session_id);
     } catch (e) {

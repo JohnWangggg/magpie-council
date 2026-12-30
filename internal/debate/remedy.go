@@ -91,6 +91,10 @@ var remedies = map[string]remedy{
 		en: "A claim has no operator decision. Record one: `magpie-council claims <id> --decide <claim>=approve|revise|hold`.",
 		zh: "某条主张还没有人工裁决。记录一条：`magpie-council claims <id> --decide <claim>=approve|revise|hold`。",
 	},
+	"override_missing_reason": {
+		en: "Record why you overrode the judge's recommendation: `magpie-council claims <id> --decide <claim>=<decision> --note \"<reason>\"`, or fill in the claim note in the dashboard.",
+		zh: "说明改判裁判建议的原因：运行 `magpie-council claims <id> --decide <claim>=<决定> --note \"<理由>\"`，或在看板该主张的备注框补填理由。",
+	},
 	"source_unverified": {
 		en: "A `file:line` citation does not resolve to exactly one context file. Check the path and line range, or add the file to `--context-files`.",
 		zh: "`file:line` 来源无法唯一对应到 context 文件。检查路径与行号，或把该文件加进 `--context-files`。",

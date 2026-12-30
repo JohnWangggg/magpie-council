@@ -50,6 +50,21 @@ func TestLoadPolicyFile(t *testing.T) {
 	}
 }
 
+func TestLoadPolicyRequireOverrideReason(t *testing.T) {
+	path := writeTemp(t, "override.json", `{"version":"1","require_override_reason":true}`)
+	p, err := loadPolicyFile(path)
+	if err != nil {
+		t.Fatalf("loadPolicyFile: %v", err)
+	}
+	if !p.RequireOverrideReason || !p.auditPolicy().RequireOverrideReason {
+		t.Fatalf("require_override_reason not propagated: %+v", p)
+	}
+	gates := policyGateLabels(p)
+	if len(gates) != 1 || gates[0] != "override-reason" {
+		t.Fatalf("gates = %+v", gates)
+	}
+}
+
 func TestLoadPolicyRejectsUnknownFields(t *testing.T) {
 	// A trailing space in a key is exactly the kind of typo that would otherwise
 	// produce a gate weaker than the author intended.

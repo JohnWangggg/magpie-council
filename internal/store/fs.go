@@ -768,6 +768,9 @@ func RenderTranscriptMarkdown(s *debate.Session) string {
 	}
 
 	fmt.Fprintf(&sb, "\n## Topic\n\n%s\n", s.Topic)
+	if strings.TrimSpace(s.HostPosition) != "" {
+		fmt.Fprintf(&sb, "\n## Pre-Debate Stance (Hidden From Seats)\n\n%s\n", strings.TrimSpace(s.HostPosition))
+	}
 	if strings.TrimSpace(s.Context) != "" {
 		fmt.Fprintf(&sb, "\n## Context\n\n%s\n", s.Context)
 	}

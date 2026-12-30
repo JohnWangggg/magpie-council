@@ -468,6 +468,7 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	signKey := fs.String("sign-key", os.Getenv("MAGPIE_COUNCIL_SIGN_KEY"), "Ed25519 private key file; signs the completed session")
 	maxCost := fs.Float64("max-cost", 0, "Hard USD budget for this run (0 = unlimited); each call reserves a conservative upper bound before running")
 	contextText := fs.String("context", "", "Background context string")
+	priorStance := fs.String("prior", "", "Your initial stance recorded before Round 1 (hidden from seats to prevent anchoring)")
 	contextFile := fs.String("context-file", "", "Read background context from file (comma-separated; supports :start-end line ranges)")
 	maxContextRunes := fs.Int("max-context", 0, "Optional context rune budget override (0 = auto-scaled to model context windows)")
 	fastTimeout := fs.Int("fast-timeout", 0, "Per-model call timeout in fast mode (seconds, 0 = config)")
@@ -619,6 +620,7 @@ func runDebateCLI(ctx context.Context, args []string) error {
 	sess, err := engine.Run(ctx, debate.RunRequest{
 		Topic:           topic,
 		Context:         strings.TrimSpace(*contextText),
+		HostPosition:    strings.TrimSpace(*priorStance),
 		ContextFiles:    contextFiles,
 		MaxContextRunes: *maxContextRunes,
 		Selection:       selection,

@@ -345,3 +345,72 @@ test('Magpie bridge reads providers:list and usage:summary and handles live prov
   assert.equal(ui.getElementById('runPreset').value, 'security');
   assert.match(ui.getElementById('runTopic').placeholder, /Audit/i);
 });
+
+test('verdict renders host_position and claim override requires a reason while agreeing stays one-click', async () => {
+  const posts = [];
+  const session = {
+    id: 's-prior',
+    status: 'completed',
+    topic: 'SQLite vs Postgres',
+    host_position: 'Leaning SQLite before seeing any seat.',
+    verdict: {
+      judge_model: 'judge/a',
+      summary: 'Start on SQLite.',
+      claims: [{ id: 'C1', claim: 'SQLite handles single-node writes', decision: 'approve' }],
+    },
+  };
+  const ui = dashboard('en', {
+    window: { matchMedia: () => ({ matches: true, addEventListener() {} }), prompt: () => 'alice' },
+    fetch: async (url, init) => {
+      posts.push({ url, body: JSON.parse(init.body) });
+      return ok({ ...session, verdict: { ...session.verdict, claims: [{ ...session.verdict.claims[0], operator_decision: JSON.parse(init.body).decision, operator_note: JSON.parse(init.body).note }] } });
+    },
+  });
+  ui.render([session], 'all', session);
+  const stageHTML = ui.getElementById('stage').innerHTML;
+  assert.match(stageHTML, /Pre-debate stance/);
+  assert.match(stageHTML, /Leaning SQLite before seeing any seat\./);
+
+  // Build minimal DOM handles for clicking claim resolve buttons.
+  const classes = new Set();
+  let focused = false;
+  const noteInput = {
+    value: '',
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) },
+    focus: () => { focused = true; },
+    closest: (sel) => sel === '[data-claim-note]' ? noteInput : (sel === '.claim-card' ? card : null),
+  };
+  const hintEl = { hidden: true, textContent: '' };
+  const card = {
+    querySelector: (sel) => sel === '[data-claim-note]' ? noteInput : (sel === '[data-claim-reason-hint]' ? hintEl : null),
+  };
+  const makeBtn = (decision) => ({
+    dataset: { claimResolve: decision, claimIdx: '0' },
+    closest: (sel) => sel === '[data-claim-resolve]' ? makeBtn(decision) : (sel === '.claim-card' ? card : null),
+  });
+
+  // 1) Overriding approve -> hold with empty note is blocked and prompts for reason.
+  await ui.dispatch('click', { target: makeBtn('hold') });
+  assert.equal(posts.length, 0);
+  assert.equal(hintEl.hidden, false);
+  assert.match(hintEl.textContent, /requires a brief reason/i);
+  assert.equal(classes.has('needs-reason'), true);
+  assert.equal(focused, true);
+
+  // 2) Typing a reason clears the warning and allows the override POST.
+  noteInput.value = 'Need multi-region writes next quarter';
+  await ui.dispatch('input', { target: noteInput });
+  assert.equal(classes.has('needs-reason'), false);
+  assert.equal(hintEl.hidden, true);
+
+  await ui.dispatch('click', { target: makeBtn('hold') });
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].body.decision, 'hold');
+  assert.equal(posts[0].body.note, 'Need multi-region writes next quarter');
+
+  // 3) Agreeing with the judge (approve) works with an empty note in one click.
+  noteInput.value = '';
+  await ui.dispatch('click', { target: makeBtn('approve') });
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.decision, 'approve');
+});

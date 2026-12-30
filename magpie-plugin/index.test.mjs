@@ -319,10 +319,12 @@ test("tool: debate runs through the local service and returns verdict + audit", 
     assert.equal(typeof hooks?.tool?.debate?.execute, "function", "default.server() must return tool.debate for Magpie's v1 loader");
     assert.deepEqual(hooks.tool.debate.args.properties.preset.enum, ["architecture", "code_review", "security", "product"]);
     assert.equal(hooks.tool.debate.args.properties.provider.type, "string");
+    assert.equal(hooks.tool.debate.args.properties.host_position.type, "string");
 
     const out = await hooks.tool.debate.execute({
       topic: "SQLite or Postgres?",
       context: "local app",
+      host_position: "Leaning SQLite",
       preset: "code_review",
       provider: "anthropic",
       seats: 3,
@@ -337,6 +339,7 @@ test("tool: debate runs through the local service and returns verdict + audit", 
     assert.deepEqual(posts[0], {
       topic: "SQLite or Postgres?",
       context: "local app",
+      host_position: "Leaning SQLite",
       preset: "code_review",
       provider: "anthropic",
       seats: 3,

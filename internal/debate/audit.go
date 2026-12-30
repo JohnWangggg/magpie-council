@@ -25,10 +25,11 @@ type AuditIssue struct {
 
 // AuditPolicy controls what a gate treats as a failure.
 type AuditPolicy struct {
-	Strict           bool    // warnings also fail
-	RequireSignature bool    // session must be signed and valid
-	RequireSignOff   bool    // every claim must have an operator decision
-	RequireEvidence  bool    // every claim needs at least one verified quote
+	Strict                bool    // warnings also fail
+	RequireSignature      bool    // session must be signed and valid
+	RequireSignOff        bool    // every claim must have an operator decision
+	RequireOverrideReason bool    // overriding the judge's decision requires a non-empty operator note
+	RequireEvidence       bool    // every claim needs at least one verified quote
 	MinEvidenceRatio float64 // verified/(verified+unverified) lower bound, 0 disables
 	RequireRubric    bool    // every declared criterion must be scored
 	RequireApprovals bool    // every approval must carry an operator signature
@@ -144,8 +145,17 @@ func AuditSession(sess *Session, policy AuditPolicy) AuditReport {
 		if strings.TrimSpace(c.Claim) == "" {
 			report.add("empty_claim", AuditError, id, "claim text is empty")
 		}
-		if _, ok := ParseClaimDecision(string(c.OperatorDecision)); ok {
+		if opDec, ok := ParseClaimDecision(string(c.OperatorDecision)); ok {
 			report.ClaimsSignedOff++
+			judgeDec := normalizeClaimDecision(string(c.Decision))
+			if opDec != judgeDec && strings.TrimSpace(c.OperatorNote) == "" {
+				sev := AuditWarning
+				if policy.RequireOverrideReason {
+					sev = AuditError
+				}
+				report.add("override_missing_reason", sev, id,
+					"operator overrode judge (%s -> %s) without recording a reason", judgeDec, opDec)
+			}
 		}
 
 		verifiedForClaim := 0
