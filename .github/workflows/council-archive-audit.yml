@@ -168,6 +168,7 @@ jobs:
         env:
           AUDIT_STATUS: ${{ steps.audit.outputs.status }}
           AUDIT_ARGS: ${{ steps.audit.outputs.args }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           python3 - "$RUNNER_TEMP/audit.json" <<'PY'
           import json
@@ -178,6 +179,7 @@ jobs:
           status = (os.environ.get("AUDIT_STATUS") or "").strip()
           args = (os.environ.get("AUDIT_ARGS") or "").strip()
           source = (os.environ.get("COUNCIL_DATA_SOURCE") or "").strip() or "default data dir"
+          event_name = (os.environ.get("GITHUB_EVENT_NAME") or "").strip()
 
           payload = None
           problem = ""
@@ -227,7 +229,18 @@ jobs:
 
               entries = payload.get("entries") or []
 
-              lines.append(f"**Result: {'PASS' if failed == 0 else 'FAIL'}**")
+              # A scheduled firing runs on a hosted runner with no archive staged.
+              # Zero sessions is a real failure for a dispatch (a wrong path must
+              # not go green), but on the weekly schedule it used to fail every
+              # week without auditing anything — say it was skipped instead.
+              skipped = event_name == "schedule" and sessions == 0
+              if skipped:
+                  result = "SKIPPED"
+              elif sessions == 0 or failed > 0:
+                  result = "FAIL"
+              else:
+                  result = "PASS"
+              lines.append(f"**Result: {result}**")
               lines.append("")
               lines.append("| Metric | Value |")
               lines.append("| --- | --- |")
@@ -239,14 +252,17 @@ jobs:
               lines.append("")
 
               if sessions == 0:
-                  # An empty archive is a misconfiguration, not a pass. On a
-                  # scheduled run the hosted runner has no data at all, so a green
-                  # check here would mean "nothing was audited" every week.
-                  lines.append(
-                      "_No sessions were audited — pass `data-dir-artifact` or point the run at a data directory that holds sessions._"
-                  )
+                  if skipped:
+                      lines.append(
+                          "_Scheduled run: no session archive is staged on this runner — nothing was audited._"
+                      )
+                  else:
+                      # An empty archive is a misconfiguration, not a pass.
+                      lines.append(
+                          "_No sessions were audited — pass `data-dir-artifact` or point the run at a data directory that holds sessions._"
+                      )
+                      exit_code = 1
                   lines.append("")
-                  exit_code = 1
 
               failures = [entry for entry in entries if not entry.get("ok", True)]
               if failures:
@@ -288,7 +304,7 @@ jobs:
 
               if failed > 0:
                   exit_code = 1
-              elif status not in ("", "0"):
+              elif status not in ("", "0") and not skipped:
                   lines.append(
                       f"_The audit exited with code {status} but reported no failing session; see the run log._"
                   )
