@@ -2,6 +2,16 @@
 
 All notable changes to Magpie Council are recorded here. Versions follow SemVer.
 
+## [0.2.31] — 2026-12-30
+
+### Added
+
+- **Double-blind pre-debate stance (`host_position` / `--prior`).** Record your own initial position before Round 1 across CLI, MCP, WebUI Quick Run, and Magpie's `_debate` tool. It is never injected into seat or judge prompts (preventing anchoring in either direction), is covered by Ed25519 session signing, and renders beside the verdict in the dashboard, `transcript.md`, and ADR exports.
+- **Reason required when overriding the judge (`override_missing_reason` / `--require-override-reason`).** The dashboard prompts for a brief rationale before saving a human decision that differs from the judge's recommendation (while agreeing with the judge stays one-click). `audit` flags unexplained overrides as warnings by default and fails the gate under `--require-override-reason` / `require_override_reason: true`.
+- **Direct `git diff` review (`--git-diff` / `git_diff` + `repo_dir`).** Attach `working`, `staged`, `HEAD`, or a validated revision range (`main..HEAD`, `HEAD~1..HEAD`) directly into a council run with strict flag-injection validation, bounded output, and automatic model-window context trimming.
+- **Explicit seat stances & Devil's Advocate (`--devil-advocate`, `--stances for,against,neutral`).** Force structured opposition instead of polite groupthink; assigned stances inject explicit prompt directives and appear in the roster and meeting minutes.
+- **Majority quorum enforcement (`quorum_not_met` / `--require-quorum`).** Multi-seat debates can no longer claim `converged` when active seats fall below majority quorum (`max(2, ceil(N/2))`), and `audit` reports `quorum_not_met` (hard gate under `--require-quorum` / `require_quorum: true`).
+
 ## [0.2.30] — 2026-12-30
 
 ### Fixed

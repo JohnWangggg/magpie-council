@@ -30,7 +30,7 @@ Or open the install sheet directly from a link: [`magpie://plugin?name=magpie-co
 
 The plugin also registers one tool for Magpie's own tool server (`/mcp/magpie/tools`), so every agent Magpie has connected can convene a council without configuring an MCP server. Magpie names it after the plugin's short name plus `_debate`.
 
-- **Arguments**: `topic` (required), plus optional `context`, `preset` (`architecture` | `code_review` | `security` | `product`), `provider`, `seats` (1–8), `mode` (`fast` | `deep`), `max_rounds` (1–8), `wait` (default `true`), `timeout_seconds` (30–540).
+- **Arguments**: `topic` (required), plus optional `context`, `host_position`, `git_diff` (`working` | `staged` | `HEAD` | `base..head`), `repo_dir`, `preset` (`architecture` | `code_review` | `security` | `product`), `devil_advocate`, `stances` (`for` | `against` | `neutral`), `provider`, `seats` (1–8), `mode` (`fast` | `deep`), `max_rounds` (1–8), `wait` (default `true`), `timeout_seconds` (30–540).
 - **Returns**: the judge's summary, consensus, disagreements, recommendations, claims with their evidence quotes and whether each quote was verified against the seat's transcript, seats, cost and duration, and the audit verdict (`audit.ok`, `audit.issues`). With `wait: false`, or if the timeout runs out, it returns the `session_id` while the debate keeps running.
 - **Same service as the page**: the tool starts or adopts the local council service on `127.0.0.1:3493`, authenticates with the same UI token, and the debate shows up live in Magpie's **Council** page. No model call or credential passes through the plugin itself.
 
